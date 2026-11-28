@@ -76,7 +76,7 @@ tuned-emacs/
 ├── VERSION                  Version, shown by M-x tuned-version
 ├── CHANGELOG.md             One section per version
 ├── README.md                What it is and how to install it
-├── early-init.el            Startup settings: GC, frame chrome, package archives
+├── early-init.el            Puts lisp/ on load-path and loads tuned-early.el
 ├── init.el                  The manifest: Crafted modules, packages, layers
 ├── personal.el              Your own settings; starts empty, with comments
 ├── example/                 The author's opinionated configuration (not loaded by default)
@@ -84,6 +84,7 @@ tuned-emacs/
 │   └── xueliang-utils.el        Helpers behind the example's bindings
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'
+│   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
 │   ├── tuned-key-bindings.el       Spacemacs-style key bindings (SPC tree, M-m, ...)
 │   ├── tuned-home.el               The home screen: logo, recent files 1-9, links, startup time
 │   ├── tuned-bootstrap.el          Package installation: refresh, fetch, retry

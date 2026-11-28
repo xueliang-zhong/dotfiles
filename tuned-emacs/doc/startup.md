@@ -6,7 +6,8 @@ This document covers what happens when Emacs starts: the files involved, the ord
 
 | File | Lines | Role |
 | --- | ---: | --- |
-| `early-init.el` | 137 | Startup settings, package archives |
+| `early-init.el` | 11 | Put `lisp/` on `load-path`, load `tuned-early` |
+| `lisp/tuned-early.el` | 140 | Early startup settings, package archives |
 | `init.el` | 154 | The manifest: Crafted modules, packages, load order |
 | `personal.el` | 32 | Your own settings; starts empty, with comments |
 | `example/xueliang.el` | 560 | The author's opinionated configuration, not loaded by default |
@@ -29,7 +30,7 @@ Emacs starts from `~/.emacs-profiles/crafted`, which holds two stub files writte
 ## Load order
 
 1. Emacs reads the stub `early-init.el`, which loads `tuned-emacs/early-init.el`.
-2. `tuned-emacs/early-init.el` turns off the GC during startup, hides the menu, tool and scroll bars, sets the package archives and priorities, and loads nothing heavy.
+2. `tuned-emacs/early-init.el` puts `lisp/` on `load-path` and loads `lisp/tuned-early.el` by path. That file turns off the GC during startup, hides the menu, tool and scroll bars, sets the package archives and priorities, and loads nothing heavy.
 3. Emacs runs `before-init-hook`. Crafted checks whether its package list is empty and refreshes if it is.
 4. Emacs reads the stub `init.el`, which loads `tuned-emacs/init.el`.
 5. `init.el` checks the Emacs version, loads `custom.el` (where Customize writes), and loads `crafted-init-config`, which puts the Crafted module folder on the load path.

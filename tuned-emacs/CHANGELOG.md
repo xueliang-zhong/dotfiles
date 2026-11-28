@@ -8,6 +8,8 @@
   `assets/tuned-emacs-logo.svg`: hexagram 35, Jin, the sun rising over the
   earth. The buffer is `*Tuned Emacs*`; `SPC b h` and `<f10>` call
   `tuned-home`, and `crafted-startup-config` is no longer loaded.
+- Moved the body of `early-init.el` to `lisp/tuned-early.el`; `early-init.el`
+  now only puts `lisp/` on `load-path` and loads it.
 
 ## 0.1.0
 

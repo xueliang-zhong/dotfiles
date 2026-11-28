@@ -411,7 +411,7 @@ points the first eln folder at a temporary cache."
     (should (or native (byte-code-function-p fn)))))
 
 (ert-deftest tuned-frame-starts-maximized-from-early-init ()
-  "The maximized size is a frame parameter from `early-init.el', so the first
+  "The maximized size is a frame parameter from `tuned-early.el', so the first
 frame is created maximized; `init.el' must not set it after the frame exists."
   (should (eq (cdr (assq 'fullscreen default-frame-alist)) 'maximized))
   (dolist (entry (tuned-test--code-lines (expand-file-name "tuned-emacs/init.el" tuned-dotfiles)))
@@ -420,7 +420,7 @@ frame is created maximized; `init.el' must not set it after the frame exists."
                      (string-match-p "push '(fullscreen . maximized) default-frame-alist"
                                      (cdr entry)))
                    (tuned-test--code-lines
-                    (expand-file-name "tuned-emacs/early-init.el" tuned-dotfiles)))))
+                    (expand-file-name "tuned-emacs/lisp/tuned-early.el" tuned-dotfiles)))))
 
 ;;; ============================================================
 ;;; Leader keys and function keys
