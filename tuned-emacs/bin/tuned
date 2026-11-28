@@ -395,7 +395,61 @@ cmd_doctor() {
         --eval '(tuned-doctor-batch)'
 }
 
+# Return the first existing user folder, in the same order init.el uses.
+user_folder() {
+    local stub xdg
+    if [ -r "$PROFILE_DIR/init.el" ]; then
+        stub=$(sed -n 's/.*(defvar tuned-user-dir "\(.*\)").*/\1/p' \
+                   "$PROFILE_DIR/init.el" | head -n 1)
+        if [ -n "$stub" ] && [ -d "$stub" ]; then
+            printf '%s' "$stub"
+            return 0
+        fi
+    fi
+    if [ -n "${TUNED_EMACS_USER_DIR:-}" ] && [ -d "$TUNED_EMACS_USER_DIR" ]; then
+        printf '%s' "$TUNED_EMACS_USER_DIR"
+        return 0
+    fi
+    xdg=${XDG_CONFIG_HOME:-$HOME/.config}/tuned-emacs
+    if [ -d "$xdg" ]; then
+        printf '%s' "$xdg"
+        return 0
+    fi
+    if [ -d "$HOME/.tuned-emacs.d" ]; then
+        printf '%s' "$HOME/.tuned-emacs.d"
+        return 0
+    fi
+    return 1
+}
+
+has_code() {
+    grep -qE '^[[:space:]]*[^[:space:];]' "$1"
+}
+
+cmd_user_folder() {
+    local target old templates
+    if target=$(user_folder); then
+        say "User folder: $target"
+        return 0
+    fi
+    target="${XDG_CONFIG_HOME:-$HOME/.config}/tuned-emacs"
+    templates="$DOTFILES/tuned-emacs/templates"
+    old="$DOTFILES/tuned-emacs/personal.el"
+    mkdir -p "$target"
+    if [ ! -e "$target/config.el" ]; then
+        if [ -r "$old" ] && has_code "$old"; then
+            cp "$old" "$target/config.el"
+            say "Copied the old personal.el to $target/config.el"
+        else
+            cp "$templates/config.el" "$target/config.el"
+        fi
+    fi
+    [ -e "$target/packages.el" ] || cp "$templates/packages.el" "$target/packages.el"
+    say "Created user folder: $target"
+}
+
 cmd_install() {
+    cmd_user_folder
     case "$(uname -s)" in
         Darwin) cmd_setup_macos ;;
         Linux) cmd_setup_linux ;;
@@ -574,7 +628,8 @@ usage() {
 usage: tuned COMMAND [ARGS]
 
 install:
-  install                install dotfiles + Crafted profile, make it ~/.emacs.d
+  install                install dotfiles + Crafted profile, create the user
+                         folder, make it ~/.emacs.d
   sync                   install packages, autoloads, byte-compile, trampolines,
                          write packages.lock
   doctor                 explain what is wrong on this machine
@@ -605,6 +660,7 @@ case "${1:-}" in
     restore-spacemacs) shift; cmd_restore_spacemacs "$@" ;;
     # Compatibility names, kept for install/emacs-setup.sh and old habits.
     crafted-install) shift; cmd_crafted_install "$@" ;;
+    user-folder) shift; cmd_user_folder "$@" ;;
     smoke) shift; cmd_smoke "$@" ;;
     autoloads) shift; cmd_autoloads "$@" ;;
     check) shift; cmd_check "$@" ;;

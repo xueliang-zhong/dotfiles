@@ -27,6 +27,9 @@
   distribution needs, while the author's themes, file modes, Org decoration,
   pyim stack and persistent scratch live in `users/xueliang/packages.el`.
   The pyim dictionary is now a user Git package.
+- `tuned install` creates a user folder from `templates/` when none exists,
+  never overwrites a file, and copies an old `personal.el` with code into the
+  new `config.el`. `tuned doctor` reports the resolved folder and its source.
 
 ## 0.1.0
 

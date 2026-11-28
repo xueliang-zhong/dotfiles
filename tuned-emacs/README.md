@@ -133,7 +133,7 @@ just emacs-mac-setup                       # with just
 bash tuned-emacs/bin/tuned install         # without just
 ```
 
-The setup runs eight steps: copy the dotfiles, clone Crafted at the pinned commit and write the profile stubs, install the packages, generate the autoloads, byte-compile the personal Lisp, build the advice trampolines, write `packages.lock`, and point `~/.emacs.d` at the Crafted profile. The last step needs Emacs to be closed. If it is running, rerun `just emacs-make-default` after quitting it.
+The setup first creates a user folder from `templates/` when none exists, then runs eight steps: copy the dotfiles, clone Crafted at the pinned commit and write the profile stubs, install the packages, generate the autoloads, byte-compile the distribution's Lisp, build the advice trampolines, write `packages.lock`, and point `~/.emacs.d` at the Crafted profile. The last step needs Emacs to be closed. If it is running, rerun `just emacs-make-default` after quitting it.
 
 Start Emacs with `just emacs-try`, `bash tuned-emacs/bin/tuned run`, or the Dock icon.
 

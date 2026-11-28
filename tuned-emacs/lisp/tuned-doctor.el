@@ -16,6 +16,7 @@
 (require 'package)
 (require 'seq)
 (require 'subr-x)
+(require 'tuned-core)
 
 (defgroup tuned-doctor nil
   "Health checks for the tuned-emacs distribution."
@@ -120,21 +121,14 @@
      (t (tuned-doctor--result
          'ok "profile stubs" (format "%s -> %s" user-emacs-directory dotfiles))))))
 
-(defun tuned-doctor--user-folder ()
-  "Return the first user folder that exists, or nil."
-  (let* ((xdg (getenv "XDG_CONFIG_HOME"))
-         (dirs (delq nil
-                     (list (getenv "TUNED_EMACS_USER_DIR")
-                           (and xdg (expand-file-name "tuned-emacs/" xdg))
-                           (expand-file-name "~/.tuned-emacs.d/")))))
-    (seq-find #'file-directory-p dirs)))
-
 (defun tuned-doctor--check-user-folder ()
-  "Check the user folder, which phase 4 introduces."
-  (if-let* ((dir (tuned-doctor--user-folder)))
-      (tuned-doctor--result 'ok "user folder" dir)
-    (tuned-doctor--result
-     'ok "user folder" "not used yet; personal.el comes from the distro")))
+  "Report the resolved user folder and where it came from."
+  (let ((folder (tuned-user-folder)))
+    (if folder
+        (tuned-doctor--result
+         'ok "user folder" (format "%s (%s)" (cdr folder) (car folder)))
+      (tuned-doctor--result
+       'warn "user folder" "none found" "run tuned install"))))
 
 (defun tuned-doctor--check-xl-names ()
   "Warn when the profile still holds names from before the tuned- rename."

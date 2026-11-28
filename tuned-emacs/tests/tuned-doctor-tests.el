@@ -13,7 +13,9 @@
   "Bind VAR to a temporary dotfiles repository while running BODY."
   (declare (indent 1))
   `(let* ((,var (make-temp-file "tuned-doctor-test-" t))
-          (tuned-emacs (expand-file-name "tuned-emacs/" ,var)))
+          (tuned-emacs (file-name-as-directory
+                        (expand-file-name "tuned-emacs" ,var)))
+          (tuned-root tuned-emacs))
      (make-directory (expand-file-name "lisp/" tuned-emacs) t)
      (unwind-protect
          (progn ,@body)
@@ -33,7 +35,8 @@
   (tuned-doctor-test--with-repo dir
     (with-temp-file (expand-file-name "VERSION" tuned-emacs)
       (insert "9.9.9\n"))
-    (let ((tuned-dotfiles dir))
+    (let ((tuned-dotfiles dir)
+          (tuned-version nil))
       (should (equal (tuned-doctor--version-string) "9.9.9"))
       (let ((result (tuned-doctor--check-version)))
         (should (eq (plist-get result :status) 'ok))
@@ -58,6 +61,15 @@
       (let ((result (tuned-doctor--check-autoloads)))
         (should (eq (plist-get result :status) 'fail))
         (should (string-match-p "missing" (plist-get result :detail)))))))
+
+(ert-deftest tuned-doctor-reports-the-user-folder-source ()
+  "The doctor names the resolved folder and where it came from."
+  (let ((tuned-user-dir (make-temp-file "tuned-doctor-user-" t)))
+    (unwind-protect
+        (let ((result (tuned-doctor--check-user-folder)))
+          (should (eq (plist-get result :status) 'ok))
+          (should (string-match-p "(stub)" (plist-get result :detail))))
+      (delete-directory tuned-user-dir t))))
 
 (ert-deftest tuned-doctor-warns-about-old-xl-names ()
   "Old xl- names in custom.el and history are counted, not rewritten."
