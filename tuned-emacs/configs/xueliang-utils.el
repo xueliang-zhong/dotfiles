@@ -259,17 +259,14 @@ would be whole sentences, and in buffers larger than
   (require 'yasnippet)
   (yas-new-snippet))
 
-;; Layout stays  | sidebar | code window |  : open the file in the window
-;; that is already there, and split only when dired is the sole window.
-;; (`dired-find-file-other-window' keeps splitting on a wide frame.)
+;; Layout stays  | sidebar | code window |  : open the file in the code
+;; window, never in Git status, eshell, the tagbar or another special
+;; window.  `tuned-dired-find-file-other-window' picks the window, and
+;; splits only when there is no editing window to reuse.
 (defun xueliang-dired-open ()
-  "Open the file at point in the other window, reusing it if there is one."
+  "Open the file at point in a source window, reusing it if there is one."
   (interactive)
-  (let ((display-buffer-overriding-action
-         (unless (one-window-p)
-           '((display-buffer-reuse-window display-buffer-use-some-window)
-             (inhibit-same-window . t)))))
-    (dired-find-file-other-window)))
+  (tuned-dired-find-file-other-window))
 
 ;; ============================================================
 ;; Eshell Settings - Shell keys like in a terminal
@@ -333,18 +330,50 @@ would be whole sentences, and in buffers larger than
     (delete-region (line-beginning-position) (line-end-position))
     (insert line)))
 
-;; F9: my file tree, a narrow async dired window on the left
+;; F9: my file tree, a narrow async dired window on the far left
+(defconst xueliang-dired-sidebar--parameter 'xueliang-dired-sidebar
+  "Window parameter that marks the window F9 opened.")
+
+(defun xueliang-dired-sidebar--window ()
+  "Return the window F9 opened, or nil."
+  (seq-find (lambda (window)
+              (window-parameter window xueliang-dired-sidebar--parameter))
+            (window-list)))
+
+(defun xueliang-dired-sidebar--dired-p (window)
+  "Non-nil when WINDOW shows a `tuned-dired' buffer."
+  (with-current-buffer (window-buffer window)
+    (derived-mode-p 'tuned-dired-mode)))
+
+(defun xueliang-dired-sidebar--width ()
+  "Return the sidebar width in columns, a fifth of the frame."
+  (max 20 (round (* 0.2 (frame-width)))))
+
 (defun xueliang-dired-sidebar ()
-  "Toggle an async dired sidebar on the far left." (interactive)
-  (if-let* ((sidebar (seq-find (lambda (win)
-                                 (with-current-buffer (window-buffer win)
-                                   (derived-mode-p 'tuned-dired-mode)))
-                               (window-list))))
-      (delete-window sidebar)
+  "Toggle an async dired sidebar on the far left.
+The sidebar is its own window split off the frame root, so opening it
+never deletes, reuses or replaces another window; closing it deletes only
+the sidebar, never the windows beside it."
+  (interactive)
+  (if-let* ((sidebar (xueliang-dired-sidebar--window)))
+      (if (xueliang-dired-sidebar--dired-p sidebar)
+          ;; A sole window cannot be deleted; replacing its buffer closes the view.
+          (if (one-window-p)
+              (kill-buffer (window-buffer sidebar))
+            (delete-window sidebar))
+        ;; The window was turned into something else; give it back to Dired.
+        (select-window sidebar)
+        (tuned-dired default-directory)
+        (dired-hide-details-mode 1))
     (xueliang-cd-current-dir)
-    (evil-window-vsplit) (evil-window-move-far-left)
-    (tuned-dired default-directory) (dired-hide-details-mode) (hl-line-mode 1)
-    (evil-window-decrease-width (floor (* (window-width) 0.382)))))
+    (let ((buffer (tuned-dired-noselect default-directory))
+          (window (split-window (frame-root-window)
+                                (- (xueliang-dired-sidebar--width)) 'left)))
+      (set-window-parameter window xueliang-dired-sidebar--parameter t)
+      (set-window-buffer window buffer)
+      (select-window window)
+      (dired-hide-details-mode 1)
+      (hl-line-mode 1))))
 
 (defun xueliang-imenu-or-org-today ()
   "In Org jump to today's timestamp, elsewhere imenu." (interactive)

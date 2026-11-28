@@ -271,6 +271,258 @@
         (when (get-buffer tuned-dired-preview-buffer-name)
           (kill-buffer tuned-dired-preview-buffer-name))))))
 
+;; A preview may only take over an editing window: Git status, eshell, the
+;; tagbar and other special windows keep their buffers.
+(ert-deftest tuned-dired-preview-uses-the-source-window ()
+  "A preview goes to the editing window, never to a special one."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let* ((dired-window (selected-window))
+                     (source (find-file-noselect (expand-file-name "a.txt" dir)))
+                     (special (get-buffer-create "*tuned-dired-special*")))
+                (unwind-protect
+                    (progn
+                      (with-current-buffer special (special-mode))
+                      (let ((special-window (split-window dired-window nil 'right)))
+                        (set-window-buffer special-window special)
+                        (let ((source-window (split-window special-window nil 'right)))
+                          (set-window-buffer source-window source)
+                          (select-window dired-window)
+                          (let ((count (length (window-list))))
+                            (tuned-dired-test--goto "a.txt")
+                            (tuned-dired-preview)
+                            (should (eq (get-buffer-window
+                                         tuned-dired-preview-buffer-name)
+                                        source-window))
+                            (should (eq (window-buffer special-window) special))
+                            (should (= (length (window-list)) count))
+                            (should (eq (selected-window) dired-window))))))
+                  (kill-buffer source)
+                  (kill-buffer special)
+                  (when (get-buffer tuned-dired-preview-buffer-name)
+                    (kill-buffer tuned-dired-preview-buffer-name))))))
+        (kill-buffer buf)))))
+
+(ert-deftest tuned-dired-preview-opens-a-window-when-none-qualifies ()
+  "With no editing window, a preview opens one instead of taking a special one."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let ((dired-window (selected-window))
+                    (special (get-buffer-create "*tuned-dired-special*")))
+                (unwind-protect
+                    (progn
+                      (with-current-buffer special (special-mode))
+                      (let ((special-window (split-window dired-window nil 'right)))
+                        (set-window-buffer special-window special)
+                        (select-window dired-window)
+                        (let ((count (length (window-list))))
+                          (tuned-dired-test--goto "a.txt")
+                          (tuned-dired-preview)
+                          (should (= (length (window-list)) (1+ count)))
+                          (should (get-buffer-window
+                                   tuned-dired-preview-buffer-name))
+                          (should (eq (window-buffer special-window) special))
+                          (should (eq (selected-window) dired-window)))))
+                  (kill-buffer special)
+                  (when (get-buffer tuned-dired-preview-buffer-name)
+                    (kill-buffer tuned-dired-preview-buffer-name))))))
+        (kill-buffer buf)))))
+
+(ert-deftest tuned-dired-preview-skips-a-side-window ()
+  "A file in a side window is not a preview target; a new window is made."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let* ((dired-window (selected-window))
+                     (source (find-file-noselect (expand-file-name "a.txt" dir)))
+                     (side (display-buffer-in-side-window
+                            source '((side . right) (window-width . 20)))))
+                (unwind-protect
+                    (progn
+                      (select-window dired-window)
+                      (let ((count (length (window-list))))
+                        (tuned-dired-test--goto "a.txt")
+                        (tuned-dired-preview)
+                        (should-not (eq (get-buffer-window
+                                         tuned-dired-preview-buffer-name)
+                                        side))
+                        (should (= (length (window-list)) (1+ count)))
+                        (should (eq (selected-window) dired-window))))
+                  (when (window-live-p side) (delete-window side))
+                  (kill-buffer source)
+                  (when (get-buffer tuned-dired-preview-buffer-name)
+                    (kill-buffer tuned-dired-preview-buffer-name))))))
+        (kill-buffer buf)))))
+
+(ert-deftest tuned-dired-preview-quit-closes-the-window-it-opened ()
+  "`q' deletes a window that was made for the preview."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let ((dired-window (selected-window))
+                    (special (get-buffer-create "*tuned-dired-special*")))
+                (unwind-protect
+                    (progn
+                      (with-current-buffer special (special-mode))
+                      (let ((special-window (split-window dired-window nil 'right)))
+                        (set-window-buffer special-window special)
+                        (select-window dired-window)
+                        (let ((count (length (window-list))))
+                          (tuned-dired-test--goto "a.txt")
+                          (tuned-dired-preview)
+                          (let ((preview (get-buffer tuned-dired-preview-buffer-name)))
+                            (should (= (length (window-list)) (1+ count)))
+                            (with-current-buffer preview
+                              (tuned-dired-preview-quit))
+                            (should (= (length (window-list)) count))
+                            (should (eq (window-buffer special-window) special))))))
+                  (kill-buffer special)
+                  (when (get-buffer tuned-dired-preview-buffer-name)
+                    (kill-buffer tuned-dired-preview-buffer-name))))))
+        (kill-buffer buf)))))
+
+(ert-deftest tuned-dired-preview-quit-restores-a-borrowed-window ()
+  "`q' gives a source window back the buffer the preview borrowed it from."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let* ((dired-window (selected-window))
+                     (source (find-file-noselect (expand-file-name "a.txt" dir)))
+                     (source-window (split-window dired-window nil 'right)))
+                (unwind-protect
+                    (progn
+                      (set-window-buffer source-window source)
+                      (select-window dired-window)
+                      (tuned-dired-test--goto "a.txt")
+                      (tuned-dired-preview)
+                      (let ((preview (get-buffer tuned-dired-preview-buffer-name)))
+                        (should (eq (window-buffer source-window) preview))
+                        (with-current-buffer preview
+                          (tuned-dired-preview-quit))
+                        (should (eq (window-buffer source-window) source))))
+                  (kill-buffer source)
+                  (when (get-buffer tuned-dired-preview-buffer-name)
+                    (kill-buffer tuned-dired-preview-buffer-name))))))
+        (kill-buffer buf)))))
+
+;; `l' and RET open in an editing window, never in a special one.
+(ert-deftest tuned-dired-open-uses-the-editing-window ()
+  "Opening a file takes the editing window and leaves Git status alone."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let* ((dired-window (selected-window))
+                     (file (expand-file-name "a.txt" dir))
+                     (special (get-buffer-create "*tuned-dired-special*"))
+                     (source (get-buffer-create "*tuned-dired-source*")))
+                (unwind-protect
+                    (progn
+                      (with-current-buffer special (special-mode))
+                      (with-current-buffer source (prog-mode))
+                      (let ((special-window (split-window dired-window nil 'right)))
+                        (set-window-buffer special-window special)
+                        (let ((source-window (split-window special-window nil 'right)))
+                          (set-window-buffer source-window source)
+                          (select-window dired-window)
+                          (let ((count (length (window-list))))
+                            (tuned-dired-test--goto "a.txt")
+                            (tuned-dired-find-file-other-window)
+                            (should (eq (selected-window) source-window))
+                            (should (equal (buffer-file-name) file))
+                            (should (eq (window-buffer special-window) special))
+                            (should (= (length (window-list)) count))))))
+                  (kill-buffer special)
+                  (kill-buffer source)
+                  (when (get-file-buffer file) (kill-buffer (get-file-buffer file)))))))
+        (kill-buffer buf)))))
+
+(ert-deftest tuned-dired-open-opens-a-window-when-none-qualifies ()
+  "With only a special window, opening a file adds a window instead."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let* ((dired-window (selected-window))
+                     (file (expand-file-name "a.txt" dir))
+                     (special (get-buffer-create "*tuned-dired-special*")))
+                (unwind-protect
+                    (progn
+                      (with-current-buffer special (special-mode))
+                      (let ((special-window (split-window dired-window nil 'right)))
+                        (set-window-buffer special-window special)
+                        (select-window dired-window)
+                        (let ((count (length (window-list))))
+                          (tuned-dired-test--goto "a.txt")
+                          (tuned-dired-find-file-other-window)
+                          (should (= (length (window-list)) (1+ count)))
+                          (should (equal (buffer-file-name) file))
+                          (should (eq (window-buffer special-window) special)))))
+                  (kill-buffer special)
+                  (when (get-file-buffer file) (kill-buffer (get-file-buffer file)))))))
+        (kill-buffer buf)))))
+
+(ert-deftest tuned-dired-open-reuses-the-preview-window ()
+  "Opening a file can take the preview window, since it shows a view."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir)))
+      (unwind-protect
+          (progn
+            (tuned-dired-test--wait (lambda () (with-current-buffer buf (> (buffer-size) 0))))
+            (save-window-excursion
+              (delete-other-windows)
+              (switch-to-buffer buf)
+              (let* ((dired-window (selected-window))
+                     (file (expand-file-name "a.txt" dir))
+                     (preview (tuned-dired-preview--buffer))
+                     (preview-window (split-window dired-window nil 'right)))
+                (unwind-protect
+                    (progn
+                      (set-window-buffer preview-window preview)
+                      (select-window dired-window)
+                      (tuned-dired-test--goto "a.txt")
+                      (tuned-dired-find-file-other-window)
+                      (should (eq (selected-window) preview-window))
+                      (should (equal (buffer-file-name) file)))
+                  (when (get-file-buffer file) (kill-buffer (get-file-buffer file)))
+                  (when (buffer-live-p preview) (kill-buffer preview))))))
+        (kill-buffer buf)))))
+
 ;; Windows has none of head, hexdump, od or ls by default.  These tests
 ;; make `executable-find' miss those programs, as on such a machine.
 (defmacro tuned-dired-test--without (programs &rest body)

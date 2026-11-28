@@ -20,8 +20,8 @@
 ;;
 ;; Navigation follows the old configuration:
 ;;   h           up a directory, in this window
-;;   l / RET     open the file in the other window, or cd here for a directory
-;;   TAB         preview the entry at point in the other window
+;;   l / RET     open the file in a source window, or cd here for a directory
+;;   TAB         preview the entry at point in a source window
 ;;
 ;; Pointing at a file for `tuned-dired-preview-idle' seconds (0.3 s by default)
 ;; starts the same preview.  File previews run `file' and then `head' in the
@@ -318,17 +318,102 @@ window and does not leave a trail of buffers behind."
   (tuned-dired--cd (file-name-directory
                  (directory-file-name (tuned-dired--directory)))))
 
+(defun tuned-dired--editing-window-p (window)
+  "Non-nil when WINDOW shows an editing buffer.
+Live, not the selected window, not a side window, not dedicated, and the
+buffer visits a file or derives from `prog-mode', `text-mode' or
+`conf-mode'.  The Dired buffer, the preview, and special buffers such as
+Git status, eshell or the tagbar never qualify, so a file or a preview
+cannot replace them."
+  (and (window-live-p window)
+       (not (eq window (selected-window)))
+       (not (window-parameter window 'window-side))
+       (not (window-dedicated-p window))
+       (with-current-buffer (window-buffer window)
+         (and (not (derived-mode-p 'tuned-dired-mode
+                                   'tuned-dired-preview-mode
+                                   'special-mode))
+              (or buffer-file-name
+                  (derived-mode-p 'prog-mode 'text-mode 'conf-mode))))))
+
+(defun tuned-dired--preview-window-p (window)
+  "Non-nil when WINDOW shows a preview that a file may replace.
+The preview is a view of the entry at point, so opening the file there
+is what selecting its window does; a side or dedicated window still does
+not qualify."
+  (and (window-live-p window)
+       (not (eq window (selected-window)))
+       (not (window-parameter window 'window-side))
+       (not (window-dedicated-p window))
+       (with-current-buffer (window-buffer window)
+         (derived-mode-p 'tuned-dired-preview-mode))))
+
+(defun tuned-dired--new-window ()
+  "Create a window beside the special ones, without closing anything.
+Split the frame's main window on the right.  When that window is itself
+the Dired buffer (only the sidebar is left), split the frame root
+instead, so the new window is not squeezed into the sidebar's width."
+  (let* ((main (window-main-window))
+         (window (if (and (window-live-p main)
+                          (with-current-buffer (window-buffer main)
+                            (derived-mode-p 'tuned-dired-mode)))
+                     (split-window (frame-root-window) nil 'right)
+                   (split-window main nil 'right))))
+    (set-window-parameter window 'tuned-dired--created t)
+    window))
+
+(defun tuned-dired--target-window (buffer &optional allow-preview)
+  "Return the window to show BUFFER in, creating one when none qualifies.
+A window already showing BUFFER wins; else the most recently used
+editing window, or a preview window when ALLOW-PREVIEW is non-nil; else a
+new window.  The selected window, side windows, dedicated windows and
+special buffers are never used."
+  (or (seq-find (lambda (window)
+                  (and (not (eq window (selected-window)))
+                       (eq (window-buffer window) buffer)))
+                (window-list nil 'nomini))
+      (car (sort (seq-filter
+                  (lambda (window)
+                    (or (tuned-dired--editing-window-p window)
+                        (and allow-preview
+                             (tuned-dired--preview-window-p window))))
+                  (window-list nil 'nomini))
+                 (lambda (a b) (> (window-use-time a) (window-use-time b)))))
+      (tuned-dired--new-window)))
+
+(defun tuned-dired--display-in (window buffer)
+  "Show BUFFER in WINDOW and remember what the window showed before.
+No other window is touched, and focus stays where it is."
+  (unless (eq (window-buffer window) buffer)
+    (display-buffer-record-window
+     (if (window-parameter window 'tuned-dired--created) 'window 'reuse)
+     window buffer)
+    (set-window-buffer window buffer))
+  window)
+
 (defun tuned-dired--open-other-window (file)
-  "Visit FILE in another window and select it."
-  (let ((display-buffer-overriding-action
-         '((display-buffer-reuse-window display-buffer-use-some-window)
-           (inhibit-same-window . t))))
-    (find-file-other-window file)))
+  "Visit FILE in a source window, select it and return the window."
+  (let* ((buffer (find-file-noselect file))
+         (window (tuned-dired--display-in
+                  (tuned-dired--target-window buffer t) buffer)))
+    (select-window window)
+    window))
+
+;;;###autoload
+(defun tuned-dired-find-file-other-window ()
+  "Open the entry at point in a source window and select it.
+Works in Dired and `tuned-dired' buffers.  The window is the one already
+showing the file, else an editing window, else a new one.  Git status,
+eshell, the tagbar and other special windows keep their buffers."
+  (interactive)
+  (let ((entry (dired-get-filename nil t)))
+    (unless entry (user-error "No file or directory on this line"))
+    (tuned-dired--open-other-window (expand-file-name entry))))
 
 ;;;###autoload
 (defun tuned-dired-open ()
   "Open the entry at point.
-A file goes to the other window.  A directory is `cd' in this window."
+A file goes to a source window.  A directory is `cd' in this window."
   (interactive)
   (let ((entry (tuned-dired--entry-at-point)))
     (unless entry (user-error "No file or directory on this line"))
@@ -551,17 +636,22 @@ on Windows, Emacs reads the same bounded number of bytes itself."
           (tuned-dired-preview--text-result file bytes 0)
         (tuned-dired-preview--no-preview "could not read the file")))))
 
+(defun tuned-dired-preview--display (buffer)
+  "Show BUFFER in a source window, creating one when none qualifies.
+Return the window used.  Focus stays where it is, no window is deleted,
+and a preview already on screen stays in its window.  The buffer a
+borrowed window showed before is remembered, so
+`tuned-dired-preview-quit' puts it back."
+  (tuned-dired--display-in (tuned-dired--target-window buffer) buffer))
+
 (defun tuned-dired-preview--prepare (entry)
   "Show the preview buffer for ENTRY and start its loader.
-Return the preview buffer, current and visible in the other window."
+Return the preview buffer, shown in a source window without moving focus."
   (let ((buffer (tuned-dired-preview--buffer)))
     (with-current-buffer buffer
       (setq tuned-dired-preview--file entry)
       (tuned-dired-preview--start-spinner entry))
-    (display-buffer buffer
-                    '((display-buffer-reuse-window
-                       display-buffer-use-some-window)
-                      (inhibit-same-window . t)))
+    (tuned-dired-preview--display buffer)
     buffer))
 
 (defun tuned-dired-preview--hex-command (file)
@@ -672,12 +762,18 @@ of it is asynchronous.  A folder has no preview, so nothing is loaded."
 
 ;;;###autoload
 (defun tuned-dired-preview-quit ()
-  "Close the preview window."
+  "Close the preview window.
+A window opened for the preview is deleted.  A source window the preview
+borrowed goes back to the buffer it showed before."
   (interactive)
   (let ((window (get-buffer-window (current-buffer) t)))
-    (if (window-live-p window)
-        (quit-window nil window)
-      (kill-buffer (current-buffer)))))
+    (cond
+     ((not (window-live-p window))
+      (kill-buffer (current-buffer)))
+     ((and (window-parameter window 'tuned-dired--created)
+           (eq (window-deletable-p window) t))
+      (delete-window window))
+     (t (quit-window nil window)))))
 
 (defun tuned-dired-preview--maybe-load (entry &optional force)
   "Preview the file ENTRY, unless this Dired buffer already previewed it.
@@ -693,7 +789,7 @@ still being visible."
 
 ;;;###autoload
 (defun tuned-dired-preview ()
-  "Preview the file at point in the other window, asynchronously.
+  "Preview the file at point in a source window, asynchronously.
 This is the TAB command.  A file shows its first lines in the preview
 buffer, with the GBlame loader while it loads.  A folder, `.' and `..'
 have no preview; TAB says so and leaves the windows alone."

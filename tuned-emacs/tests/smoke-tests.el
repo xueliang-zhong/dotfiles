@@ -831,14 +831,15 @@ The other TAB command would insert two spaces, so it delegates to
       (let ((buffer (tuned-dired-noselect dir)))
         (unwind-protect
             (progn
-              (switch-to-buffer buffer)
-              (tuned-test--wait-for-tuned-dired buffer)
-              (goto-char (point-min))
-              (should (search-forward "hello.txt" nil t))
-              (goto-char (match-beginning 0))
-              (cl-letf (((symbol-function 'display-buffer)
-                         (lambda (candidate &rest _) candidate)))
-                (tuned-dired-preview))
+              (save-window-excursion
+                (delete-other-windows)
+                (switch-to-buffer buffer)
+                (tuned-test--wait-for-tuned-dired buffer)
+                (goto-char (point-min))
+                (should (search-forward "hello.txt" nil t))
+                (goto-char (match-beginning 0))
+                (tuned-dired-preview)
+                (should (eq (selected-window) (get-buffer-window buffer))))
               (let ((preview (get-buffer tuned-dired-preview-buffer-name)))
                 (tuned-test--wait-for-tuned-preview preview)
                 (with-current-buffer preview
@@ -878,13 +879,13 @@ The other TAB command would insert two spaces, so it delegates to
       (let ((buffer (tuned-dired-noselect dir)))
         (unwind-protect
             (progn
-              (switch-to-buffer buffer)
-              (tuned-test--wait-for-tuned-dired buffer)
-              (goto-char (point-min))
-              (should (search-forward "data.bin" nil t))
-              (goto-char (match-beginning 0))
-              (cl-letf (((symbol-function 'display-buffer)
-                         (lambda (candidate &rest _) candidate)))
+              (save-window-excursion
+                (delete-other-windows)
+                (switch-to-buffer buffer)
+                (tuned-test--wait-for-tuned-dired buffer)
+                (goto-char (point-min))
+                (should (search-forward "data.bin" nil t))
+                (goto-char (match-beginning 0))
                 (tuned-dired-preview))
               (let ((preview (get-buffer tuned-dired-preview-buffer-name)))
                 (tuned-test--wait-for-tuned-preview preview)
@@ -895,6 +896,42 @@ The other TAB command would insert two spaces, so it delegates to
           (when (buffer-live-p buffer) (kill-buffer buffer))
           (when (get-buffer tuned-dired-preview-buffer-name)
             (kill-buffer tuned-dired-preview-buffer-name)))))))
+
+(ert-deftest xueliang-dired-sidebar-keeps-the-other-windows ()
+  "F9 splits the frame on the left and closes only its own window again."
+  (tuned-test-with-temp-dir dir
+    (save-window-excursion
+      (delete-other-windows)
+      (let* ((first (selected-window))
+             (first-buffer (get-buffer-create "*tuned-test-first*"))
+             (second-buffer (get-buffer-create "*tuned-test-second*"))
+             sidebar-buffer)
+        (set-window-buffer first first-buffer)
+        (let ((second (split-window first nil 'right)))
+          (set-window-buffer second second-buffer)
+          (select-window first)
+          (unwind-protect
+              (progn
+                (let ((default-directory (file-name-as-directory dir)))
+                  (xueliang-dired-sidebar))
+                (setq sidebar-buffer (window-buffer (selected-window)))
+                (should (= (length (window-list)) 3))
+                (should (window-live-p first))
+                (should (window-live-p second))
+                (should (eq (window-buffer first) first-buffer))
+                (should (eq (window-buffer second) second-buffer))
+                (with-current-buffer sidebar-buffer
+                  (should (derived-mode-p 'tuned-dired-mode)))
+                (should-not (window-in-direction 'left))
+                (should (window-in-direction 'right))
+                (xueliang-dired-sidebar)
+                (should (= (length (window-list)) 2))
+                (should (window-live-p first))
+                (should (window-live-p second))
+                (should (eq (window-buffer first) first-buffer))
+                (should (eq (window-buffer second) second-buffer)))
+            (dolist (buffer (list first-buffer second-buffer sidebar-buffer))
+              (when (buffer-live-p buffer) (kill-buffer buffer)))))))))
 
 (ert-deftest tuned-dired-schedules-a-preview-after-the-idle-delay ()
   "Point resting for `tuned-dired-preview-idle' starts a preview."
@@ -1698,8 +1735,9 @@ Chinese."
       (xueliang-dired-jump))
     (should jumped)))
 
-(ert-deftest tuned-dired-sidebar-toggle-closes-existing-sidebar ()
-  "Calling the sidebar command again removes the async dired window on the left."
+(ert-deftest tuned-dired-sidebar-keeps-a-dired-window-it-did-not-open ()
+  "F9 never deletes a window it did not open, even one showing Dired.
+It adds its own window instead, and a second F9 removes only that one."
   (tuned-test-with-temp-dir dir
     (save-window-excursion
       (delete-other-windows)
@@ -1710,16 +1748,22 @@ Chinese."
           (select-window right)
           (let ((before (length (window-list))))
             (xueliang-dired-sidebar)
-            (should (= (length (window-list)) (1- before)))))))
+            (should (= (length (window-list)) (1+ before)))
+            (should (window-live-p left))
+            (should (window-live-p right))
+            (xueliang-dired-sidebar)
+            (should (= (length (window-list)) before))
+            (should (window-live-p left))
+            (should (window-live-p right))))))
     (dolist (buffer (buffer-list))
       (when (string-prefix-p "*tuned-dired:" (buffer-name buffer))
         (kill-buffer buffer)))
     (kill-buffer (get-buffer-create "tuned-test-other"))))
 
-(ert-deftest tuned-dired-open-uses-the-other-window ()
-  "`l' and RET in dired open the file in the other window."
+(ert-deftest tuned-dired-open-uses-the-source-window ()
+  "`xueliang-dired-open' delegates to the source-window chooser."
   (let (called)
-    (cl-letf (((symbol-function 'dired-find-file-other-window)
+    (cl-letf (((symbol-function 'tuned-dired-find-file-other-window)
                (lambda (&rest _) (setq called t))))
       (with-temp-buffer
         (xueliang-dired-open)))

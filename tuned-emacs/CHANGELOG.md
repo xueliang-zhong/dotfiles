@@ -46,6 +46,22 @@
 - The profile folder is now `~/.emacs-profiles/tuned-emacs`. `tuned install`
   moves an old `crafted` profile and leaves a `crafted` symlink for one
   version; `tuned doctor` warns while the symlink exists.
+- `tuned-dired` previews only take over an editing window: live, not the
+  selected window, not a side window, not dedicated, and visiting a file or
+  derived from `prog-mode`, `text-mode` or `conf-mode`. Git status, eshell,
+  the tagbar and other special windows keep their buffers; when no such
+  window exists the preview opens one. A preview already on screen stays in
+  its window, and `q` deletes a window the preview opened.
+- `l` and RET in Dired and the F9 sidebar pick the same kind of window
+  (`tuned-dired-find-file-other-window`): the window already showing the
+  file, else the most recently used editing window, else a new one. Before,
+  `display-buffer-use-some-window` could open the file in Git status,
+  eshell or another special window. The author's `l` binding calls it.
+- The F9 dired sidebar is a window of its own, split off the frame root
+  instead of built with `evil-window-vsplit' and `evil-window-move-far-left',
+  which closes and rebuilds every window. Opening it never deletes, reuses or
+  rewrites another window, even one showing Dired; F9 again deletes only the
+  sidebar.
 
 ## 0.1.0
 

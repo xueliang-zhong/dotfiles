@@ -76,13 +76,20 @@ the same directory is reused.
 "Open the current file's directory, or this Dired buffer's directory." t)
 (autoload 'tuned-dired-up-directory "tuned-dired"
 "Move to the parent directory in this window." t)
+(autoload 'tuned-dired-find-file-other-window "tuned-dired"
+"Open the entry at point in a source window and select it.
+Works in Dired and `tuned-dired' buffers.  The window is the one already
+showing the file, else an editing window, else a new one.  Git status,
+eshell, the tagbar and other special windows keep their buffers." t)
 (autoload 'tuned-dired-open "tuned-dired"
 "Open the entry at point.
-A file goes to the other window.  A directory is `cd' in this window." t)
+A file goes to a source window.  A directory is `cd' in this window." t)
 (autoload 'tuned-dired-preview-quit "tuned-dired"
-"Close the preview window." t)
+"Close the preview window.
+A window opened for the preview is deleted.  A source window the preview
+borrowed goes back to the buffer it showed before." t)
 (autoload 'tuned-dired-preview "tuned-dired"
-"Preview the file at point in the other window, asynchronously.
+"Preview the file at point in a source window, asynchronously.
 This is the TAB command.  A file shows its first lines in the preview
 buffer, with the GBlame loader while it loads.  A folder, `.' and `..'
 have no preview; TAB says so and leaves the windows alone." t)
