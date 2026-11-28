@@ -136,6 +136,26 @@
     (tuned-doctor--result
      'ok "user folder" "not used yet; personal.el comes from the distro")))
 
+(defun tuned-doctor--check-xl-names ()
+  "Warn when the profile still holds names from before the tuned- rename."
+  (let ((count 0)
+        (files nil))
+    (dolist (file (list (expand-file-name "custom.el" user-emacs-directory)
+                        (expand-file-name "history" user-emacs-directory)))
+      (when (file-readable-p file)
+        (with-temp-buffer
+          (insert-file-contents file)
+          (goto-char (point-min))
+          (while (re-search-forward "\\_<xl-" nil t)
+            (setq count (1+ count))
+            (push (file-name-nondirectory file) files)))))
+    (if (> count 0)
+        (tuned-doctor--result
+         'warn "old xl- names"
+         (format "%d in %s" count (string-join (sort (delete-dups files) #'string<) ", "))
+         "quit every Emacs, then rewrite them")
+      (tuned-doctor--result 'ok "old xl- names" "none in custom.el or history"))))
+
 (defun tuned-doctor--check-elc ()
   "Check for stale or orphaned .elc files in lisp/."
   (let* ((root (tuned-doctor--distro-root))
@@ -242,6 +262,7 @@
          (tuned-doctor--check-keyring)
          (tuned-doctor--check-stubs)
          (tuned-doctor--check-user-folder)
+         (tuned-doctor--check-xl-names)
          (tuned-doctor--check-elc)
          (tuned-doctor--check-autoloads)
          (tuned-doctor--check-trampolines)

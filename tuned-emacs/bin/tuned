@@ -585,18 +585,7 @@ use:
   default                point ~/.emacs.d at the profile (Spacemacs moves aside)
   restore-spacemacs      undo default
 
-compatibility (install/emacs-setup.sh):
-  crafted-install [DIR]  clone Crafted at the locked commit, write stubs
-  smoke                  load the profile in batch; fails on any init error
-  autoloads              regenerate lisp/tuned-autoloads.el from lisp/
-  check                  sync + test + spell check
-  trampolines            pre-build advice trampolines so a GUI start is fast
-  compile-lisp           byte-compile our own lisp/ where stale
-  setup-macos            old name for install on macOS
-  setup-linux            old name for install on Linux
-  setup-windows          old name for install on Windows
-  try                    old name for run
-  make-default           old name for default
+The old subcommand names still work through install/emacs-setup.sh.
 
 environment: EMACS, PROFILE, PROFILES, PROFILE_DIR, DOTFILES,
              TUNED_SKIP_DOTFILES=1 (skip env.sh), TUNED_FORCE_WINDOWS=1,

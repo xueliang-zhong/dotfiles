@@ -59,6 +59,21 @@
         (should (eq (plist-get result :status) 'fail))
         (should (string-match-p "missing" (plist-get result :detail)))))))
 
+(ert-deftest tuned-doctor-warns-about-old-xl-names ()
+  "Old xl- names in custom.el and history are counted, not rewritten."
+  (let ((user-emacs-directory (make-temp-file "tuned-doctor-profile-" t)))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "custom.el" user-emacs-directory)
+            (insert "(setq xl-dotfiles \"/tmp/dotfiles/\")\n"))
+          (with-temp-file (expand-file-name "history" user-emacs-directory)
+            (insert "(xl-git-status) (xl-eln-opt-report) xueliang\n"))
+          (let ((result (tuned-doctor--check-xl-names)))
+            (should (eq (plist-get result :status) 'warn))
+            (should (string-match-p "3 in custom.el, history"
+                                    (plist-get result :detail)))))
+      (delete-directory user-emacs-directory t))))
+
 (ert-deftest tuned-doctor-package-lock-missing-is-a-warning ()
   "A fresh profile has no packages.lock yet; sync writes it."
   (let ((user-emacs-directory (make-temp-file "tuned-doctor-profile-" t)))

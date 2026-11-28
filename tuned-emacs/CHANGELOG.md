@@ -14,6 +14,9 @@
   `tuned-lisp-dir`, `tuned-progress` and `tuned-report`.
 - Moved every Crafted call and override to `lisp/tuned-crafted.el`; `init.el`
   is now the load order instead of the place where Crafted is configured.
+- `tuned doctor` warns about old `xl-` names left in the profile's `custom.el`
+  and savehist `history`, without rewriting them.
+- `tuned --help` lists only the new subcommands; the old names still work.
 
 ## 0.1.0
 
