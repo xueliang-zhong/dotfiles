@@ -61,7 +61,7 @@ EMACS := env_var_or_default("EMACS", "emacs")
 HOME_DIR := replace(env_var_or_default("HOME", env_var_or_default("USERPROFILE", "")), "\\", "/")
 PROFILES := HOME_DIR / ".emacs-profiles"
 DOTFILES := replace(justfile_directory(), "\\", "/")
-PROFILE := "crafted"
+PROFILE := "tuned-emacs"
 PROFILE_DIR := PROFILES / PROFILE
 # What the CLI reads from the environment, quoted for sh.
 # This repo's own recipes load the author's user folder.  Other users leave

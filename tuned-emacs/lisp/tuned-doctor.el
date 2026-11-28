@@ -130,6 +130,17 @@
       (tuned-doctor--result
        'warn "user folder" "none found" "run tuned install"))))
 
+(defun tuned-doctor--check-old-profile ()
+  "Warn while the old crafted profile symlink still exists."
+  (let* ((profile (directory-file-name user-emacs-directory))
+         (old (expand-file-name "crafted" (file-name-directory profile))))
+    (if (file-symlink-p old)
+        (tuned-doctor--result
+         'warn "old profile name"
+         (format "%s -> %s" old (file-symlink-p old))
+         "delete the symlink after the next version")
+      (tuned-doctor--result 'ok "old profile name" "no crafted symlink"))))
+
 (defun tuned-doctor--check-xl-names ()
   "Warn when the profile still holds names from before the tuned- rename."
   (let ((count 0)
@@ -256,6 +267,7 @@
          (tuned-doctor--check-keyring)
          (tuned-doctor--check-stubs)
          (tuned-doctor--check-user-folder)
+         (tuned-doctor--check-old-profile)
          (tuned-doctor--check-xl-names)
          (tuned-doctor--check-elc)
          (tuned-doctor--check-autoloads)

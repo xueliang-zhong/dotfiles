@@ -20,14 +20,14 @@ Counts are from `wc -l`.
 
 ## The profile stubs
 
-Emacs starts from `~/.emacs-profiles/crafted`, which holds two stub files written by `bin/tuned install`. Each stub defines where the dotfiles and Crafted live, then loads the real file:
+Emacs starts from `~/.emacs-profiles/tuned-emacs`, which holds two stub files written by `bin/tuned install`. Each stub defines where the dotfiles and Crafted live, then loads the real file:
 
 ```
-~/.emacs-profiles/crafted/early-init.el  ->  tuned-emacs/early-init.el
-~/.emacs-profiles/crafted/init.el        ->  tuned-emacs/init.el
+~/.emacs-profiles/tuned-emacs/early-init.el  ->  tuned-emacs/early-init.el
+~/.emacs-profiles/tuned-emacs/init.el        ->  tuned-emacs/init.el
 ```
 
-`~/.emacs.d` is a symbolic link to `~/.emacs-profiles/crafted` on macOS and Linux. On Windows it is a directory holding copies of the two stubs, because Git Bash's `ln -s` copies instead of linking.
+`~/.emacs.d` is a symbolic link to `~/.emacs-profiles/tuned-emacs` on macOS and Linux. On Windows it is a directory holding copies of the two stubs, because Git Bash's `ln -s` copies instead of linking. The old `~/.emacs-profiles/crafted` path is a symlink to the new profile for one version.
 
 ## Load order
 

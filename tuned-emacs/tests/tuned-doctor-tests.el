@@ -71,6 +71,21 @@
           (should (string-match-p "(stub)" (plist-get result :detail))))
       (delete-directory tuned-user-dir t))))
 
+(ert-deftest tuned-doctor-warns-about-the-old-profile-symlink ()
+  "The crafted symlink is reported until it is safe to delete."
+  (let* ((parent (make-temp-file "tuned-doctor-profile-" t))
+         (profile (expand-file-name "tuned-emacs/" parent))
+         (old (expand-file-name "crafted" parent)))
+    (unwind-protect
+        (progn
+          (make-directory profile t)
+          (make-symbolic-link "tuned-emacs" old)
+          (let ((user-emacs-directory (file-name-as-directory profile)))
+            (let ((result (tuned-doctor--check-old-profile)))
+              (should (eq (plist-get result :status) 'warn))
+              (should (string-match-p "crafted" (plist-get result :detail))))))
+      (delete-directory parent t))))
+
 (ert-deftest tuned-doctor-warns-about-old-xl-names ()
   "Old xl- names in custom.el and history are counted, not rewritten."
   (let ((user-emacs-directory (make-temp-file "tuned-doctor-profile-" t)))

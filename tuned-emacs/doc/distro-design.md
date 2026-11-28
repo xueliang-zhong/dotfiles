@@ -4,8 +4,8 @@ How `tuned-emacs/` should be packaged so that it installs, upgrades and is
 configured like a mature Emacs distribution, while the code stays flat in
 `lisp/`. Also the steps to get there from today's tree.
 
-Status: proposal. Phases 1 and 2 have landed; the rest is not started. It
-builds on [refactoring-plan.md](refactoring-plan.md), whose eight steps and
+Status: proposal. Phases 1 to 4 have landed; phases 5 to 7 are not started.
+It builds on [refactoring-plan.md](refactoring-plan.md), whose eight steps and
 follow-up have landed.
 
 ## Where we are
@@ -20,12 +20,12 @@ packaging around that code:
 | User config | `templates/config.el` is copied into a user folder, found by stub, environment, XDG or home | Their files live in their own folder; upgrading the distro never touches them |
 | Author's config | `users/xueliang/config.el`, selected by the profile stub's `tuned-user-dir` | The author is a user like any other, with their own user folder |
 | Packages | `tuned-packages` keeps the distribution's needs; `users/xueliang/packages.el` has the author's taste | The distro installs what its own code needs; a user adds the rest |
-| Base framework | Crafted calls are spread over `init.el` and `early-init.el` | One file knows about Crafted |
+| Base framework | `lisp/tuned-crafted.el` is the only file that names Crafted | One file knows about Crafted |
 | CLI | `bin/tuned` with `install`, `sync`, `doctor`, `test`, `upgrade`, `run`; `install/emacs-setup.sh` is a shim | The same commands, without the shim |
 | Health check | `tuned doctor` and `M-x tuned-doctor` | A `doctor` that explains what is wrong on this machine |
 | Versioning | `VERSION` 0.1.0, `CHANGELOG.md`, `M-x tuned-version` | The same, with a section per release |
 | Docs | Design notes and user docs mixed in `doc/` | A user manual and design notes, apart |
-| Leftovers | The old `crafted` profile name remains until the rename in phase 4 | none |
+| Leftovers | The `crafted` profile symlink is kept for one version | none after that version |
 
 ## Principles
 
@@ -69,7 +69,7 @@ tuned-emacs/
 │   ├── tuned-eln-opt.el
 │   └── tuned-perf-trace.el  tuned-perf-probes.el
 ├── templates/                What a new user starts from
-│   ├── config.el                 Empty, with the rules personal.el has today
+│   ├── config.el                 Empty, with the rules templates/config.el has
 │   └── packages.el               Empty list, commented
 ├── users/
 │   └── xueliang/                 The author's user folder (was example/)
@@ -82,8 +82,9 @@ tuned-emacs/
 └── tests/                    Flat, as today: smoke-tests.el and one tuned-*-tests.el per file
 ```
 
-Phase 2 added `lisp/tuned-doctor.el`; phase 3 adds the three entry files.
-Every existing file keeps its name and place.
+The four new files are `lisp/tuned-core.el`, `lisp/tuned-early.el`,
+`lisp/tuned-crafted.el` and `lisp/tuned-doctor.el`. Every existing file keeps
+its name and place.
 
 ### The user folder
 
@@ -97,12 +98,12 @@ Looked up in this order, the first that exists wins:
 
 It holds:
 
-- `config.el`, the user's own settings (today's `personal.el`), loaded last.
+- `config.el`, the user's own settings (from `templates/config.el`), loaded
+  last.
 - `packages.el`, optional: `(setq tuned-user-packages '(lua-mode doom-themes))`,
   added to the selected packages.
 - `local.el`, optional, machine-specific, loaded before everything else in
-  `init.el`. That makes what `personal.el` says about `local.el` true for
-  everyone.
+  `init.el`.
 
 The user folder goes on `load-path`, so helpers such as `xueliang-utils.el` sit next
 to the config that uses them.
@@ -257,15 +258,16 @@ works after every commit.
    `doc/*.lock`. Add `bin/tuned` with today's subcommands under the new names,
    keeping `install/emacs-setup.sh` as a shim. Add `tuned doctor` and
    `lisp/tuned-doctor.el`.
-3. **Thin entry files.** Move the body of `early-init.el` to `lisp/tuned-early.el`,
-   and every Crafted call and override from `init.el` to `lisp/tuned-crafted.el`.
-   Add `lisp/tuned-core.el`. `init.el` shrinks to the load order above.
-4. **User folder.** Look the user folder up, add `templates/`, move
+3. **Thin entry files (done).** Move the body of `early-init.el` to
+   `lisp/tuned-early.el`, and every Crafted call and override from `init.el`
+   to `lisp/tuned-crafted.el`. Add `lisp/tuned-core.el`. `init.el` shrinks to
+   the load order above.
+4. **User folder (done).** Look the user folder up, add `templates/`, move
    `example/` to `users/xueliang/`, split the package list. `tuned install`
    migrates an existing `personal.el` with content into the new user folder
-   and says so. Remove `TUNED_EXAMPLE` and `tuned-load-example`. The profile folder
-   becomes `~/.emacs-profiles/tuned-emacs`, with the old `crafted` path kept
-   as a symlink for one version.
+   and says so. Remove `TUNED_EXAMPLE` and `tuned-load-example`. The profile
+   folder is now `~/.emacs-profiles/tuned-emacs`, with the old `crafted` path
+   kept as a symlink for one version.
 5. **Generated files out of the repo.** Autoloads move into the profile;
    `lisp/tuned-autoloads.el` leaves git.
 6. **Docs.** Split into `doc/manual/` and `doc/design/`, slim the README,
@@ -275,9 +277,10 @@ works after every commit.
 
 ## Decisions to confirm
 
-- **User folder location.** Proposed: XDG first, `~/.tuned-emacs.d/` second.
-  The alternative, keeping `personal.el` inside the repo, is simpler but means
-  every user has a dirty checkout.
+- **User folder location (decided).** The profile stub comes first because a
+  Dock-started Emacs does not see shell variables, then `TUNED_EMACS_USER_DIR`,
+  XDG and `~/.tuned-emacs.d/`. Keeping `personal.el` inside the repo was
+  rejected because every user would have a dirty checkout.
 - **Generated autoloads in the profile.** Proposed: yes. The alternative is to
   keep committing `lisp/tuned-autoloads.el`, which avoids the regeneration check.
 
@@ -285,9 +288,9 @@ works after every commit.
 
 - Paths are written in many places: profile stubs (`write_profile_stubs`),
   the compile step, the test runner, the eln-opt trusted roots, and a few
-  docs. Phase 4 changes the example's path and the profile folder, so they
-  must be updated together, and `tuned doctor` should catch a stub that still
-  points at an old path.
+  docs. Phase 4 moved the example and the profile folder together; `tuned
+  doctor` catches a stub that points at an old path and the temporary
+  `crafted` symlink.
 - The rename touches all 53 files that mention `xl-`. Do it when no other
   branch or agent has work in flight on `tuned-emacs/`, or every open change
   conflicts.

@@ -1,5 +1,5 @@
 ;;; early-init.el --- Crafted Emacs profile -*- lexical-binding: t; -*-
-;; Loaded by the stub in ~/.emacs-profiles/crafted/early-init.el, which
+;; Loaded by the stub in ~/.emacs-profiles/tuned-emacs/early-init.el, which
 ;; defines `tuned-dotfiles' and `tuned-crafted-home'.
 ;;
 ;; The body lives in lisp/tuned-early.el.  Only the path is set up here:

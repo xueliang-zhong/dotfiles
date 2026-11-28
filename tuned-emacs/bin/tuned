@@ -21,7 +21,7 @@ set -euo pipefail
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 DOTFILES=${DOTFILES:-$(cd "$script_dir/../.." && pwd -P)}
 EMACS=${EMACS:-emacs}
-PROFILE=${PROFILE:-crafted}
+PROFILE=${PROFILE:-tuned-emacs}
 PROFILES=${PROFILES:-${HOME:-$USERPROFILE}/.emacs-profiles}
 PROFILE_DIR=${PROFILE_DIR:-$PROFILES/$PROFILE}
 
@@ -448,7 +448,24 @@ cmd_user_folder() {
     say "Created user folder: $target"
 }
 
+# Move the old profile name aside, leaving a symlink for one version.
+cmd_migrate_profile() {
+    local old="$PROFILES/crafted" new="$PROFILES/tuned-emacs"
+    [ "$PROFILE" = tuned-emacs ] || return 0
+    [ "$PROFILE_DIR" = "$new" ] || return 0
+    [ -L "$old" ] && return 0
+    if [ -d "$old" ] && [ ! -e "$new" ]; then
+        mv "$old" "$new"
+        ln -s tuned-emacs "$old"
+        say "Moved profile: $old -> $new (old path is now a symlink)"
+    elif [ -e "$new" ] && [ ! -e "$old" ]; then
+        ln -s tuned-emacs "$old"
+        say "Profile alias: $old -> $new"
+    fi
+}
+
 cmd_install() {
+    cmd_migrate_profile
     cmd_user_folder
     case "$(uname -s)" in
         Darwin) cmd_setup_macos ;;
@@ -462,6 +479,7 @@ cmd_upgrade() {
     require_emacs
     say "Pulling $DOTFILES"
     git -C "$DOTFILES" pull --ff-only || die "git pull failed"
+    cmd_migrate_profile
     cmd_crafted_install "$PROFILE_DIR"
     cmd_sync
 }
@@ -502,7 +520,14 @@ cmd_make_default() {
     if [ -L "$HOME/.emacs.d" ]; then
         local target
         target=$(readlink "$HOME/.emacs.d")
-        [ "$target" = "$PROFILE_DIR" ] && { say "~/.emacs.d already points to Crafted"; return 0; }
+        [ "$target" = "$PROFILE_DIR" ] && { say "~/.emacs.d already points to $PROFILE_DIR"; return 0; }
+        if [ -e "$target" ] &&
+               [ "$(cd "$target" 2>/dev/null && pwd -P)" = "$(cd "$PROFILE_DIR" && pwd -P)" ]; then
+            rm "$HOME/.emacs.d"
+            ln -s "$PROFILE_DIR" "$HOME/.emacs.d"
+            say "Repointed ~/.emacs.d to $PROFILE_DIR"
+            return 0
+        fi
         die "~/.emacs.d is a link to $target, stop"
     fi
     if pgrep -f "Emacs.app/Contents/MacOS|bin/emacs" >/dev/null; then

@@ -32,6 +32,9 @@
   new `config.el`. `tuned doctor` reports the resolved folder and its source.
 - The README and Windows notes now describe the user folder and its three
   files.
+- The profile folder is now `~/.emacs-profiles/tuned-emacs`. `tuned install`
+  moves an old `crafted` profile and leaves a `crafted` symlink for one
+  version; `tuned doctor` warns while the symlink exists.
 
 ## 0.1.0
 
