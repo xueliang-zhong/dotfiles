@@ -81,11 +81,10 @@ tuned-emacs/
 ├── templates/               What a new user starts from
 │   ├── config.el                Your own settings; starts empty, with comments
 │   └── packages.el             Extra packages, empty by default
-├── users/
-│   └── xueliang/                 The author's user folder
-│       ├── config.el                The configuration itself
-│       ├── packages.el              The author's extra packages
-│       └── xueliang-utils.el        Helpers behind its bindings
+├── examples/                The author's configuration (loaded with TUNED_EXAMPLE=1)
+│   ├── xueliang.el              The configuration itself
+│   ├── xueliang-packages.el     The author's extra packages
+│   └── xueliang-utils.el        Helpers behind its bindings
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'
 │   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
@@ -146,6 +145,11 @@ exists, and never overwrites a file.  `SPC f e d` opens your `config.el`, or
 the template when there is no user folder.  Having no user folder is not an
 error: Emacs starts with the distribution defaults, and `tuned doctor` says
 how to create one.
+
+The author's own configuration is not a user folder: it lives in
+`examples/` as `xueliang.el`, `xueliang-packages.el` and `xueliang-utils.el`,
+and a profile installed with `TUNED_EXAMPLE=1` (the dotfiles `justfile` sets
+it) loads it in place of one.  Copy from it into your `config.el` freely.
 
 ## Installation
 

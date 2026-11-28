@@ -1,4 +1,4 @@
-;;; packages.el --- extra packages for Xueliang -*- lexical-binding: t; -*-
+;;; xueliang-packages.el --- the author's extra packages -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -18,4 +18,4 @@
          :url "https://github.com/redguardtoo/pyim-tsinghua-dict"
          :rev "9f4a665db629b20a04d4ee6b93582b0abe73e977")))
 
-;;; packages.el ends here
+;;; xueliang-packages.el ends here

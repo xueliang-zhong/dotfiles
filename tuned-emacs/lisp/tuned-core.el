@@ -47,12 +47,34 @@
 (defvar tuned-user-vc-packages nil
   "Git packages from the user folder's packages.el.")
 
+(defvar tuned-load-example nil
+  "Non-nil uses the author's configuration in examples/ instead of a user folder.
+The profile stub sets it when the profile was installed with TUNED_EXAMPLE=1.")
+
+;; The author's files keep their own names in examples/, so each user-folder
+;; file has a stand-in there.  local.el has none: the author's machine paths
+;; are set in examples/xueliang.el.
+(defconst tuned-example-files
+  '(("config.el" . "xueliang.el")
+    ("packages.el" . "xueliang-packages.el"))
+  "User-folder file names and the examples/ files that stand in for them.")
+
 (defun tuned-user-folder ()
-  "Return (SOURCE . DIR) for the first user folder that exists, or nil.
-SOURCE is `stub', `environment', `xdg' or `home'."
+  "Return (SOURCE . DIR) for the user folder in use, or nil.
+SOURCE is `example' when `tuned-load-example' is set, else the first of
+`stub', `environment', `xdg' or `home' whose folder exists."
+  (if tuned-load-example
+      (cons 'example (expand-file-name "examples/" tuned-root))
+    (tuned-user-folder--lookup)))
+
+(defun tuned-user-folder--lookup ()
+  "Return (SOURCE . DIR) for the first user folder that exists, or nil."
   (let* ((xdg (or (getenv "XDG_CONFIG_HOME")
                   (expand-file-name "~/.config")))
-         (environment (getenv "TUNED_EMACS_USER_DIR"))
+         ;; An empty variable means unset; "" would expand to the current
+         ;; directory and pick up whatever config.el lies there.
+         (environment (let ((dir (getenv "TUNED_EMACS_USER_DIR")))
+                        (and dir (not (string-empty-p dir)) dir)))
          (candidates
           (list (cons 'stub tuned-user-dir)
                 (cons 'environment environment)
@@ -69,9 +91,14 @@ SOURCE is `stub', `environment', `xdg' or `home'."
              (expand-file-name (cdr candidate)))))))
 
 (defun tuned-user-file (name)
-  "Return the absolute path of NAME in the user folder, or nil."
+  "Return the absolute path of NAME in the user folder, or nil.
+In examples/, NAME is mapped through `tuned-example-files'; a name with no
+stand-in there gives nil."
   (when-let* ((user (tuned-user-folder)))
-    (expand-file-name name (cdr user))))
+    (if (eq (car user) 'example)
+        (when-let* ((file (cdr (assoc name tuned-example-files))))
+          (expand-file-name file (cdr user)))
+      (expand-file-name name (cdr user)))))
 
 (defvar tuned-progress (equal (getenv "TUNED_PROGRESS") "1")
   "Non-nil when the tuned CLI asked for step-by-step progress output.")

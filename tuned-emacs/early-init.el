@@ -8,4 +8,4 @@
 ;; everything else, so this file stays as small as possible.
 
 (add-to-list 'load-path (expand-file-name "tuned-emacs/lisp" tuned-dotfiles))
-(load (expand-file-name "tuned-emacs/lisp/tuned-early" tuned-dotfiles))
+(load (expand-file-name "tuned-emacs/lisp/tuned-early" tuned-dotfiles) nil t)

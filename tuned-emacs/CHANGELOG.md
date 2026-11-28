@@ -19,13 +19,16 @@
 - `tuned --help` lists only the new subcommands; the old names still work.
 - Added user-folder lookup (stub, environment, XDG, home) and loading of
   `local.el`, `packages.el` and `config.el`.
-- Moved the author's configuration to `users/xueliang/config.el` and the
-  starting point to `templates/config.el`; added `templates/packages.el`.
-  `TUNED_EXAMPLE` and `tuned-load-example` are gone. The author's own symbols
-  use `xueliang-` again, and `SPC f e d` opens the user's config or template.
+- The author's configuration lives in `examples/` (was `example/`):
+  `xueliang.el`, `xueliang-packages.el` and `xueliang-utils.el`. A profile
+  installed with `TUNED_EXAMPLE=1` sets `tuned-load-example`, and `examples/`
+  then stands in for the user folder. The starting point for users is
+  `templates/config.el` (was `personal.el`), with `templates/packages.el`.
+  The author's own symbols use `xueliang-` again, and `SPC f e d` opens the
+  config in use, or the template.
 - Split the package list: `tuned-packages` in `init.el` keeps only what the
   distribution needs, while the author's themes, file modes, Org decoration,
-  pyim stack and persistent scratch live in `users/xueliang/packages.el`.
+  pyim stack and persistent scratch live in `examples/xueliang-packages.el`.
   The pyim dictionary is now a user Git package.
 - `tuned install` creates a user folder from `templates/` when none exists,
   never overwrites a file, and copies an old `personal.el` with code into the

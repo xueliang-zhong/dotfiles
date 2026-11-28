@@ -38,6 +38,34 @@
             (should-not (tuned-user-folder))))
       (delete-directory root t))))
 
+(ert-deftest tuned-user-folder-is-examples-for-the-author ()
+  "With `tuned-load-example', examples/ stands in for the user folder."
+  (let ((tuned-load-example t)
+        (tuned-user-dir (make-temp-file "tuned-user-test-" t)))
+    (unwind-protect
+        (progn
+          (should (equal (tuned-user-folder)
+                         (cons 'example (expand-file-name "examples/" tuned-root))))
+          (should (equal (tuned-user-file "config.el")
+                         (expand-file-name "examples/xueliang.el" tuned-root)))
+          (should (equal (tuned-user-file "packages.el")
+                         (expand-file-name "examples/xueliang-packages.el" tuned-root)))
+          (should-not (tuned-user-file "local.el"))
+          (dolist (file '("xueliang.el" "xueliang-packages.el" "xueliang-utils.el"))
+            (should (file-exists-p (expand-file-name file (cdr (tuned-user-folder)))))))
+      (delete-directory tuned-user-dir t))))
+
+(ert-deftest tuned-user-folder-ignores-an-empty-variable ()
+  "TUNED_EMACS_USER_DIR set to \"\" is unset, not the current directory."
+  (let ((tuned-load-example nil)
+        (tuned-user-dir nil)
+        (process-environment
+         (append (list "TUNED_EMACS_USER_DIR="
+                       "XDG_CONFIG_HOME=/nonexistent-tuned-test"
+                       "HOME=/nonexistent-tuned-test")
+                 process-environment)))
+    (should-not (tuned-user-folder))))
+
 (ert-deftest tuned-user-file-resolves-inside-the-folder ()
   "`tuned-user-file' returns the file under the chosen folder."
   (let* ((root (make-temp-file "tuned-user-test-" t))

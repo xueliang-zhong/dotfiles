@@ -190,7 +190,11 @@ write_profile_stubs() {
         # A stub variable wins over the environment: a Dock-started Emacs does
         # not see shell variables.  install writes it when the user folder is
         # known at install time.
-        if [ -n "${TUNED_EMACS_USER_DIR:-}" ]; then
+        if [ "${TUNED_EXAMPLE:-}" = 1 ]; then
+            # TUNED_EXAMPLE=1 loads the author's examples/xueliang*.el in place
+            # of a user folder; see tuned-load-example in lisp/tuned-core.el.
+            echo '(setq tuned-load-example t)'
+        elif [ -n "${TUNED_EMACS_USER_DIR:-}" ]; then
             printf '(defvar tuned-user-dir "%s/")\n' \
                 "$(winpath "${TUNED_EMACS_USER_DIR%/}")"
         fi
@@ -276,8 +280,8 @@ run_module_suite() {
 
 run_smoke_suite() {
     # Profile-level checks: keymaps, hooks and line counts.  The suite tests the
-    # author's user folder, which is not loaded by a normal start.
-    emacs_batch --eval "(load \"$DOTFILES/tuned-emacs/users/xueliang/config.el\" nil t)" \
+    # author's configuration in examples/, which a normal start does not load.
+    emacs_batch --eval "(load \"$DOTFILES/tuned-emacs/examples/xueliang.el\" nil t)" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         -f ert-run-tests-batch-and-exit
 }
@@ -398,6 +402,12 @@ cmd_doctor() {
 # Return the first existing user folder, in the same order init.el uses.
 user_folder() {
     local stub xdg
+    # The author's profile uses examples/ instead of a user folder.
+    if [ "${TUNED_EXAMPLE:-}" = 1 ] ||
+        grep -qs '(setq tuned-load-example t)' "$PROFILE_DIR/init.el"; then
+        printf '%s' "$DOTFILES/tuned-emacs/examples"
+        return 0
+    fi
     if [ -r "$PROFILE_DIR/init.el" ]; then
         stub=$(sed -n 's/.*(defvar tuned-user-dir "\(.*\)").*/\1/p' \
                    "$PROFILE_DIR/init.el" | head -n 1)
@@ -671,6 +681,8 @@ The old subcommand names still work through install/emacs-setup.sh.
 environment: EMACS, PROFILE, PROFILES, PROFILE_DIR, DOTFILES,
              TUNED_SKIP_DOTFILES=1 (skip env.sh), TUNED_FORCE_WINDOWS=1,
              TUNED_VERBOSE=1 (show each step's output; setup hides it by default)
+             TUNED_EXAMPLE=1 (load examples/xueliang*.el instead of a user folder),
+             TUNED_EMACS_USER_DIR=DIR (user folder; written into the profile stub)
 EOF
 }
 

@@ -66,9 +66,10 @@
 ;; ============================================================
 ;; The user's configuration
 ;; ============================================================
-;; No user folder is not an error: the distribution defaults still work.
+;; No user folder, or one without config.el, is not an error: the
+;; distribution defaults still work.
 (let ((config (tuned-user-file "config.el")))
-  (when config
+  (when (and config (file-exists-p config))
     (load config nil t)))
 
 ;; ============================================================

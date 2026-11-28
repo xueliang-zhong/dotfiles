@@ -221,7 +221,7 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
   (should (equal (symbol-file 'tuned-packages 'defvar)
                  (expand-file-name "tuned-emacs/init.el" tuned-dotfiles)))
   (dolist (file '("tuned-emacs/templates/config.el"
-                  "tuned-emacs/users/xueliang/config.el"))
+                  "tuned-emacs/examples/xueliang.el"))
     (dolist (entry (tuned-test--code-lines (expand-file-name file tuned-dotfiles)))
       (should-not (string-match-p "defconst tuned-packages" (cdr entry))))))
 
@@ -347,8 +347,8 @@ fails here."
 Comments are ignored (the files explain the rule in their headers).
 Theme names (`spacemacs-dark', `doom-tokyo-night', `doom-themes') are
 allowed."
-  (dolist (file '("tuned-emacs/users/xueliang/config.el"
-                  "tuned-emacs/users/xueliang/xueliang-utils.el"
+  (dolist (file '("tuned-emacs/examples/xueliang.el"
+                  "tuned-emacs/examples/xueliang-utils.el"
                   "tuned-emacs/lisp/tuned-git-status.el" "tuned-emacs/lisp/tuned-git-commands.el"
                   "tuned-emacs/lisp/tuned-perf-trace.el"))
     (dolist (entry (tuned-test--code-lines (expand-file-name file tuned-dotfiles)))
@@ -1783,12 +1783,17 @@ Chinese."
         (should-not (file-exists-p file))))))
 
 (ert-deftest tuned-open-dotfile-opens-the-user-config ()
-  "`SPC f e d' opens the user folder's config.el."
-  (let ((tuned-user-dir (expand-file-name "tuned-emacs/users/xueliang/" tuned-dotfiles))
-        opened)
+  "`SPC f e d' opens examples/xueliang.el, or the user folder's config.el."
+  (let (opened)
     (cl-letf (((symbol-function 'find-file) (lambda (f &rest _) (setq opened f))))
-      (tuned-sk-open-dotfile))
-    (should (string-suffix-p "tuned-emacs/users/xueliang/config.el" opened))))
+      (let ((tuned-load-example t))
+        (tuned-sk-open-dotfile))
+      (should (string-suffix-p "tuned-emacs/examples/xueliang.el" opened))
+      (tuned-test-with-temp-dir dir
+        (let ((tuned-load-example nil)
+              (tuned-user-dir dir))
+          (tuned-sk-open-dotfile))
+        (should (equal (expand-file-name "config.el" dir) opened))))))
 
 (ert-deftest tuned-find-file-in-dotfiles-starts-in-the-repo ()
   "`SPC f p' searches from the dotfiles folder."
@@ -1861,7 +1866,7 @@ Chinese."
 (ert-deftest tuned-user-config-has-no-byte-compile-cookie ()
   "The config files carry no-byte-compile, so compile-lisp never makes an .elc."
   (dolist (file '("tuned-emacs/templates/config.el"
-                  "tuned-emacs/users/xueliang/config.el"))
+                  "tuned-emacs/examples/xueliang.el"))
     (with-temp-buffer
       (insert-file-contents (expand-file-name file tuned-dotfiles) nil 0 200)
       (should (string-match-p "no-byte-compile:[ \t]*t" (buffer-string))))))
