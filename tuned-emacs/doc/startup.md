@@ -11,8 +11,8 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | `lisp/tuned-core.el` | 53 | Version, paths and progress reporting |
 | `lisp/tuned-crafted.el` | 52 | Crafted's base, package sets and modules |
 | `init.el` | 88 | The manifest: packages and load order |
-| `templates/config.el` | 37 | Starting point for a user folder |
-| `examples/xueliang.el` | 557 | The author's opinionated configuration |
+| `examples/config.el` | 37 | Starting point for a user folder |
+| `examples/xueliang-config.el` | 557 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 430 | Spacemacs-style key bindings |
 | `lisp/tuned-bootstrap.el` | 195 | Package installation: refresh, fetch, retry |
 

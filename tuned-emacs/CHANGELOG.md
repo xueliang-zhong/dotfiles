@@ -19,18 +19,19 @@
 - `tuned --help` lists only the new subcommands; the old names still work.
 - Added user-folder lookup (stub, environment, XDG, home) and loading of
   `local.el`, `packages.el` and `config.el`.
-- The author's configuration lives in `examples/` (was `example/`):
-  `xueliang.el`, `xueliang-packages.el` and `xueliang-utils.el`. A profile
-  installed with `TUNED_EXAMPLE=1` sets `tuned-load-example`, and `examples/`
-  then stands in for the user folder. The starting point for users is
-  `templates/config.el` (was `personal.el`), with `templates/packages.el`.
+- `examples/` (was `example/`) holds both the starting point for users,
+  `config.el` (was `personal.el`) and `packages.el`, and the author's
+  filled-in copies, `xueliang-config.el` (was `xueliang.el`) and
+  `xueliang-packages.el`, with `xueliang-utils.el`. A profile installed with
+  `TUNED_EXAMPLE=1` sets `tuned-load-example`, and the author's files then
+  stand in for the user folder.
   The author's own symbols use `xueliang-` again, and `SPC f e d` opens the
   config in use, or the template.
 - Split the package list: `tuned-packages` in `init.el` keeps only what the
   distribution needs, while the author's themes, file modes, Org decoration,
   pyim stack and persistent scratch live in `examples/xueliang-packages.el`.
   The pyim dictionary is now a user Git package.
-- `tuned install` creates a user folder from `templates/` when none exists,
+- `tuned install` creates a user folder from `examples/` when none exists,
   never overwrites a file, and copies an old `personal.el` with code into the
   new `config.el`. `tuned doctor` reports the resolved folder and its source.
 - The README and Windows notes now describe the user folder and its three

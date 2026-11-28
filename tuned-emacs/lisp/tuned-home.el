@@ -205,7 +205,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
     buffer))
 
 ;; The home screen lists recent files, so recentf must be on before it draws.
-;; Its size and cleanup settings are personal, in examples/xueliang.el.
+;; Its size and cleanup settings are personal, in examples/xueliang-config.el.
 (recentf-mode 1)
 
 (provide 'tuned-home)

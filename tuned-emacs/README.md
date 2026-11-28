@@ -78,13 +78,12 @@ tuned-emacs/
 ├── README.md                What it is and how to install it
 ├── early-init.el            Puts lisp/ on load-path and loads tuned-early.el
 ├── init.el                  The manifest: Crafted modules, packages, layers
-├── templates/               What a new user starts from
-│   ├── config.el                Your own settings; starts empty, with comments
-│   └── packages.el             Extra packages, empty by default
-├── examples/                The author's configuration (loaded with TUNED_EXAMPLE=1)
-│   ├── xueliang.el              The configuration itself
-│   ├── xueliang-packages.el     The author's extra packages
-│   └── xueliang-utils.el        Helpers behind its bindings
+├── examples/                Starting point for users, and the author's configuration
+│   ├── config.el                Blank start for your settings, with comments
+│   ├── packages.el              Blank start for extra packages
+│   ├── xueliang-config.el       The author's config.el (loaded with TUNED_EXAMPLE=1)
+│   ├── xueliang-packages.el     The author's packages.el
+│   └── xueliang-utils.el        Helpers behind the author's bindings
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'
 │   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
@@ -140,16 +139,19 @@ The folder holds three optional files:
 - `packages.el`: `tuned-user-packages` and `tuned-user-vc-packages`;
 - `config.el`: your own settings, loaded last.
 
-`tuned install` copies `templates/` into the XDG folder when no user folder
-exists, and never overwrites a file.  `SPC f e d` opens your `config.el`, or
-the template when there is no user folder.  Having no user folder is not an
+`tuned install` copies `examples/config.el` and `examples/packages.el` into
+the XDG folder when no user folder exists, and never overwrites a file.
+`SPC f e d` opens your `config.el`, or `examples/config.el` when there is no
+user folder.  Having no user folder is not an
 error: Emacs starts with the distribution defaults, and `tuned doctor` says
 how to create one.
 
-The author's own configuration is not a user folder: it lives in
-`examples/` as `xueliang.el`, `xueliang-packages.el` and `xueliang-utils.el`,
-and a profile installed with `TUNED_EXAMPLE=1` (the dotfiles `justfile` sets
-it) loads it in place of one.  Copy from it into your `config.el` freely.
+The author's own configuration sits beside the blank start in `examples/`,
+with the same file names behind a `xueliang-` prefix: `xueliang-config.el`,
+`xueliang-packages.el`, plus `xueliang-utils.el` for its helpers.  A profile
+installed with `TUNED_EXAMPLE=1` (the dotfiles `justfile` sets it) loads
+those in place of a user folder.  Copy from them into your `config.el`
+freely.
 
 ## Installation
 
@@ -160,7 +162,7 @@ just emacs-mac-setup                       # with just
 bash tuned-emacs/bin/tuned install         # without just
 ```
 
-The setup first creates a user folder from `templates/` when none exists, then runs eight steps: copy the dotfiles, clone Crafted at the pinned commit and write the profile stubs, install the packages, generate the autoloads, byte-compile the distribution's Lisp, build the advice trampolines, write `packages.lock`, and point `~/.emacs.d` at the Crafted profile. The last step needs Emacs to be closed. If it is running, rerun `just emacs-make-default` after quitting it.
+The setup first creates a user folder from `examples/` when none exists, then runs eight steps: copy the dotfiles, clone Crafted at the pinned commit and write the profile stubs, install the packages, generate the autoloads, byte-compile the distribution's Lisp, build the advice trampolines, write `packages.lock`, and point `~/.emacs.d` at the Crafted profile. The last step needs Emacs to be closed. If it is running, rerun `just emacs-make-default` after quitting it.
 
 Start Emacs with `just emacs-try`, `bash tuned-emacs/bin/tuned run`, or the Dock icon.
 

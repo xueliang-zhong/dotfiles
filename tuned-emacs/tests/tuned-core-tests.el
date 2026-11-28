@@ -47,13 +47,25 @@
           (should (equal (tuned-user-folder)
                          (cons 'example (expand-file-name "examples/" tuned-root))))
           (should (equal (tuned-user-file "config.el")
-                         (expand-file-name "examples/xueliang.el" tuned-root)))
+                         (expand-file-name "examples/xueliang-config.el" tuned-root)))
           (should (equal (tuned-user-file "packages.el")
                          (expand-file-name "examples/xueliang-packages.el" tuned-root)))
           (should-not (tuned-user-file "local.el"))
-          (dolist (file '("xueliang.el" "xueliang-packages.el" "xueliang-utils.el"))
+          (dolist (file '("xueliang-config.el" "xueliang-packages.el" "xueliang-utils.el"
+                          "config.el" "packages.el"))
             (should (file-exists-p (expand-file-name file (cdr (tuned-user-folder)))))))
       (delete-directory tuned-user-dir t))))
+
+(ert-deftest tuned-examples-pair-each-starting-file-with-the-authors ()
+  "Every blank starting file in examples/ has the author's file beside it.
+config.el and packages.el are what `tuned install' copies; xueliang-config.el
+and xueliang-packages.el are the same files filled in, so the two stay in step."
+  (let* ((dir (expand-file-name "examples/" tuned-root))
+         (starts (seq-remove (lambda (f) (string-prefix-p tuned-example-prefix f))
+                             (directory-files dir nil "\\.el\\'"))))
+    (should (equal (sort starts #'string<) '("config.el" "packages.el")))
+    (dolist (file starts)
+      (should (file-exists-p (expand-file-name (concat tuned-example-prefix file) dir))))))
 
 (ert-deftest tuned-user-folder-ignores-an-empty-variable ()
   "TUNED_EMACS_USER_DIR set to \"\" is unset, not the current directory."

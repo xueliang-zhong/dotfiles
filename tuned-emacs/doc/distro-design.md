@@ -17,7 +17,7 @@ packaging around that code:
 
 | Area | Today | What a user of a distribution expects |
 | --- | --- | --- |
-| User config | `templates/config.el` is copied into a user folder, found by stub, environment, XDG or home | Their files live in their own folder; upgrading the distro never touches them |
+| User config | `examples/config.el` is copied into a user folder, found by stub, environment, XDG or home | Their files live in their own folder; upgrading the distro never touches them |
 | Author's config | `examples/xueliang*.el`, loaded in place of a user folder when the stub sets `tuned-load-example` | The author's files are an example others can copy from |
 | Packages | `tuned-packages` keeps the distribution's needs; `examples/xueliang-packages.el` has the author's taste | The distro installs what its own code needs; a user adds the rest |
 | Base framework | `lisp/tuned-crafted.el` is the only file that names Crafted | One file knows about Crafted |
@@ -68,13 +68,12 @@ tuned-emacs/
 │   ├── tuned-consult-spinner.el  tuned-consult-spell.el
 │   ├── tuned-eln-opt.el
 │   └── tuned-perf-trace.el  tuned-perf-probes.el
-├── templates/                What a new user starts from
-│   ├── config.el                 Empty, with the rules templates/config.el has
-│   └── packages.el               Empty list, commented
-├── examples/                 The author's configuration (was example/)
-│   ├── xueliang.el               stands in for config.el
-│   ├── xueliang-packages.el      stands in for packages.el
-│   └── xueliang-utils.el         helpers behind xueliang.el
+├── examples/                 Blank start for users, and the author's files
+│   ├── config.el                 Empty, with comments; copied by install
+│   ├── packages.el               Empty list, commented; copied by install
+│   ├── xueliang-config.el        the author's config.el
+│   ├── xueliang-packages.el      the author's packages.el
+│   └── xueliang-utils.el         helpers behind xueliang-config.el
 ├── doc/
 │   ├── manual/                   install.md, keys.md, windows.md, upgrading.md, faq.md
 │   └── design/                   tuned-async.md, tuned-git-write-queue.md, tuned-eln-opt.md, startup.md, ...
@@ -97,7 +96,7 @@ Looked up in this order, the first that exists wins:
 
 It holds:
 
-- `config.el`, the user's own settings (from `templates/config.el`), loaded
+- `config.el`, the user's own settings (from `examples/config.el`), loaded
   last.
 - `packages.el`, optional: `(setq tuned-user-packages '(lua-mode doom-themes))`,
   added to the selected packages.
@@ -107,16 +106,18 @@ It holds:
 The user folder goes on `load-path`, so helpers sit next to the config that
 uses them.
 
-`bin/tuned install` copies `templates/` into the user folder when it does not
-exist and never overwrites it.
+`bin/tuned install` copies `examples/config.el` and `examples/packages.el`
+into the user folder when it does not exist and never overwrites a file.
 
-The author's configuration is not a user folder. It stays in `examples/`,
-flat and named after the author like the rest of the tree: `xueliang.el`,
-`xueliang-packages.el`, `xueliang-utils.el`. The dotfiles `justfile` installs
-with `TUNED_EXAMPLE=1`, the stub sets `tuned-load-example`, and `examples/`
-then stands in for the user folder (`tuned-example-files` maps the names).
-A `users/<name>/` folder was tried and dropped: the author preferred the flat
-`examples/` files.
+`examples/` is one flat folder with two sets of the same files: the blank
+start (`config.el`, `packages.el`) and the author's filled-in copies behind a
+`xueliang-` prefix (`xueliang-config.el`, `xueliang-packages.el`, plus
+`xueliang-utils.el`). The dotfiles `justfile` installs with
+`TUNED_EXAMPLE=1`, the stub sets `tuned-load-example`, and the author's files
+then stand in for a user folder: NAME is `examples/xueliang-NAME`
+(`tuned-example-prefix`). A test keeps the two sets in step. A
+`users/<name>/` folder and a separate `templates/` folder were tried and
+dropped in favour of this single folder.
 
 ### Load order
 
@@ -267,7 +268,7 @@ works after every commit.
    `lisp/tuned-early.el`, and every Crafted call and override from `init.el`
    to `lisp/tuned-crafted.el`. Add `lisp/tuned-core.el`. `init.el` shrinks to
    the load order above.
-4. **User folder (done).** Look the user folder up, add `templates/`, move
+4. **User folder (done).** Look the user folder up, add the blank start, move
    `example/` to `examples/`, split the package list. `tuned install`
    migrates an existing `personal.el` with content into the new user folder
    and says so. `TUNED_EXAMPLE` and `tuned-load-example` select `examples/`

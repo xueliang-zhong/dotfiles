@@ -31,7 +31,7 @@ The user folder follows the same lookup order as on macOS: the profile stub's
 `tuned-user-dir`, `TUNED_EMACS_USER_DIR`, `$XDG_CONFIG_HOME/tuned-emacs/`, then
 `~/.tuned-emacs.d/`.  Under Git Bash and Start-menu Emacs, `~` is the `HOME`
 path that setup pins, so the usual default is `~/.config/tuned-emacs/` under
-that folder.  `tuned install` creates it from `templates/` when none exists.
+that folder.  `tuned install` creates it from `examples/config.el` and `examples/packages.el` when none exists.
 Keep `local.el`, `packages.el` and `config.el` there, not in the distribution.
 
 ## Platform differences

@@ -191,7 +191,7 @@ write_profile_stubs() {
         # not see shell variables.  install writes it when the user folder is
         # known at install time.
         if [ "${TUNED_EXAMPLE:-}" = 1 ]; then
-            # TUNED_EXAMPLE=1 loads the author's examples/xueliang*.el in place
+            # TUNED_EXAMPLE=1 loads the author's examples/xueliang-*.el in place
             # of a user folder; see tuned-load-example in lisp/tuned-core.el.
             echo '(setq tuned-load-example t)'
         elif [ -n "${TUNED_EMACS_USER_DIR:-}" ]; then
@@ -281,7 +281,7 @@ run_module_suite() {
 run_smoke_suite() {
     # Profile-level checks: keymaps, hooks and line counts.  The suite tests the
     # author's configuration in examples/, which a normal start does not load.
-    emacs_batch --eval "(load \"$DOTFILES/tuned-emacs/examples/xueliang.el\" nil t)" \
+    emacs_batch --eval "(load \"$DOTFILES/tuned-emacs/examples/xueliang-config.el\" nil t)" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         -f ert-run-tests-batch-and-exit
 }
@@ -437,13 +437,14 @@ has_code() {
 }
 
 cmd_user_folder() {
-    local target old templates
+    local target old start
     if target=$(user_folder); then
         say "User folder: $target"
         return 0
     fi
     target="${XDG_CONFIG_HOME:-$HOME/.config}/tuned-emacs"
-    templates="$DOTFILES/tuned-emacs/templates"
+    # examples/config.el and packages.el are the blank starting point.
+    start="$DOTFILES/tuned-emacs/examples"
     old="$DOTFILES/tuned-emacs/personal.el"
     mkdir -p "$target"
     if [ ! -e "$target/config.el" ]; then
@@ -451,10 +452,10 @@ cmd_user_folder() {
             cp "$old" "$target/config.el"
             say "Copied the old personal.el to $target/config.el"
         else
-            cp "$templates/config.el" "$target/config.el"
+            cp "$start/config.el" "$target/config.el"
         fi
     fi
-    [ -e "$target/packages.el" ] || cp "$templates/packages.el" "$target/packages.el"
+    [ -e "$target/packages.el" ] || cp "$start/packages.el" "$target/packages.el"
     say "Created user folder: $target"
 }
 
@@ -681,7 +682,7 @@ The old subcommand names still work through install/emacs-setup.sh.
 environment: EMACS, PROFILE, PROFILES, PROFILE_DIR, DOTFILES,
              TUNED_SKIP_DOTFILES=1 (skip env.sh), TUNED_FORCE_WINDOWS=1,
              TUNED_VERBOSE=1 (show each step's output; setup hides it by default)
-             TUNED_EXAMPLE=1 (load examples/xueliang*.el instead of a user folder),
+             TUNED_EXAMPLE=1 (load examples/xueliang-*.el instead of a user folder),
              TUNED_EMACS_USER_DIR=DIR (user folder; written into the profile stub)
 EOF
 }

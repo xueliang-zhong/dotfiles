@@ -51,13 +51,14 @@
   "Non-nil uses the author's configuration in examples/ instead of a user folder.
 The profile stub sets it when the profile was installed with TUNED_EXAMPLE=1.")
 
-;; The author's files keep their own names in examples/, so each user-folder
-;; file has a stand-in there.  local.el has none: the author's machine paths
-;; are set in examples/xueliang.el.
-(defconst tuned-example-files
-  '(("config.el" . "xueliang.el")
-    ("packages.el" . "xueliang-packages.el"))
-  "User-folder file names and the examples/ files that stand in for them.")
+;; examples/ holds the blank starting point (config.el, packages.el), which
+;; `tuned install' copies into a new user folder, and the author's files with
+;; the same names behind a prefix (xueliang-config.el, xueliang-packages.el).
+;; local.el has no stand-in: the author's machine paths are set in
+;; examples/xueliang-config.el.
+(defconst tuned-example-prefix "xueliang-"
+  "Prefix of the author's files in examples/.
+With `tuned-load-example', NAME in the user folder is examples/PREFIXNAME.")
 
 (defun tuned-user-folder ()
   "Return (SOURCE . DIR) for the user folder in use, or nil.
@@ -92,12 +93,13 @@ SOURCE is `example' when `tuned-load-example' is set, else the first of
 
 (defun tuned-user-file (name)
   "Return the absolute path of NAME in the user folder, or nil.
-In examples/, NAME is mapped through `tuned-example-files'; a name with no
-stand-in there gives nil."
+In examples/, NAME is the author's file `tuned-example-prefix'NAME, or nil
+when there is no such file."
   (when-let* ((user (tuned-user-folder)))
     (if (eq (car user) 'example)
-        (when-let* ((file (cdr (assoc name tuned-example-files))))
-          (expand-file-name file (cdr user)))
+        (let ((file (expand-file-name (concat tuned-example-prefix name)
+                                      (cdr user))))
+          (and (file-exists-p file) file))
       (expand-file-name name (cdr user)))))
 
 (defvar tuned-progress (equal (getenv "TUNED_PROGRESS") "1")

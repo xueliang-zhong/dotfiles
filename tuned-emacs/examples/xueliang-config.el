@@ -1,4 +1,4 @@
-;;; xueliang.el --- My Emacs habits, framework-neutral -*- lexical-binding: t; no-byte-compile: t; -*-
+;;; xueliang-config.el --- My Emacs habits, framework-neutral -*- lexical-binding: t; no-byte-compile: t; -*-
 
 ;; ============================================================
 ;; Platform, Paths and Appearance

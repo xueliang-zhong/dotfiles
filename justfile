@@ -65,7 +65,7 @@ PROFILE := "tuned-emacs"
 PROFILE_DIR := PROFILES / PROFILE
 # What the CLI reads from the environment, quoted for sh.
 # TUNED_EXAMPLE=1: this repo's own recipes load the author's
-# examples/xueliang*.el instead of a user folder.  Other users leave it unset
+# examples/xueliang-*.el instead of a user folder.  Other users leave it unset
 # and get the standard user-folder lookup.
 TUNED_ENV := "TUNED_EXAMPLE='1' EMACS='" + EMACS + "' PROFILE='" + PROFILE + "' PROFILES='" + PROFILES + "' PROFILE_DIR='" + PROFILE_DIR + "' DOTFILES='" + DOTFILES + "'"
 

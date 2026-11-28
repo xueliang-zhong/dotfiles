@@ -220,8 +220,8 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
   (should-not (memq 'corfu tuned-packages))
   (should (equal (symbol-file 'tuned-packages 'defvar)
                  (expand-file-name "tuned-emacs/init.el" tuned-dotfiles)))
-  (dolist (file '("tuned-emacs/templates/config.el"
-                  "tuned-emacs/examples/xueliang.el"))
+  (dolist (file '("tuned-emacs/examples/config.el"
+                  "tuned-emacs/examples/xueliang-config.el"))
     (dolist (entry (tuned-test--code-lines (expand-file-name file tuned-dotfiles)))
       (should-not (string-match-p "defconst tuned-packages" (cdr entry))))))
 
@@ -347,7 +347,7 @@ fails here."
 Comments are ignored (the files explain the rule in their headers).
 Theme names (`spacemacs-dark', `doom-tokyo-night', `doom-themes') are
 allowed."
-  (dolist (file '("tuned-emacs/examples/xueliang.el"
+  (dolist (file '("tuned-emacs/examples/xueliang-config.el"
                   "tuned-emacs/examples/xueliang-utils.el"
                   "tuned-emacs/lisp/tuned-git-status.el" "tuned-emacs/lisp/tuned-git-commands.el"
                   "tuned-emacs/lisp/tuned-perf-trace.el"))
@@ -1357,7 +1357,7 @@ which Crafted still puts on `embark-collect-mode-hook'."
   (should (eq (keymap-lookup tuned-leader-map "g h") 'diff-hl-show-hunk)))
 
 ;;; ============================================================
-;;; Coverage: functions in xueliang.el and tuned-key-bindings.el
+;;; Coverage: functions in xueliang-config.el and tuned-key-bindings.el
 ;;; ============================================================
 
 (defun tuned-test--capture-message (thunk)
@@ -1467,7 +1467,7 @@ which Crafted still puts on `embark-collect-mode-hook'."
 ;;; ============================================================
 
 (ert-deftest tuned-global-modes-are-on ()
-  "Persistence and housekeeping modes from `xueliang.el' and `tuned-key-bindings.el'."
+  "Persistence and housekeeping modes from `xueliang-config.el' and `tuned-key-bindings.el'."
   (should (bound-and-true-p savehist-mode))
   (should (bound-and-true-p recentf-mode))
   (should (bound-and-true-p save-place-mode))
@@ -1783,12 +1783,12 @@ Chinese."
         (should-not (file-exists-p file))))))
 
 (ert-deftest tuned-open-dotfile-opens-the-user-config ()
-  "`SPC f e d' opens examples/xueliang.el, or the user folder's config.el."
+  "`SPC f e d' opens examples/xueliang-config.el, or the user folder's config.el."
   (let (opened)
     (cl-letf (((symbol-function 'find-file) (lambda (f &rest _) (setq opened f))))
       (let ((tuned-load-example t))
         (tuned-sk-open-dotfile))
-      (should (string-suffix-p "tuned-emacs/examples/xueliang.el" opened))
+      (should (string-suffix-p "tuned-emacs/examples/xueliang-config.el" opened))
       (tuned-test-with-temp-dir dir
         (let ((tuned-load-example nil)
               (tuned-user-dir dir))
@@ -1865,8 +1865,8 @@ Chinese."
 ;; User config is never compiled, so it cannot have a stale .elc: its header says so.
 (ert-deftest tuned-user-config-has-no-byte-compile-cookie ()
   "The config files carry no-byte-compile, so compile-lisp never makes an .elc."
-  (dolist (file '("tuned-emacs/templates/config.el"
-                  "tuned-emacs/examples/xueliang.el"))
+  (dolist (file '("tuned-emacs/examples/config.el"
+                  "tuned-emacs/examples/xueliang-config.el"))
     (with-temp-buffer
       (insert-file-contents (expand-file-name file tuned-dotfiles) nil 0 200)
       (should (string-match-p "no-byte-compile:[ \t]*t" (buffer-string))))))
