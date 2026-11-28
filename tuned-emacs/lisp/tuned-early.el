@@ -64,11 +64,6 @@ Returns the file written, or nil."
 (defvar ffap-c-path '("/usr/include" "/usr/local/include"))
 (defvar ffap-c++-path ffap-c-path)
 
-;; Crafted writes custom.el and the selected-package list back on every start.
-;; I set my options explicitly, so nothing needs saving at startup.
-(setq crafted-init-auto-save-customized nil
-      crafted-init-auto-save-selected-packages nil)
-
 ;; Startup speed: no GC during init, back to a moderate threshold afterwards.
 ;; (Not also clearing `file-name-handler-alist': batch child Emacs loads would
 ;; then read `.el.gz' files raw, since the .gz handler is missing.)
@@ -99,12 +94,6 @@ Returns the file written, or nil."
 (setq package-user-dir
       (expand-file-name (format "elpa-%d.%d" emacs-major-version emacs-minor-version)
                         user-emacs-directory))
-
-;; Crafted would refresh package archives at startup when older than a day.
-;; This config skips that: init.el refreshes only on the path that installs a
-;; missing package, where a stale cache makes a dependency look unavailable;
-;; otherwise refresh by hand with M-x package-refresh-contents.
-(setq crafted-package-perform-stale-archive-check nil)
 
 ;; Defer package archive reads: `package-initialize' reads every archive
 ;; cache from disk on each start.  With this nil, Crafted skips it, and

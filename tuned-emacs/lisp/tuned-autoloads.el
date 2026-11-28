@@ -50,6 +50,16 @@ RET jumps to an occurrence; correct it with `ispell-word'." t)
 (register-definition-prefixes "tuned-consult-spinner" '("tuned-consult-spinner-"))
 
 
+;;; Generated autoloads from tuned-core.el
+
+(register-definition-prefixes "tuned-core" '("tuned-"))
+
+
+;;; Generated autoloads from tuned-crafted.el
+
+(register-definition-prefixes "tuned-crafted" '("crafted-emacs-home" "tuned-crafted-"))
+
+
 ;;; Generated autoloads from tuned-dired.el
 
 (autoload 'tuned-dired-noselect "tuned-dired"
@@ -94,6 +104,11 @@ penultimate step during initialization.
 (autoload 'tuned-doctor "tuned-doctor"
 "Show a health report for this tuned-emacs installation." t)
 (register-definition-prefixes "tuned-doctor" '("tuned-doctor-"))
+
+
+;;; Generated autoloads from tuned-early.el
+
+(register-definition-prefixes "tuned-early" '("ffap-c" "package-" "tuned-"))
 
 
 ;;; Generated autoloads from tuned-eln-opt.el

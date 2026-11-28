@@ -12,6 +12,8 @@
   now only puts `lisp/` on `load-path` and loads it.
 - Added `lisp/tuned-core.el` with `tuned-version`, `tuned-root`,
   `tuned-lisp-dir`, `tuned-progress` and `tuned-report`.
+- Moved every Crafted call and override to `lisp/tuned-crafted.el`; `init.el`
+  is now the load order instead of the place where Crafted is configured.
 
 ## 0.1.0
 

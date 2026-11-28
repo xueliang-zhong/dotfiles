@@ -377,8 +377,9 @@ allowed."
     (should (< commands-line personal-line))))
 
 (ert-deftest tuned-early-init-settings ()
-  "Startup-time settings from `early-init.el' are in effect."
-  (should-not crafted-package-perform-stale-archive-check)
+  "Startup-time settings from `tuned-early.el' are in effect."
+  ;; The setting belongs to crafted-early-init-config, which is never loaded.
+  (should-not (boundp 'crafted-package-perform-stale-archive-check))
   (should-not crafted-init-auto-save-customized)
   (should-not crafted-init-auto-save-selected-packages)
   (should (equal package-user-dir
