@@ -35,13 +35,13 @@ Emacs starts from `~/.emacs-profiles/crafted`, which holds two stub files writte
 2. `tuned-emacs/early-init.el` puts `lisp/` on `load-path` and loads `lisp/tuned-early.el` by path. That file turns off the GC during startup, hides the menu, tool and scroll bars, sets the package archives and priorities, and loads nothing heavy.
 3. Emacs runs `before-init-hook`. Crafted checks whether its package list is empty and refreshes if it is.
 4. Emacs reads the stub `init.el`, which loads `tuned-emacs/init.el`.
-5. `init.el` checks the Emacs version, loads `tuned-core` (version, paths and progress reporting), and loads `custom.el` (where Customize writes).
-6. `tuned-crafted-select-packages` loads `crafted-init-config`, which puts the Crafted module folder on the load path, and the Crafted package sets. `init.el` adds `tuned-packages`, activates the installed packages, adds `lisp/` and `example/` to the load path, then calls `tuned-bootstrap` (see "Package installation").
+5. `init.el` checks the Emacs version, loads `tuned-core` (version, paths and progress reporting), resolves the user folder, and loads its `local.el` if there is one. Then it loads `custom.el` (where Customize writes).
+6. The user folder's `packages.el` loads before selection and can add `tuned-user-packages`. `tuned-crafted-select-packages` loads `crafted-init-config`, which puts the Crafted module folder on the load path, and the Crafted package sets. `init.el` adds `tuned-packages`, activates the installed packages, adds `lisp/` and `example/` to the load path, then calls `tuned-bootstrap` (see "Package installation").
 7. `lisp/tuned-autoloads.el`, generated from the `;;;###autoload` cookies, is loaded. Commands such as `tuned-dired`, `tuned-tagbar-toggle` and `tuned-perf-trace-start` stay undefined until first use.
 8. `tuned-crafted-load-modules` loads Crafted's defaults, completion, evil and Org modules. Completion covers vertico, consult, marginalia, orderless, embark, corfu and cape.
 9. `tuned-crafted-load-modules` restores a few Crafted defaults that conflict with this setup: `C-h` stays the help prefix in insert state, spell checking is off globally, and `consult-preview-at-point-mode` is removed from `embark-collect-mode-hook`, where Consult 3.4 no longer defines it.
 10. `tuned-key-bindings`, `tuned-git-status`, `tuned-git-commands` and the other modules load with `require`.
-11. `personal.el` loads last, so its bindings win over the defaults. The author's machine loads `example/xueliang.el` instead: its profile stub sets `tuned-load-example`, which `bin/tuned crafted-install` writes when run with `TUNED_EXAMPLE=1`.
+11. The user folder's `config.el` loads last, so its bindings win over the defaults. Until the user folder replaces the old route, no user folder falls back to `personal.el`; the author's machine can still load `example/xueliang.el`, which the profile stub selects with `tuned-load-example` (`bin/tuned crafted-install` writes it when run with `TUNED_EXAMPLE=1`).
 12. Startup finishes and the tuned home screen (`lisp/tuned-home.el`) appears. If the session started from `SPC q r`, the previous file or dired listing is restored instead.
 
 Settings for Org, dired, magit and others go inside `with-eval-after-load`, so they run when the package is first used and do not slow startup.

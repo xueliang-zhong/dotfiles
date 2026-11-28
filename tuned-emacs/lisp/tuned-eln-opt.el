@@ -76,6 +76,8 @@ folder, the profile folder, and the whole distro (tuned-emacs/)."
                    (file-name-as-directory (expand-file-name package-user-dir)))
               (and (boundp 'user-emacs-directory)
                    (file-name-as-directory (expand-file-name user-emacs-directory)))
+              (and (fboundp 'tuned-user-folder)
+                   (cdr (tuned-user-folder)))
               (and (boundp 'tuned-root) tuned-root))))
 
 (defun tuned-eln-opt--trusted-p (file)

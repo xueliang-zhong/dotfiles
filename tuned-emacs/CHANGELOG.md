@@ -17,6 +17,9 @@
 - `tuned doctor` warns about old `xl-` names left in the profile's `custom.el`
   and savehist `history`, without rewriting them.
 - `tuned --help` lists only the new subcommands; the old names still work.
+- Added user-folder lookup (stub, environment, XDG, home) and loading of
+  `local.el`, `packages.el` and `config.el`; the old `personal.el` route is
+  still the fallback when no user folder exists.
 
 ## 0.1.0
 

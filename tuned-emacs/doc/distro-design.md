@@ -89,9 +89,11 @@ Every existing file keeps its name and place.
 
 Looked up in this order, the first that exists wins:
 
-1. `$TUNED_EMACS_USER_DIR`
-2. `$XDG_CONFIG_HOME/tuned-emacs/` (usually `~/.config/tuned-emacs/`)
-3. `~/.tuned-emacs.d/`
+1. `tuned-user-dir`, if the profile stub sets it. A GUI Emacs started from
+   the Dock does not see shell environment variables, so the stub wins.
+2. `$TUNED_EMACS_USER_DIR`
+3. `$XDG_CONFIG_HOME/tuned-emacs/` (usually `~/.config/tuned-emacs/`)
+4. `~/.tuned-emacs.d/`
 
 It holds:
 

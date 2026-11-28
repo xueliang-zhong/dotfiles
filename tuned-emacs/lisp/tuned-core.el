@@ -11,6 +11,7 @@
 
 ;;; Code:
 
+(require 'seq)
 (require 'subr-x)
 
 (defconst tuned-root
@@ -36,6 +37,41 @@
   "Show the version of this tuned-emacs distribution."
   (interactive)
   (message "tuned-emacs %s" tuned-version))
+
+(defvar tuned-user-dir nil
+  "User folder from the profile stub, or nil when it is not set.")
+
+(defvar tuned-user-packages nil
+  "Extra packages from the user folder's packages.el.")
+
+(defvar tuned-user-vc-packages nil
+  "Git packages from the user folder's packages.el.")
+
+(defun tuned-user-folder ()
+  "Return (SOURCE . DIR) for the first user folder that exists, or nil.
+SOURCE is `stub', `environment', `xdg' or `home'."
+  (let* ((xdg (or (getenv "XDG_CONFIG_HOME")
+                  (expand-file-name "~/.config")))
+         (environment (getenv "TUNED_EMACS_USER_DIR"))
+         (candidates
+          (list (cons 'stub tuned-user-dir)
+                (cons 'environment environment)
+                (cons 'xdg (expand-file-name "tuned-emacs/" xdg))
+                (cons 'home (expand-file-name "~/.tuned-emacs.d/")))))
+    (when-let* ((candidate
+                 (seq-find (lambda (candidate)
+                             (let ((dir (cdr candidate)))
+                               (and dir
+                                    (file-directory-p (expand-file-name dir)))))
+                           candidates)))
+      (cons (car candidate)
+            (file-name-as-directory
+             (expand-file-name (cdr candidate)))))))
+
+(defun tuned-user-file (name)
+  "Return the absolute path of NAME in the user folder, or nil."
+  (when-let* ((user (tuned-user-folder)))
+    (expand-file-name name (cdr user))))
 
 (defvar tuned-progress (equal (getenv "TUNED_PROGRESS") "1")
   "Non-nil when the tuned CLI asked for step-by-step progress output.")
