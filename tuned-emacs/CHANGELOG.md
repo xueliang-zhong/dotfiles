@@ -10,6 +10,8 @@
   `tuned-home`, and `crafted-startup-config` is no longer loaded.
 - Moved the body of `early-init.el` to `lisp/tuned-early.el`; `early-init.el`
   now only puts `lisp/` on `load-path` and loads it.
+- Added `lisp/tuned-core.el` with `tuned-version`, `tuned-root`,
+  `tuned-lisp-dir`, `tuned-progress` and `tuned-report`.
 
 ## 0.1.0
 

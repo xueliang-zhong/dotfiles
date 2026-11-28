@@ -40,7 +40,7 @@
 (defun tuned-sk-copy-whole-buffer () "Copy the whole buffer." (interactive)
   (kill-new (buffer-string)) (message "Buffer copied"))
 (defun tuned-sk-open-dotfile () "Open my personal Emacs config." (interactive)
-  (find-file (expand-file-name "tuned-emacs/personal.el" tuned-dotfiles)))
+  (find-file (expand-file-name "personal.el" tuned-root)))
 (defun tuned-sk-relative-line-numbers () "Toggle relative line numbers." (interactive)
   (setq-local display-line-numbers
               (if (eq display-line-numbers 'relative) nil 'relative)))

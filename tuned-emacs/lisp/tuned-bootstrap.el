@@ -19,18 +19,6 @@
 (require 'cl-lib)
 (require 'seq)
 
-(defvar tuned-progress (equal (getenv "TUNED_PROGRESS") "1")
-  "Non-nil when the tuned CLI asked for step-by-step progress output.")
-
-(defun tuned-report (format-string &rest args)
-  "Print a progress line when `tuned-progress' is set.
-Written to stderr one character at a time: batch stdout is buffered, so
-progress written to it appears only at exit.  stderr is unbuffered, so
-every character appears as soon as it is written."
-  (when tuned-progress
-    (mapc #'external-debugging-output
-          (concat (apply #'format format-string args) "\n"))))
-
 (defun tuned-package-present-p (pkg)
   "Non-nil when PKG is activated or built-in.
 Checks `package-alist' and `locate-library' first so a normal start

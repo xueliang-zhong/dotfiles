@@ -8,21 +8,8 @@
 (when (< emacs-major-version 30)
   (error "This profile needs Emacs 30+, this is %s" emacs-version))
 
+(require 'tuned-core)
 (require 'cl-lib)
-
-;; The distribution version lives in VERSION; phase 3 moves this to
-;; lisp/tuned-core.el.
-(defconst tuned-version
-  (string-trim
-   (with-temp-buffer
-     (insert-file-contents (expand-file-name "tuned-emacs/VERSION" tuned-dotfiles))
-     (buffer-string)))
-  "Version of this tuned-emacs distribution.")
-
-(defun tuned-version ()
-  "Show the version of this tuned-emacs distribution."
-  (interactive)
-  (message "tuned-emacs %s" tuned-version))
 
 ;; Customize writes into its own file, never into this one
 (setq custom-file (expand-file-name "custom.el" user-emacs-directory))
@@ -56,8 +43,8 @@
 
 ;; Our modules, and the example's helpers, go on the load path before the
 ;; install path, which lives in lisp/tuned-bootstrap.el.
-(add-to-list 'load-path (expand-file-name "tuned-emacs/lisp" tuned-dotfiles))
-(add-to-list 'load-path (expand-file-name "tuned-emacs/example" tuned-dotfiles))
+(add-to-list 'load-path tuned-lisp-dir)
+(add-to-list 'load-path (expand-file-name "example" tuned-root))
 
 ;; The install path: refresh the archives when a selected package is missing,
 ;; fetch and check packages in parallel, retry without signatures if gpg is
@@ -69,7 +56,7 @@
 ;; Autoloads are generated from the `;;;###autoload' cookies in lisp/ by
 ;; `bin/tuned sync' (install and sync run it).  Loading the one generated
 ;; file keeps the commands' definitions and their autoloads in step.
-(load (expand-file-name "tuned-emacs/lisp/tuned-autoloads" tuned-dotfiles) nil t)
+(load (expand-file-name "tuned-autoloads" tuned-lisp-dir) nil t)
 
 ;; ============================================================
 ;; Crafted Modules - the parts of Crafted I use
@@ -136,9 +123,9 @@
 (defvar tuned-load-example nil
   "Non-nil loads example/xueliang.el instead of personal.el.")
 (load (expand-file-name (if tuned-load-example
-                            "tuned-emacs/example/xueliang"
-                          "tuned-emacs/personal")
-                        tuned-dotfiles))
+                            "example/xueliang"
+                          "personal")
+                        tuned-root))
 
 ;; ============================================================
 ;; Keep the Package List Complete

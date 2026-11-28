@@ -85,6 +85,7 @@ tuned-emacs/
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'
 │   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
+│   ├── tuned-core.el               Version, paths and progress reporting
 │   ├── tuned-key-bindings.el       Spacemacs-style key bindings (SPC tree, M-m, ...)
 │   ├── tuned-home.el               The home screen: logo, recent files 1-9, links, startup time
 │   ├── tuned-bootstrap.el          Package installation: refresh, fetch, retry

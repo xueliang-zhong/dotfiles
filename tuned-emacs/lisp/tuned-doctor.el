@@ -36,8 +36,9 @@
 
 (defun tuned-doctor--distro-root ()
   "Return the tuned-emacs directory, or nil when the profile is missing."
-  (let ((dotfiles (and (boundp 'tuned-dotfiles) tuned-dotfiles)))
-    (and dotfiles (expand-file-name "tuned-emacs/" dotfiles))))
+  (or (bound-and-true-p tuned-root)
+      (let ((dotfiles (and (boundp 'tuned-dotfiles) tuned-dotfiles)))
+        (and dotfiles (expand-file-name "tuned-emacs/" dotfiles)))))
 
 (defun tuned-doctor--version-string ()
   "Return the distribution version, or `unknown'."

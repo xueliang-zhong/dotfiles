@@ -76,9 +76,7 @@ folder, the profile folder, and the whole distro (tuned-emacs/)."
                    (file-name-as-directory (expand-file-name package-user-dir)))
               (and (boundp 'user-emacs-directory)
                    (file-name-as-directory (expand-file-name user-emacs-directory)))
-              (and (bound-and-true-p tuned-dotfiles)
-                   (file-name-as-directory
-                    (expand-file-name "tuned-emacs" tuned-dotfiles))))))
+              (and (boundp 'tuned-root) tuned-root))))
 
 (defun tuned-eln-opt--trusted-p (file)
   "FILE is a regular, readable .el under one of the roots, not a link."
@@ -149,8 +147,7 @@ option."
 
 (defun tuned-eln-opt--distro-file-p (src)
   "Non-nil when SRC lies under the distro folder tuned-emacs/."
-  (let ((root (and (bound-and-true-p tuned-dotfiles)
-                   (file-name-as-directory (expand-file-name "tuned-emacs" tuned-dotfiles)))))
+  (let ((root (and (boundp 'tuned-root) tuned-root)))
     (and root
          (ignore-errors
            (string-prefix-p (file-truename root) (file-truename src))))))
@@ -186,8 +183,7 @@ Emacs Lisp in a trusted root."
 (defun tuned-eln-opt--distro-rows ()
   "A row for every Emacs Lisp file of the distro (tuned-emacs/*.el and
 lisp/*.el), whether or not the history mentions it."
-  (let* ((dir (and (bound-and-true-p tuned-dotfiles)
-                   (file-name-as-directory (expand-file-name "tuned-emacs" tuned-dotfiles))))
+  (let* ((dir (and (boundp 'tuned-root) tuned-root))
          (files (and dir (file-directory-p dir)
                      (append (directory-files dir t "\\.el\\'")
                              (let ((lisp (expand-file-name "lisp" dir)))

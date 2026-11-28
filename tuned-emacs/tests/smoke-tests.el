@@ -195,7 +195,7 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
 
 (ert-deftest tuned-version-comes-from-the-version-file ()
   "`tuned-version' is the contents of tuned-emacs/VERSION."
-  (let ((file (expand-file-name "tuned-emacs/VERSION" tuned-dotfiles)))
+  (let ((file (expand-file-name "VERSION" tuned-root)))
     (should (file-readable-p file))
     (with-temp-buffer
       (insert-file-contents file)
@@ -366,7 +366,7 @@ allowed."
         (setq status-line (car entry)))
       (when (string-match-p "require 'tuned-git-commands" (cdr entry))
         (setq commands-line (car entry)))
-      (when (string-match-p "tuned-emacs/personal\"" (cdr entry))
+      (when (string-match-p "\"personal\"" (cdr entry))
         (setq personal-line (car entry))))
     (should keys-line)
     (should status-line)
