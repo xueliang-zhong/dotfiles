@@ -1,6 +1,6 @@
 # Lisp modules
 
-The modules in `lisp/` are loaded with `require`. Some of them, such as `tuned-async`, `tuned-spinner` and `tuned-git-status`, can be installed without the rest of this layer. `tuned-key-bindings` and `personal.el` depend on `tuned-dotfiles` and on each other, so they are part of the layer, not standalone packages.
+The modules in `lisp/` are loaded with `require`. Some of them, such as `tuned-async`, `tuned-spinner` and `tuned-git-status`, can be installed without the rest of this layer. `tuned-key-bindings` and the user's `config.el` depend on `tuned-dotfiles` and on each other, so they are part of the layer, not standalone packages.
 
 ## Key bindings: `lisp/tuned-key-bindings.el`
 
@@ -12,9 +12,9 @@ Recreates the Spacemacs key habits that Crafted does not provide:
 - `fd` leaves insert state, evil-surround is on, and `SPC 1` to `SPC 9` select windows.
 - `SPC b h` shows the home screen (`lisp/tuned-home.el`), which replaces Crafted's splash screen. It shows the logo, the greeting, the recent files (keys `1` to `9` open them), quick links and the startup time; `g` redraws it. The logo, `assets/tuned-emacs-logo.svg`, is hexagram 35, Jin (晋): the sun (Li, fire) rising over broken lines drawn like a reflection (Kun, the earth). A terminal shows a text version.
 - `SPC q r` restarts Emacs. The restart returns to the current file and point, and a dired buffer returns to its directory. From a temporary buffer with no file, it returns to the home buffer. The state is kept in `tuned-restart-place.eld` under `user-emacs-directory` and is used once; cancelling a restart deletes it.
-- It creates `tuned-leader-map`, which `personal.el` extends.
+- It creates `tuned-leader-map`, which the user's `config.el` extends.
 
-It loads before `personal.el`, so personal bindings override these defaults (for example `SPC SPC` and `SPC x`).
+It loads before the user's `config.el`, so personal bindings override these defaults (for example `SPC SPC` and `SPC x`).
 
 ## Git core and views: `lisp/tuned-git-core.el` and `lisp/tuned-git-show.el`
 
@@ -177,11 +177,16 @@ command; only `FAIL` does.
 `bin/tuned sync` writes `packages.lock` in the profile, mapping every selected
 package to the version that is installed.
 
-## Personal settings: `personal.el` and `example/xueliang.el`
+## User settings: `users/xueliang/config.el` and `templates/config.el`
 
-`personal.el` is the file to edit. It starts empty, with comments that explain where to begin. `example/xueliang.el` is the author's full configuration, grouped by topic below; it loads instead of `personal.el` when the profile stub sets `tuned-load-example` (the dotfiles `justfile` sets `TUNED_EXAMPLE=1` for its recipes; running `bin/tuned` directly leaves it unset). Copy the parts you want into `personal.el`. `example/xueliang-utils.el` holds the logic behind the example's bindings and settings; `init.el` adds `example/` to `load-path` so a copy of the example can keep using it.
+The user folder holds the settings. `templates/config.el` is the starting
+point copied into a new folder; it starts empty, with comments that explain
+where to begin. `users/xueliang/config.el` is the author's full configuration,
+grouped by topic below. `users/xueliang/xueliang-utils.el` holds the logic
+behind the author's bindings and settings; the folder is on `load-path`, so
+the config can require it.
 
-- Platform, paths and fonts. All text faces use the selected font. The theme is set here. `~/.emacs-profiles/local.el` is loaded if it exists, and holds machine-specific paths. It is not in the repository.
+- Platform, paths and fonts. All text faces use the selected font. The theme is set here. The user folder's `local.el` loads first and holds machine-specific paths; it is not part of the distribution.
 - macOS UK keyboard: Option-3 should type `#`, but Emacs treats Option as Meta and receives `M-3`. In insert, replace and Emacs states, in the minibuffer (including evil's `:` and search prompts) and in isearch, Option-3 types `#`. In normal state `M-3` keeps its numeric-prefix meaning.
 - Global settings: backups, recentf, which-key, indentation, long lines not wrapped, parent directories created on save.
 - evil habits: `vs` and `sp`, `C-u` scrolls up, `*` searches the whole symbol, and IME switching.

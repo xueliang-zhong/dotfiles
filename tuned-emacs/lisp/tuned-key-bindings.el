@@ -9,11 +9,11 @@
 ;; Crafted has no leader-key system; this file recreates the Spacemacs
 ;; defaults my fingers use: the SPC tree, `M-m' in insert/emacs state, the
 ;; `,' / `SPC m' major-mode leader, `fd' escape, surround and window numbers.
-;; Loaded by tuned-emacs/init.el before personal.el, so personal bindings
-;; there win on conflicts (e.g. SPC SPC, SPC x, SPC g f).
+;; Loaded by tuned-emacs/init.el before the user's config, so its bindings win
+;; on conflicts (e.g. SPC SPC, SPC x, SPC g f).
 ;;
-;; This is an adapter rather than a standalone package: it reads
-;; `tuned-dotfiles' and calls commands defined in xueliang-utils.el.
+;; This is an adapter rather than a standalone package: it reads the user
+;; folder and calls commands defined in xueliang-utils.el.
 
 ;;; Code:
 
@@ -39,8 +39,11 @@
     (delete-file buffer-file-name t) (kill-buffer)))
 (defun tuned-sk-copy-whole-buffer () "Copy the whole buffer." (interactive)
   (kill-new (buffer-string)) (message "Buffer copied"))
-(defun tuned-sk-open-dotfile () "Open my personal Emacs config." (interactive)
-  (find-file (expand-file-name "personal.el" tuned-root)))
+(defun tuned-sk-open-dotfile ()
+  "Open the user's config, or the template when there is no user folder."
+  (interactive)
+  (find-file (or (tuned-user-file "config.el")
+                 (expand-file-name "templates/config.el" tuned-root))))
 (defun tuned-sk-relative-line-numbers () "Toggle relative line numbers." (interactive)
   (setq-local display-line-numbers
               (if (eq display-line-numbers 'relative) nil 'relative)))

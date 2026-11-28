@@ -209,7 +209,7 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
   (should (file-executable-p (expand-file-name "tuned-emacs/bin/tuned" tuned-dotfiles))))
 
 (ert-deftest tuned-packages-are-listed-in-init ()
-  "`tuned-packages' lives in `init.el'; `personal.el' does not define it."
+  "`tuned-packages' lives in `init.el'; the config files do not define it."
   (should (memq 'magit tuned-packages))
   (should (memq 'org-superstar tuned-packages))
   (should (memq 'evil-escape tuned-packages)) ; Spacemacs habits are listed too
@@ -217,8 +217,10 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
   (should-not (memq 'corfu tuned-packages))
   (should (equal (symbol-file 'tuned-packages 'defvar)
                  (expand-file-name "tuned-emacs/init.el" tuned-dotfiles)))
-  (dolist (entry (tuned-test--code-lines (expand-file-name "tuned-emacs/personal.el" tuned-dotfiles)))
-    (should-not (string-match-p "defconst tuned-packages" (cdr entry)))))
+  (dolist (file '("tuned-emacs/templates/config.el"
+                  "tuned-emacs/users/xueliang/config.el"))
+    (dolist (entry (tuned-test--code-lines (expand-file-name file tuned-dotfiles)))
+      (should-not (string-match-p "defconst tuned-packages" (cdr entry))))))
 
 (ert-deftest tuned-org-packages-come-from-crafted ()
   "Crafted's Org packages, including Denote, stay selected and installed."
@@ -337,12 +339,13 @@ fails here."
         (xueliang-search-project-at-point)))
     (should (equal '((grep "symbol-x") (rg "symbol-x")) called))))
 
-(ert-deftest tuned-personal-file-is-framework-neutral ()
-  "`personal.el', `xueliang-utils.el', `tuned-git-status.el' and `tuned-git-commands.el' use plain Emacs APIs.
+(ert-deftest tuned-user-config-is-framework-neutral ()
+  "The user's config and helpers and the distribution modules use plain Emacs APIs.
 Comments are ignored (the files explain the rule in their headers).
 Theme names (`spacemacs-dark', `doom-tokyo-night', `doom-themes') are
 allowed."
-  (dolist (file '("tuned-emacs/personal.el" "tuned-emacs/example/xueliang-utils.el"
+  (dolist (file '("tuned-emacs/users/xueliang/config.el"
+                  "tuned-emacs/users/xueliang/xueliang-utils.el"
                   "tuned-emacs/lisp/tuned-git-status.el" "tuned-emacs/lisp/tuned-git-commands.el"
                   "tuned-emacs/lisp/tuned-perf-trace.el"))
     (dolist (entry (tuned-test--code-lines (expand-file-name file tuned-dotfiles)))
@@ -355,10 +358,10 @@ allowed."
                             '("doom-themes" "doom-tokyo-night")))
             (setq start (match-end 0))))))))
 
-(ert-deftest tuned-init-loads-keys-before-personal-config ()
-  "Personal bindings must win, so `personal.el' has to load last."
+(ert-deftest tuned-init-loads-keys-before-user-config ()
+  "User bindings must win, so config.el has to load last."
   (let ((init (expand-file-name "tuned-emacs/init.el" tuned-dotfiles))
-        keys-line status-line commands-line personal-line)
+        keys-line status-line commands-line config-line)
     (dolist (entry (tuned-test--code-lines init))
       (when (string-match-p "require 'tuned-key-bindings" (cdr entry))
         (setq keys-line (car entry)))
@@ -366,15 +369,15 @@ allowed."
         (setq status-line (car entry)))
       (when (string-match-p "require 'tuned-git-commands" (cdr entry))
         (setq commands-line (car entry)))
-      (when (string-match-p "\"personal\"" (cdr entry))
-        (setq personal-line (car entry))))
+      (when (string-match-p "(load config nil t)" (cdr entry))
+        (setq config-line (car entry))))
     (should keys-line)
     (should status-line)
     (should commands-line)
-    (should personal-line)
+    (should config-line)
     (should (< keys-line status-line))
     (should (< status-line commands-line))
-    (should (< commands-line personal-line))))
+    (should (< commands-line config-line))))
 
 (ert-deftest tuned-early-init-settings ()
   "Startup-time settings from `tuned-early.el' are in effect."
@@ -459,7 +462,7 @@ frame is created maximized; `init.el' must not set it after the frame exists."
 
 (ert-deftest tuned-leader-commands-exist ()
   "Every command reachable from the SPC tree is a real command.
-A typo in `tuned-sk-bind' or `tuned-leader' then fails here instead of at the
+A typo in `tuned-sk-bind' or `xueliang-leader' then fails here instead of at the
 keypress.  Prefix keymaps are walked recursively."
   (let ((commands (tuned-test--collect-commands tuned-leader-map)))
     (should (> (length commands) 80))
@@ -556,7 +559,7 @@ F3 is left out on purpose: YI.el, loaded later, takes it for 八卦."
 (ert-deftest tuned-mac-option-3-types-hash ()
   "On macOS UK layouts Option-3 (M-3) inserts # where text is entered.
 The normal state keeps M-3 as `digit-argument'."
-  (skip-unless tuned-mac-p)
+  (skip-unless xueliang-mac-p)
   (dolist (map (list evil-insert-state-map evil-replace-state-map
                      evil-emacs-state-map minibuffer-local-map
                      evil-command-line-map evil-ex-completion-map
@@ -619,7 +622,7 @@ The normal state keeps M-3 as `digit-argument'."
                  "https://www.scales-chords.com/chord/piano/%s"))
   (should (member "FOCUS(f)" (cdr (car org-todo-keywords))))
   (should (equal (face-attribute 'org-level-1 :height) 1.0))
-  (should (eq (face-attribute 'org-level-1 :weight) tuned-font-weight)))
+  (should (eq (face-attribute 'org-level-1 :weight) xueliang-font-weight)))
 
 (ert-deftest tuned-org-buffer-setup ()
   "Opening an Org file runs local setup and keeps long lines unwrapped."
@@ -1776,12 +1779,13 @@ Chinese."
           (tuned-sk-delete-this-file))
         (should-not (file-exists-p file))))))
 
-(ert-deftest tuned-open-dotfile-opens-the-personal-config ()
-  "`SPC f e d' opens tuned-emacs/personal.el."
-  (let (opened)
+(ert-deftest tuned-open-dotfile-opens-the-user-config ()
+  "`SPC f e d' opens the user folder's config.el."
+  (let ((tuned-user-dir (expand-file-name "tuned-emacs/users/xueliang/" tuned-dotfiles))
+        opened)
     (cl-letf (((symbol-function 'find-file) (lambda (f &rest _) (setq opened f))))
       (tuned-sk-open-dotfile))
-    (should (string-suffix-p "tuned-emacs/personal.el" opened))))
+    (should (string-suffix-p "tuned-emacs/users/xueliang/config.el" opened))))
 
 (ert-deftest tuned-find-file-in-dotfiles-starts-in-the-repo ()
   "`SPC f p' searches from the dotfiles folder."
@@ -1850,12 +1854,14 @@ Chinese."
   (should (eq (indirect-function 'xueliang-cap-region) (indirect-function 'capitalize-region)))
   (should (eq (indirect-function 'xueliang-org-sort) (indirect-function 'org-sort))))
 
-;; personal.el is never compiled, so it cannot have a stale .elc: its header says so.
-(ert-deftest tuned-personal-file-has-no-byte-compile-cookie ()
-  "`personal.el' carries no-byte-compile, so compile-lisp never makes an .elc."
-  (with-temp-buffer
-    (insert-file-contents (expand-file-name "tuned-emacs/personal.el" tuned-dotfiles) nil 0 200)
-    (should (string-match-p "no-byte-compile:[ \t]*t" (buffer-string)))))
+;; User config is never compiled, so it cannot have a stale .elc: its header says so.
+(ert-deftest tuned-user-config-has-no-byte-compile-cookie ()
+  "The config files carry no-byte-compile, so compile-lisp never makes an .elc."
+  (dolist (file '("tuned-emacs/templates/config.el"
+                  "tuned-emacs/users/xueliang/config.el"))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name file tuned-dotfiles) nil 0 200)
+      (should (string-match-p "no-byte-compile:[ \t]*t" (buffer-string))))))
 
 ;; Our lisp runs as byte code exactly when a current .elc exists.
 (ert-deftest tuned-own-lisp-is-compiled-when-built ()

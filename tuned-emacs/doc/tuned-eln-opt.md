@@ -89,7 +89,7 @@ While `tuned-perf-trace-start` records in the main Emacs, a child run follows th
 `tuned-eln-opt-scope` is a set of two kinds of choice.
 
 - Where a source comes from: `savehist` (the commands you ran), `minor-modes` (the minor modes that were enabled), `recentf` (the major modes of recent files, and the recent Emacs Lisp files).
-- Where the file lies: `packages` (Emacs's own libraries, installed packages, and the profile folder), or `distro` (`tuned-emacs/`). With `distro`, every Emacs Lisp file of the distro is a candidate, whether or not the history mentions it: `tuned-emacs/*.el` and `tuned-emacs/lisp/*.el`. Files under `example/`, `tests/` and `install/` are not candidates.
+- Where the file lies: `packages` (Emacs's own libraries, installed packages, and the profile folder), or `distro` (`tuned-emacs/`). With `distro`, every Emacs Lisp file of the distro is a candidate, whether or not the history mentions it: `tuned-emacs/*.el` and `tuned-emacs/lisp/*.el`. Files under `users/`, `templates/`, `tests/`, `bin/` and `install/` are not distro candidates; the user folder is a separate trusted root.
 
 The default is all five, which is what tuned-eln-opt did before the option existed. A source from a kind that is out of scope is not read at all. A source that lies in a location out of scope has no source in the report, and the row says "outside tuned-eln-opt-scope (packages)" or "(distro)". The report prints the scope it used. The explicit commands `tuned-eln-opt-compile` and `tuned-eln-opt-compile-file` ignore the scope.
 

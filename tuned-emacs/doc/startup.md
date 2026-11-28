@@ -10,9 +10,9 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | `lisp/tuned-early.el` | 129 | Early startup settings, package archives |
 | `lisp/tuned-core.el` | 53 | Version, paths and progress reporting |
 | `lisp/tuned-crafted.el` | 52 | Crafted's base, package sets and modules |
-| `init.el` | 77 | The manifest: packages and load order |
-| `personal.el` | 32 | Your own settings; starts empty, with comments |
-| `example/xueliang.el` | 560 | The author's opinionated configuration, not loaded by default |
+| `init.el` | 88 | The manifest: packages and load order |
+| `templates/config.el` | 37 | Starting point for a user folder |
+| `users/xueliang/config.el` | 557 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 430 | Spacemacs-style key bindings |
 | `lisp/tuned-bootstrap.el` | 195 | Package installation: refresh, fetch, retry |
 
@@ -36,12 +36,12 @@ Emacs starts from `~/.emacs-profiles/crafted`, which holds two stub files writte
 3. Emacs runs `before-init-hook`. Crafted checks whether its package list is empty and refreshes if it is.
 4. Emacs reads the stub `init.el`, which loads `tuned-emacs/init.el`.
 5. `init.el` checks the Emacs version, loads `tuned-core` (version, paths and progress reporting), resolves the user folder, and loads its `local.el` if there is one. Then it loads `custom.el` (where Customize writes).
-6. The user folder's `packages.el` loads before selection and can add `tuned-user-packages`. `tuned-crafted-select-packages` loads `crafted-init-config`, which puts the Crafted module folder on the load path, and the Crafted package sets. `init.el` adds `tuned-packages`, activates the installed packages, adds `lisp/` and `example/` to the load path, then calls `tuned-bootstrap` (see "Package installation").
+6. The user folder's `packages.el` loads before selection and can add `tuned-user-packages` and `tuned-user-vc-packages`. `tuned-crafted-select-packages` loads `crafted-init-config`, which puts the Crafted module folder on the load path, and the Crafted package sets. `init.el` adds `tuned-packages`, activates the installed packages, adds `lisp/` to the load path, then calls `tuned-bootstrap` (see "Package installation").
 7. `lisp/tuned-autoloads.el`, generated from the `;;;###autoload` cookies, is loaded. Commands such as `tuned-dired`, `tuned-tagbar-toggle` and `tuned-perf-trace-start` stay undefined until first use.
 8. `tuned-crafted-load-modules` loads Crafted's defaults, completion, evil and Org modules. Completion covers vertico, consult, marginalia, orderless, embark, corfu and cape.
 9. `tuned-crafted-load-modules` restores a few Crafted defaults that conflict with this setup: `C-h` stays the help prefix in insert state, spell checking is off globally, and `consult-preview-at-point-mode` is removed from `embark-collect-mode-hook`, where Consult 3.4 no longer defines it.
 10. `tuned-key-bindings`, `tuned-git-status`, `tuned-git-commands` and the other modules load with `require`.
-11. The user folder's `config.el` loads last, so its bindings win over the defaults. Until the user folder replaces the old route, no user folder falls back to `personal.el`; the author's machine can still load `example/xueliang.el`, which the profile stub selects with `tuned-load-example` (`bin/tuned crafted-install` writes it when run with `TUNED_EXAMPLE=1`).
+11. The user folder's `config.el` loads last, so its bindings win over the defaults. No user folder is not an error: Emacs starts with the distribution defaults and `tuned doctor` says how to create one.
 12. Startup finishes and the tuned home screen (`lisp/tuned-home.el`) appears. If the session started from `SPC q r`, the previous file or dired listing is restored instead.
 
 Settings for Org, dired, magit and others go inside `with-eval-after-load`, so they run when the package is first used and do not slow startup.
@@ -87,11 +87,11 @@ These are in `early-init.el`:
 - **ffap** does not run the compiler at startup. The C header paths that ffap computes at load time run `gcc`, `clang` and `g++`; on macOS these are Xcode shims that occasionally stall. Two variables, `ffap-c-path` and `ffap-c++-path`, are predefined to `/usr/include` and `/usr/local/include`, so the `defvar` initialisers are skipped. The cost is that `#include <...>` lookups search only those two directories.
 - **Slow-start record.** Each finished load is timed. If startup takes longer than `tuned-slow-start-seconds` (3 s), the slowest stretches, recent `.eln` files, our own files loaded from source and the full load order are written to `~/.emacs.d/startup-slow.log`. Fast starts write nothing.
 
-Org files of at least 1 MB (`xueliang-org-big-buffer-size`, set in `example/xueliang-utils.el`) open unfolded. Folding every heading costs about 340 ms on a 5 MB file with 12000 headings. A `#+STARTUP:` line in the file still overrides this. org-indent-mode stays on for these files.
+Org files of at least 1 MB (`xueliang-org-big-buffer-size`, set in `users/xueliang/xueliang-utils.el`) open unfolded. Folding every heading costs about 340 ms on a 5 MB file with 12000 headings. A `#+STARTUP:` line in the file still overrides this. org-indent-mode stays on for these files.
 
 ## Why the order matters
 
 - Packages install before any module or personal file loads, because they need them.
 - Crafted modules load before `tuned-key-bindings.el`, because key bindings need evil to be loaded.
-- `tuned-key-bindings.el` loads before `personal.el`, which adds personal bindings to the leader map. When two bindings collide, the later file wins.
+- `tuned-key-bindings.el` loads before the user's `config.el`, which adds personal bindings to the leader map. When two bindings collide, the later file wins.
 - `evil-collection-key-blacklist` is set before the Crafted modules load, so evil-collection does not take `SPC` or `,`.

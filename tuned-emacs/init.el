@@ -8,8 +8,7 @@
 (require 'cl-lib)
 
 ;; A user folder, when one exists, is on load-path and its machine-local file
-;; loads before anything else.  Until the user folder is the only config
-;; route, a missing one still falls back to personal.el below.
+;; loads before anything else.  No user folder is not an error.
 (let ((user (tuned-user-folder)))
   (when user
     (add-to-list 'load-path (cdr user))
@@ -41,9 +40,8 @@
 
 (package-activate-all)
 
-;; Our modules and the example's helpers go before the install path.
+;; Our modules go before the install path.
 (add-to-list 'load-path tuned-lisp-dir)
-(add-to-list 'load-path (expand-file-name "example" tuned-root))
 
 ;; The install path: refresh, fetch, check and install missing packages.
 (require 'tuned-bootstrap)
@@ -71,17 +69,10 @@
 ;; ============================================================
 ;; The user's configuration
 ;; ============================================================
-;; The user folder's config.el loads last.  Until 4.2 removes the old route,
-;; no user folder falls back to personal.el or the author's example.
+;; No user folder is not an error: the distribution defaults still work.
 (let ((config (tuned-user-file "config.el")))
-  (if config
-      (load config nil t)
-    (defvar tuned-load-example nil
-      "Non-nil loads example/xueliang.el instead of personal.el.")
-    (load (expand-file-name (if tuned-load-example
-                                "example/xueliang"
-                              "personal")
-                            tuned-root))))
+  (when config
+    (load config nil t)))
 
 ;; ============================================================
 ;; Keep the package list complete

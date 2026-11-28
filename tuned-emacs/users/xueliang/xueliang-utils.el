@@ -1,14 +1,14 @@
-;;; xueliang-utils.el --- my helper functions, behind the short bindings in example/xueliang.el -*- lexical-binding: t; -*-
+;;; xueliang-utils.el --- my helper functions, behind the short bindings in config.el -*- lexical-binding: t; -*-
 
 ;; Commentary:
-;; The logic that backs my bindings and settings.  example/xueliang.el keeps the
-;; settings, key bindings and short combinations of functions; anything with
+;; The logic that backs my bindings and settings.  users/xueliang/config.el keeps
+;; the settings, key bindings and short combinations of functions; anything with
 ;; real logic (branches, loops, process calls, buffers) lives here.  Every
-;; function keeps its name, so bindings in example/xueliang.el and tests do not change.
+;; function keeps its name, so bindings in config.el and tests do not change.
 
 ;;; Code:
 
-;; Set by example/xueliang.el; declared here so the byte compiler knows them.
+;; Set by config.el; declared here so the byte compiler knows them.
 (defvar xueliang-dotfiles-dir)
 (defvar xueliang-links-file)
 (defvar xueliang-macism)
@@ -395,7 +395,7 @@ disappearing with the shell command's temporary buffer."
 ;; org-indent spinner - a single dot after org-indent's lighter while it works
 ;; ============================================================
 ;; org-indent initializes a buffer in idle slices (see `org-indent-agent-active-delay'
-;; in example/xueliang.el).  While a buffer is still on its list, a single-dot spinner
+;; in config.el).  While a buffer is still on its list, a single-dot spinner
 ;; follows the lighter in the minor-mode list, so the work is visible.
 (require 'tuned-spinner)
 (defvar org-indent-agentized-buffers)

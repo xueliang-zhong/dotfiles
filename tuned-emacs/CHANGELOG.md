@@ -18,8 +18,11 @@
   and savehist `history`, without rewriting them.
 - `tuned --help` lists only the new subcommands; the old names still work.
 - Added user-folder lookup (stub, environment, XDG, home) and loading of
-  `local.el`, `packages.el` and `config.el`; the old `personal.el` route is
-  still the fallback when no user folder exists.
+  `local.el`, `packages.el` and `config.el`.
+- Moved the author's configuration to `users/xueliang/config.el` and the
+  starting point to `templates/config.el`; added `templates/packages.el`.
+  `TUNED_EXAMPLE` and `tuned-load-example` are gone. The author's own symbols
+  use `xueliang-` again, and `SPC f e d` opens the user's config or template.
 
 ## 0.1.0
 

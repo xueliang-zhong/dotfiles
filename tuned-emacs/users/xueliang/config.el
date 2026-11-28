@@ -1,20 +1,17 @@
-;;; xueliang.el --- My Emacs habits, framework-neutral -*- lexical-binding: t; no-byte-compile: t; -*-
+;;; config.el --- My Emacs habits, framework-neutral -*- lexical-binding: t; no-byte-compile: t; -*-
 
 ;; ============================================================
 ;; Platform, Paths and Appearance
 ;; ============================================================
-(defconst tuned-mac-p (eq system-type 'darwin))
-(defconst tuned-win-p (eq system-type 'windows-nt))
+(defconst xueliang-mac-p (eq system-type 'darwin))
+(defconst xueliang-win-p (eq system-type 'windows-nt))
 ;; The same font weight looks different per platform: `semi-bold' is right on
 ;; macOS, while Windows needs `medium' to get the same visual weight.
-(defconst tuned-font-weight (if tuned-win-p 'medium 'semi-bold))
+(defconst xueliang-font-weight (if xueliang-win-p 'medium 'semi-bold))
 (defvar xueliang-dotfiles-dir "~/workspace/dotfiles/")
 (defvar xueliang-links-file "~/workspace/xzhong-links.txt")
-(defvar tuned-mindmap-dir "~/workspace/mindmap/")
-(defvar tuned-yi-file "~/workspace/life-notes/YI/YI.el")
-;; Machine-specific paths go in a local file that never enters the repo
-(let ((local (expand-file-name "~/.emacs-profiles/local.el")))
-  (when (file-exists-p local) (load local nil t)))
+(defvar xueliang-mindmap-dir "~/workspace/mindmap/")
+(defvar xueliang-yi-file "~/workspace/life-notes/YI/YI.el")
 (require 'xueliang-utils)           ; the logic behind these settings and bindings
 
 ;; First installed font wins, so the same file works on macOS, Windows, Linux.
@@ -27,13 +24,13 @@
   (when-let* ((font (seq-find (lambda (f) (find-font (font-spec :name f)))
                               '("JetBrains Mono" "Menlo" "Consolas" "DejaVu Sans Mono"))))
     (dolist (face '(default fixed-pitch fixed-pitch-serif variable-pitch))
-      (set-face-attribute face nil :family font :weight tuned-font-weight))
+      (set-face-attribute face nil :family font :weight xueliang-font-weight))
     (set-face-attribute 'default nil
                         :height (if (eq system-type 'windows-nt) 120 180)))
   (setq-default line-spacing 0.06)
   ;; Direct Chinese and symbol fallback on MacOS: avoids a slow full
   ;; system-font scan when drawing at the first time
-  (when tuned-mac-p
+  (when xueliang-mac-p
     (set-fontset-font t 'han (font-spec :family "PingFang SC"))
     (set-fontset-font t 'cjk-misc (font-spec :family "PingFang SC"))
     (set-fontset-font t '(#x4dc0 . #x4dff) (font-spec :family "Apple Symbols")))
@@ -53,9 +50,9 @@
 (set-face-attribute 'trailing-whitespace nil :foreground 'unspecified :background 'unspecified)
 (set-face-attribute 'which-key-separator-face nil :background 'unspecified)
 ;; make sure M-x works on MacOS
-(when tuned-mac-p (keymap-global-set "s-x" #'execute-extended-command))
+(when xueliang-mac-p (keymap-global-set "s-x" #'execute-extended-command))
 
-(when tuned-mac-p
+(when xueliang-mac-p
   (with-eval-after-load 'evil
     (dolist (map (list evil-insert-state-map
                        evil-replace-state-map
@@ -242,7 +239,7 @@
 ;; delay every keystroke queried every completion backend: 20 ms in a large
 ;; Org file, 20 to 40 ms in Emacs Lisp.  A pause is what the popup is for;
 ;; fast typing, Chinese input commits included, now runs no completion.
-(setq corfu-auto-delay (if tuned-win-p 0.2 0.15)
+(setq corfu-auto-delay (if xueliang-win-p 0.2 0.15)
       corfu-auto-prefix 2 ;; 2 works better for org-tempo '<s'
       ;; Corfu stays in buffers; the minibuffer ':' uses vertico
       global-corfu-minibuffer nil
@@ -416,7 +413,7 @@
   ;; Face settings: headings same size and weight as body text
   (dolist (face '(org-level-1 org-level-2 org-level-3 org-level-4 org-level-5
                   org-level-6 org-link org-table))
-    (set-face-attribute face nil :bold nil :height 1.0 :weight tuned-font-weight))
+    (set-face-attribute face nil :bold nil :height 1.0 :weight xueliang-font-weight))
   ;; `spacemacs-theme-org-highlight' is enabled only to avoid nil face specs;
   ;; keep headings without the theme's background highlight.
   (dolist (face '(org-level-1 org-level-2 org-level-3 org-level-4))
@@ -542,12 +539,12 @@
 ;; ============================================================
 ;; Only my own commands here; Spacemacs-position keys are in
 ;; tuned-key-bindings.el
-(defun tuned-leader (&rest specs)
+(defun xueliang-leader (&rest specs)
   "Bind KEY LABEL COMMAND triples from SPECS under the SPC leader."
   (while specs
     (keymap-set tuned-leader-map (pop specs) (cons (pop specs) (pop specs)))))
 
-(tuned-leader "b s" "scratch window" #'xueliang-open-scratch-buffer-window
+(xueliang-leader "b s" "scratch window" #'xueliang-open-scratch-buffer-window
            "c c" "just all"       #'xueliang-just-make
            "f p" "dotfiles"       #'xueliang-find-file-in-dotfiles
            "g b" "blame"          #'tuned-gblame
@@ -556,5 +553,5 @@
 ;; ============================================================
 ;; Personal modules outside this repo
 ;; ============================================================
-(when (file-exists-p tuned-yi-file)
-  (load tuned-yi-file nil t))
+(when (file-exists-p xueliang-yi-file)
+  (load xueliang-yi-file nil t))

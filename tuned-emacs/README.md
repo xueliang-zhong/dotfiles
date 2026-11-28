@@ -64,7 +64,7 @@ Everything is described in [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 
 | Claim | How it is checked |
 | --- | --- |
-| The personal layer is small | Line counts of `init.el`, `early-init.el`, `lisp/tuned-key-bindings.el` and `personal.el` (see the table in `doc/startup.md`). |
+| The distribution layer is small | Line counts of `init.el`, `early-init.el`, `lisp/tuned-key-bindings.el` and the user config (see the table in `doc/startup.md`). |
 | Git does not block the UI | Reads and writes all run through `make-process`. The ERT tests assert that the loader is shown while the content has not arrived. |
 
 Not yet asynchronous, stated plainly: package installation and removal from `list-packages` (package transactions) still run synchronously. Archive refresh is asynchronous. Installation from the CLI is parallel; see `doc/startup.md`.
@@ -78,10 +78,13 @@ tuned-emacs/
 ├── README.md                What it is and how to install it
 ├── early-init.el            Puts lisp/ on load-path and loads tuned-early.el
 ├── init.el                  The manifest: Crafted modules, packages, layers
-├── personal.el              Your own settings; starts empty, with comments
-├── example/                 The author's opinionated configuration (not loaded by default)
-│   ├── xueliang.el              The configuration itself
-│   └── xueliang-utils.el        Helpers behind the example's bindings
+├── templates/               What a new user starts from
+│   ├── config.el                Your own settings; starts empty, with comments
+│   └── packages.el             Extra packages, empty by default
+├── users/
+│   └── xueliang/                 The author's user folder
+│       ├── config.el                The configuration itself
+│       └── xueliang-utils.el        Helpers behind its bindings
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'
 │   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
@@ -206,13 +209,14 @@ suite is loaded by a glob so a new module needs no script change.
 
 | Goal | Where |
 | --- | --- |
-| Add or remove a package | `tuned-packages` in `init.el` (do not list packages that Crafted already provides) |
-| Change completion (vertico, corfu, ...) | The completion section in `example/xueliang.el`; the Crafted switch is in `init.el` |
-| Change a personal key binding or command | `personal.el` (examples in `example/xueliang.el`) |
+| Add or remove a distribution package | `tuned-packages` in `init.el` (do not list packages that Crafted already provides) |
+| Add a package of your own | `tuned-user-packages` in the user folder's `packages.el` |
+| Change completion (vertico, corfu, ...) | The completion section in the user folder's `config.el`; the Crafted switch is in `lisp/tuned-crafted.el` |
+| Change a personal key binding or command | The user folder's `config.el` |
 | Change the Spacemacs-style default bindings | `lisp/tuned-key-bindings.el` |
 | Add or remove a Crafted module | The `require` lines in `init.el` |
 | Upgrade Crafted | Change the commit in `crafted.lock`, then run `emacs-crafted-install` |
-| Change startup settings (GC, native-compilation settings, package directories) | `early-init.el` |
+| Change startup settings (GC, native-compilation settings, package directories) | `lisp/tuned-early.el` |
 | After upgrading Emacs or rebuilding a profile | Run `tuned sync` to rebuild the trampolines |
 
 After a change, run `just emacs-check` (or `bin/tuned sync` then

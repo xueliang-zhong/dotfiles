@@ -158,7 +158,7 @@
               (should (string-match-p "\\`[0-9a-f]\\{40\\}\\'" shown))))
           ;; :Gblame is the vim-fugitive command name.
           (should (eq (cdr (assoc "Gblame" evil-ex-commands)) 'tuned-gblame))
-          ;; The G* family lives in tuned-git-commands.el, not in example/xueliang.el.
+          ;; The G* family lives in tuned-git-commands.el, not in the user config.
           (dolist (cmd '(Gstatus Gwrite Gcommit tuned-gblame))
             (should (equal "tuned-git-commands"
                            (file-name-sans-extension
