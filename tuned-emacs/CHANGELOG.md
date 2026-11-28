@@ -30,6 +30,8 @@
 - `tuned install` creates a user folder from `templates/` when none exists,
   never overwrites a file, and copies an old `personal.el` with code into the
   new `config.el`. `tuned doctor` reports the resolved folder and its source.
+- The README and Windows notes now describe the user folder and its three
+  files.
 
 ## 0.1.0
 

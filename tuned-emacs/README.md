@@ -124,6 +124,29 @@ tuned-emacs/
 └── LICENSE                  License
 ```
 
+## Your configuration
+
+Your files live in a user folder outside the distribution.  It is looked up in
+this order, and the first one that exists wins:
+
+1. the profile stub's `tuned-user-dir` (a Dock-started Emacs does not see
+   shell environment variables, so the stub comes first);
+2. `$TUNED_EMACS_USER_DIR`;
+3. `$XDG_CONFIG_HOME/tuned-emacs/` (usually `~/.config/tuned-emacs/`);
+4. `~/.tuned-emacs.d/`.
+
+The folder holds three optional files:
+
+- `local.el`: machine-specific paths, loaded first;
+- `packages.el`: `tuned-user-packages` and `tuned-user-vc-packages`;
+- `config.el`: your own settings, loaded last.
+
+`tuned install` copies `templates/` into the XDG folder when no user folder
+exists, and never overwrites a file.  `SPC f e d` opens your `config.el`, or
+the template when there is no user folder.  Having no user folder is not an
+error: Emacs starts with the distribution defaults, and `tuned doctor` says
+how to create one.
+
 ## Installation
 
 ### macOS

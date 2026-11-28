@@ -25,6 +25,15 @@ The CLI:
 
 The CLI can be rerun. If `~/.emacs.d` already points at the profile it created, it is kept, and only the stubs and missing packages are updated.
 
+## User folder
+
+The user folder follows the same lookup order as on macOS: the profile stub's
+`tuned-user-dir`, `TUNED_EMACS_USER_DIR`, `$XDG_CONFIG_HOME/tuned-emacs/`, then
+`~/.tuned-emacs.d/`.  Under Git Bash and Start-menu Emacs, `~` is the `HOME`
+path that setup pins, so the usual default is `~/.config/tuned-emacs/` under
+that folder.  `tuned install` creates it from `templates/` when none exists.
+Keep `local.el`, `packages.el` and `config.el` there, not in the distribution.
+
 ## Platform differences
 
 | Item | On Windows |
