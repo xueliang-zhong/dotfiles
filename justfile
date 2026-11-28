@@ -64,10 +64,10 @@ DOTFILES := replace(justfile_directory(), "\\", "/")
 PROFILE := "tuned-emacs"
 PROFILE_DIR := PROFILES / PROFILE
 # What the CLI reads from the environment, quoted for sh.
-# TUNED_EXAMPLE=1: this repo's own recipes load the author's
-# examples/xueliang-*.el instead of a user folder.  Other users leave it unset
+# TUNED_AUTHOR_CONFIG=1: this repo's own recipes load the author's
+# configs/xueliang-*.el instead of a user folder.  Other users leave it unset
 # and get the standard user-folder lookup.
-TUNED_ENV := "TUNED_EXAMPLE='1' EMACS='" + EMACS + "' PROFILE='" + PROFILE + "' PROFILES='" + PROFILES + "' PROFILE_DIR='" + PROFILE_DIR + "' DOTFILES='" + DOTFILES + "'"
+TUNED_ENV := "TUNED_AUTHOR_CONFIG='1' EMACS='" + EMACS + "' PROFILE='" + PROFILE + "' PROFILES='" + PROFILES + "' PROFILE_DIR='" + PROFILE_DIR + "' DOTFILES='" + DOTFILES + "'"
 
 # clone Crafted Emacs at the locked commit and generate the profile stubs in DIR
 emacs-crafted-install dir=PROFILE_DIR:

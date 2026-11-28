@@ -78,10 +78,10 @@ tuned-emacs/
 ├── README.md                What it is and how to install it
 ├── early-init.el            Puts lisp/ on load-path and loads tuned-early.el
 ├── init.el                  The manifest: Crafted modules, packages, layers
-├── examples/                Starting point for users, and the author's configuration
+├── configs/                 The starting point for users, and the author's configuration
 │   ├── config.el                Blank start for your settings, with comments
 │   ├── packages.el              Blank start for extra packages
-│   ├── xueliang-config.el       The author's config.el (loaded with TUNED_EXAMPLE=1)
+│   ├── xueliang-config.el       The author's config.el (loaded with TUNED_AUTHOR_CONFIG=1)
 │   ├── xueliang-packages.el     The author's packages.el
 │   └── xueliang-utils.el        Helpers behind the author's bindings
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
@@ -139,17 +139,17 @@ The folder holds three optional files:
 - `packages.el`: `tuned-user-packages` and `tuned-user-vc-packages`;
 - `config.el`: your own settings, loaded last.
 
-`tuned install` copies `examples/config.el` and `examples/packages.el` into
+`tuned install` copies `configs/config.el` and `configs/packages.el` into
 the XDG folder when no user folder exists, and never overwrites a file.
-`SPC f e d` opens your `config.el`, or `examples/config.el` when there is no
+`SPC f e d` opens your `config.el`, or `configs/config.el` when there is no
 user folder.  Having no user folder is not an
 error: Emacs starts with the distribution defaults, and `tuned doctor` says
 how to create one.
 
-The author's own configuration sits beside the blank start in `examples/`,
+The author's own configuration sits beside the blank start in `configs/`,
 with the same file names behind a `xueliang-` prefix: `xueliang-config.el`,
 `xueliang-packages.el`, plus `xueliang-utils.el` for its helpers.  A profile
-installed with `TUNED_EXAMPLE=1` (the dotfiles `justfile` sets it) loads
+installed with `TUNED_AUTHOR_CONFIG=1` (the dotfiles `justfile` sets it) loads
 those in place of a user folder.  Copy from them into your `config.el`
 freely.
 
@@ -162,7 +162,7 @@ just emacs-mac-setup                       # with just
 bash tuned-emacs/bin/tuned install         # without just
 ```
 
-The setup first creates a user folder from `examples/` when none exists, then runs eight steps: copy the dotfiles, clone Crafted at the pinned commit and write the profile stubs, install the packages, generate the autoloads, byte-compile the distribution's Lisp, build the advice trampolines, write `packages.lock`, and point `~/.emacs.d` at the Crafted profile. The last step needs Emacs to be closed. If it is running, rerun `just emacs-make-default` after quitting it.
+The setup first creates a user folder from `configs/` when none exists, then runs eight steps: copy the dotfiles, clone Crafted at the pinned commit and write the profile stubs, install the packages, generate the autoloads, byte-compile the distribution's Lisp, build the advice trampolines, write `packages.lock`, and point `~/.emacs.d` at the Crafted profile. The last step needs Emacs to be closed. If it is running, rerun `just emacs-make-default` after quitting it.
 
 Start Emacs with `just emacs-try`, `bash tuned-emacs/bin/tuned run`, or the Dock icon.
 

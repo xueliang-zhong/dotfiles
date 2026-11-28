@@ -190,10 +190,12 @@ write_profile_stubs() {
         # A stub variable wins over the environment: a Dock-started Emacs does
         # not see shell variables.  install writes it when the user folder is
         # known at install time.
-        if [ "${TUNED_EXAMPLE:-}" = 1 ]; then
-            # TUNED_EXAMPLE=1 loads the author's examples/xueliang-*.el in place
-            # of a user folder; see tuned-load-example in lisp/tuned-core.el.
-            echo '(setq tuned-load-example t)'
+        if [ "${TUNED_AUTHOR_CONFIG:-${TUNED_EXAMPLE:-}}" = 1 ]; then
+            # TUNED_AUTHOR_CONFIG=1 loads the author's configs/xueliang-*.el in
+            # place of a user folder; see tuned-load-author-config in
+            # lisp/tuned-core.el.  TUNED_EXAMPLE is the old name and still
+            # works.
+            echo '(setq tuned-load-author-config t)'
         elif [ -n "${TUNED_EMACS_USER_DIR:-}" ]; then
             printf '(defvar tuned-user-dir "%s/")\n' \
                 "$(winpath "${TUNED_EMACS_USER_DIR%/}")"
@@ -280,8 +282,8 @@ run_module_suite() {
 
 run_smoke_suite() {
     # Profile-level checks: keymaps, hooks and line counts.  The suite tests the
-    # author's configuration in examples/, which a normal start does not load.
-    emacs_batch --eval "(load \"$DOTFILES/tuned-emacs/examples/xueliang-config.el\" nil t)" \
+    # author's configuration in configs/, which a normal start does not load.
+    emacs_batch --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t)" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         -f ert-run-tests-batch-and-exit
 }
@@ -402,10 +404,10 @@ cmd_doctor() {
 # Return the first existing user folder, in the same order init.el uses.
 user_folder() {
     local stub xdg
-    # The author's profile uses examples/ instead of a user folder.
-    if [ "${TUNED_EXAMPLE:-}" = 1 ] ||
-        grep -qs '(setq tuned-load-example t)' "$PROFILE_DIR/init.el"; then
-        printf '%s' "$DOTFILES/tuned-emacs/examples"
+    # The author's profile uses configs/ instead of a user folder.
+    if [ "${TUNED_AUTHOR_CONFIG:-${TUNED_EXAMPLE:-}}" = 1 ] ||
+        grep -qs 'tuned-load-\(author-config\|example\) t' "$PROFILE_DIR/init.el"; then
+        printf '%s' "$DOTFILES/tuned-emacs/configs"
         return 0
     fi
     if [ -r "$PROFILE_DIR/init.el" ]; then
@@ -443,8 +445,8 @@ cmd_user_folder() {
         return 0
     fi
     target="${XDG_CONFIG_HOME:-$HOME/.config}/tuned-emacs"
-    # examples/config.el and packages.el are the blank starting point.
-    start="$DOTFILES/tuned-emacs/examples"
+    # configs/config.el and packages.el are the blank starting point.
+    start="$DOTFILES/tuned-emacs/configs"
     old="$DOTFILES/tuned-emacs/personal.el"
     mkdir -p "$target"
     if [ ! -e "$target/config.el" ]; then
@@ -682,7 +684,8 @@ The old subcommand names still work through install/emacs-setup.sh.
 environment: EMACS, PROFILE, PROFILES, PROFILE_DIR, DOTFILES,
              TUNED_SKIP_DOTFILES=1 (skip env.sh), TUNED_FORCE_WINDOWS=1,
              TUNED_VERBOSE=1 (show each step's output; setup hides it by default)
-             TUNED_EXAMPLE=1 (load examples/xueliang-*.el instead of a user folder),
+             TUNED_AUTHOR_CONFIG=1 (load configs/xueliang-*.el instead of a user
+             folder; the old name TUNED_EXAMPLE still works),
              TUNED_EMACS_USER_DIR=DIR (user folder; written into the profile stub)
 EOF
 }

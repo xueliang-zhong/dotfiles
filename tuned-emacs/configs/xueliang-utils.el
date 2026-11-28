@@ -1,7 +1,7 @@
 ;;; xueliang-utils.el --- my helper functions, behind the short bindings in xueliang-config.el -*- lexical-binding: t; -*-
 
 ;; Commentary:
-;; The logic that backs my bindings and settings.  examples/xueliang-config.el keeps
+;; The logic that backs my bindings and settings.  configs/xueliang-config.el keeps
 ;; the settings, key bindings and short combinations of functions; anything with
 ;; real logic (branches, loops, process calls, buffers) lives here.  Every
 ;; function keeps its name, so bindings in xueliang-config.el and tests do not change.

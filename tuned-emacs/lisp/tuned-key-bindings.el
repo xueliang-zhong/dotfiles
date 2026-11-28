@@ -43,7 +43,7 @@
   "Open the user's config, or the template when there is no user folder."
   (interactive)
   (find-file (or (tuned-user-file "config.el")
-                 (expand-file-name "examples/config.el" tuned-root))))
+                 (expand-file-name "configs/config.el" tuned-root))))
 (defun tuned-sk-relative-line-numbers () "Toggle relative line numbers." (interactive)
   (setq-local display-line-numbers
               (if (eq display-line-numbers 'relative) nil 'relative)))

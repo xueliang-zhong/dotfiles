@@ -47,25 +47,29 @@
 (defvar tuned-user-vc-packages nil
   "Git packages from the user folder's packages.el.")
 
-(defvar tuned-load-example nil
-  "Non-nil uses the author's configuration in examples/ instead of a user folder.
-The profile stub sets it when the profile was installed with TUNED_EXAMPLE=1.")
+(defvar tuned-load-author-config
+  ;; A profile stub written before the rename sets `tuned-load-example'.
+  (and (boundp 'tuned-load-example) (symbol-value 'tuned-load-example))
+  "Non-nil uses the author's configuration in configs/ instead of a user folder.
+The profile stub sets it when the profile was installed with
+TUNED_AUTHOR_CONFIG=1.  `tuned install' rewrites an old stub.")
 
-;; examples/ holds the blank starting point (config.el, packages.el), which
+;; configs/ holds the blank starting point (config.el, packages.el), which
 ;; `tuned install' copies into a new user folder, and the author's files with
 ;; the same names behind a prefix (xueliang-config.el, xueliang-packages.el).
 ;; local.el has no stand-in: the author's machine paths are set in
-;; examples/xueliang-config.el.
-(defconst tuned-example-prefix "xueliang-"
-  "Prefix of the author's files in examples/.
-With `tuned-load-example', NAME in the user folder is examples/PREFIXNAME.")
+;; configs/xueliang-config.el.
+(defconst tuned-author-prefix "xueliang-"
+  "Prefix of the author's files in configs/.
+With `tuned-load-author-config', NAME in the user folder is
+configs/PREFIXNAME.")
 
 (defun tuned-user-folder ()
   "Return (SOURCE . DIR) for the user folder in use, or nil.
-SOURCE is `example' when `tuned-load-example' is set, else the first of
-`stub', `environment', `xdg' or `home' whose folder exists."
-  (if tuned-load-example
-      (cons 'example (expand-file-name "examples/" tuned-root))
+SOURCE is `author' when `tuned-load-author-config' is set, else the first
+of `stub', `environment', `xdg' or `home' whose folder exists."
+  (if tuned-load-author-config
+      (cons 'author (expand-file-name "configs/" tuned-root))
     (tuned-user-folder--lookup)))
 
 (defun tuned-user-folder--lookup ()
@@ -93,11 +97,11 @@ SOURCE is `example' when `tuned-load-example' is set, else the first of
 
 (defun tuned-user-file (name)
   "Return the absolute path of NAME in the user folder, or nil.
-In examples/, NAME is the author's file `tuned-example-prefix'NAME, or nil
+In configs/, NAME is the author's file `tuned-author-prefix'NAME, or nil
 when there is no such file."
   (when-let* ((user (tuned-user-folder)))
-    (if (eq (car user) 'example)
-        (let ((file (expand-file-name (concat tuned-example-prefix name)
+    (if (eq (car user) 'author)
+        (let ((file (expand-file-name (concat tuned-author-prefix name)
                                       (cdr user))))
           (and (file-exists-p file) file))
       (expand-file-name name (cdr user)))))

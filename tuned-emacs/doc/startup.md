@@ -11,8 +11,8 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | `lisp/tuned-core.el` | 53 | Version, paths and progress reporting |
 | `lisp/tuned-crafted.el` | 52 | Crafted's base, package sets and modules |
 | `init.el` | 88 | The manifest: packages and load order |
-| `examples/config.el` | 37 | Starting point for a user folder |
-| `examples/xueliang-config.el` | 557 | The author's opinionated configuration |
+| `configs/config.el` | 37 | Starting point for a user folder |
+| `configs/xueliang-config.el` | 557 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 430 | Spacemacs-style key bindings |
 | `lisp/tuned-bootstrap.el` | 195 | Package installation: refresh, fetch, retry |
 
@@ -87,7 +87,7 @@ These are in `early-init.el`:
 - **ffap** does not run the compiler at startup. The C header paths that ffap computes at load time run `gcc`, `clang` and `g++`; on macOS these are Xcode shims that occasionally stall. Two variables, `ffap-c-path` and `ffap-c++-path`, are predefined to `/usr/include` and `/usr/local/include`, so the `defvar` initialisers are skipped. The cost is that `#include <...>` lookups search only those two directories.
 - **Slow-start record.** Each finished load is timed. If startup takes longer than `tuned-slow-start-seconds` (3 s), the slowest stretches, recent `.eln` files, our own files loaded from source and the full load order are written to `~/.emacs.d/startup-slow.log`. Fast starts write nothing.
 
-Org files of at least 1 MB (`xueliang-org-big-buffer-size`, set in `examples/xueliang-utils.el`) open unfolded. Folding every heading costs about 340 ms on a 5 MB file with 12000 headings. A `#+STARTUP:` line in the file still overrides this. org-indent-mode stays on for these files.
+Org files of at least 1 MB (`xueliang-org-big-buffer-size`, set in `configs/xueliang-utils.el`) open unfolded. Folding every heading costs about 340 ms on a 5 MB file with 12000 headings. A `#+STARTUP:` line in the file still overrides this. org-indent-mode stays on for these files.
 
 ## Why the order matters
 

@@ -17,9 +17,9 @@ packaging around that code:
 
 | Area | Today | What a user of a distribution expects |
 | --- | --- | --- |
-| User config | `examples/config.el` is copied into a user folder, found by stub, environment, XDG or home | Their files live in their own folder; upgrading the distro never touches them |
-| Author's config | `examples/xueliang*.el`, loaded in place of a user folder when the stub sets `tuned-load-example` | The author's files are an example others can copy from |
-| Packages | `tuned-packages` keeps the distribution's needs; `examples/xueliang-packages.el` has the author's taste | The distro installs what its own code needs; a user adds the rest |
+| User config | `configs/config.el` is copied into a user folder, found by stub, environment, XDG or home | Their files live in their own folder; upgrading the distro never touches them |
+| Author's config | `configs/xueliang*.el`, loaded in place of a user folder when the stub sets `tuned-load-author-config` | The author's files are an example others can copy from |
+| Packages | `tuned-packages` keeps the distribution's needs; `configs/xueliang-packages.el` has the author's taste | The distro installs what its own code needs; a user adds the rest |
 | Base framework | `lisp/tuned-crafted.el` is the only file that names Crafted | One file knows about Crafted |
 | CLI | `bin/tuned` with `install`, `sync`, `doctor`, `test`, `upgrade`, `run`; `install/emacs-setup.sh` is a shim | The same commands, without the shim |
 | Health check | `tuned doctor` and `M-x tuned-doctor` | A `doctor` that explains what is wrong on this machine |
@@ -68,7 +68,7 @@ tuned-emacs/
 │   ├── tuned-consult-spinner.el  tuned-consult-spell.el
 │   ├── tuned-eln-opt.el
 │   └── tuned-perf-trace.el  tuned-perf-probes.el
-├── examples/                 Blank start for users, and the author's files
+├── configs/                  Starting point for users, and the author's files
 │   ├── config.el                 Empty, with comments; copied by install
 │   ├── packages.el               Empty list, commented; copied by install
 │   ├── xueliang-config.el        the author's config.el
@@ -96,7 +96,7 @@ Looked up in this order, the first that exists wins:
 
 It holds:
 
-- `config.el`, the user's own settings (from `examples/config.el`), loaded
+- `config.el`, the user's own settings (from `configs/config.el`), loaded
   last.
 - `packages.el`, optional: `(setq tuned-user-packages '(lua-mode doom-themes))`,
   added to the selected packages.
@@ -106,18 +106,18 @@ It holds:
 The user folder goes on `load-path`, so helpers sit next to the config that
 uses them.
 
-`bin/tuned install` copies `examples/config.el` and `examples/packages.el`
+`bin/tuned install` copies `configs/config.el` and `configs/packages.el`
 into the user folder when it does not exist and never overwrites a file.
 
-`examples/` is one flat folder with two sets of the same files: the blank
+`configs/` is one flat folder with two sets of the same files: the blank
 start (`config.el`, `packages.el`) and the author's filled-in copies behind a
 `xueliang-` prefix (`xueliang-config.el`, `xueliang-packages.el`, plus
 `xueliang-utils.el`). The dotfiles `justfile` installs with
-`TUNED_EXAMPLE=1`, the stub sets `tuned-load-example`, and the author's files
-then stand in for a user folder: NAME is `examples/xueliang-NAME`
-(`tuned-example-prefix`). A test keeps the two sets in step. A
-`users/<name>/` folder and a separate `templates/` folder were tried and
-dropped in favour of this single folder.
+`TUNED_AUTHOR_CONFIG=1`, the stub sets `tuned-load-author-config`, and the
+author's files then stand in for a user folder: NAME is
+`configs/xueliang-NAME` (`tuned-author-prefix`). A test keeps the two sets in
+step. A `users/<name>/` folder and a separate `templates/` folder were tried
+and dropped in favour of this single folder.
 
 ### Load order
 
@@ -141,7 +141,7 @@ example `(tuned-eln-opt-mode -1)`), the same way they would in Emacs itself.
 
 - `tuned-packages` in `init.el` keeps only what the distribution's own code
   needs: evil-escape, evil-surround, winum, avy, magit, diff-hl, and the like.
-- The author's taste moves to `examples/xueliang-packages.el`: themes,
+- The author's taste moves to `configs/xueliang-packages.el`: themes,
   `lua-mode`, `just-mode`, `graphviz-dot-mode`, `markdown-mode`,
   `golden-ratio`, `org-superstar`, `persistent-scratch`, pyim and its
   dictionaries.
@@ -269,10 +269,10 @@ works after every commit.
    to `lisp/tuned-crafted.el`. Add `lisp/tuned-core.el`. `init.el` shrinks to
    the load order above.
 4. **User folder (done).** Look the user folder up, add the blank start, move
-   `example/` to `examples/`, split the package list. `tuned install`
+   `example/` to `configs/`, split the package list. `tuned install`
    migrates an existing `personal.el` with content into the new user folder
-   and says so. `TUNED_EXAMPLE` and `tuned-load-example` select `examples/`
-   in place of a user folder. The profile
+   and says so. `TUNED_AUTHOR_CONFIG` and `tuned-load-author-config` select
+   `configs/` in place of a user folder. The profile
    folder is now `~/.emacs-profiles/tuned-emacs`, with the old `crafted` path
    kept as a symlink for one version.
 5. **Generated files out of the repo.** Autoloads move into the profile;
@@ -288,6 +288,12 @@ works after every commit.
   Dock-started Emacs does not see shell variables, then `TUNED_EMACS_USER_DIR`,
   XDG and `~/.tuned-emacs.d/`. Keeping `personal.el` inside the repo was
   rejected because every user would have a dirty checkout.
+- **Folder name (decided).** `examples/` is now `configs/`. The folder holds
+  the blank start that `tuned install` copies and the author's real
+  configuration, so `examples/` made the author's setup read like a demo.
+  `profiles/` was rejected because "profile" already means the installed
+  Crafted folder (`PROFILE_DIR` in `bin/tuned`), and `personal/` because it
+  reads like a live config kept in the repo.
 - **Generated autoloads in the profile.** Proposed: yes. The alternative is to
   keep committing `lisp/tuned-autoloads.el`, which avoids the regeneration check.
 
@@ -295,7 +301,7 @@ works after every commit.
 
 - Paths are written in many places: profile stubs (`write_profile_stubs`),
   the compile step, the test runner, the eln-opt trusted roots, and a few
-  docs. Phase 4 moved the example and the profile folder together; `tuned
+  docs. Phase 4 moved the config folder and the profile folder together; `tuned
   doctor` catches a stub that points at an old path and the temporary
   `crafted` symlink.
 - The rename touches all 53 files that mention `xl-`. Do it when no other

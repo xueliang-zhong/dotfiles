@@ -177,21 +177,21 @@ command; only `FAIL` does.
 `bin/tuned sync` writes `packages.lock` in the profile, mapping every selected
 package to the version that is installed.
 
-## User settings: `examples/config.el` and `examples/xueliang-config.el`
+## User settings: `configs/config.el` and `configs/xueliang-config.el`
 
-The user folder holds the settings. `examples/config.el` and
-`examples/packages.el` are the starting point copied into a new folder; they
+The user folder holds the settings. `configs/config.el` and
+`configs/packages.el` are the starting point copied into a new folder; they
 start empty, with comments that explain where to begin.
-`examples/xueliang-config.el` is the author's full configuration, grouped by
-topic below, and `examples/xueliang-packages.el` lists the author's extra
+`configs/xueliang-config.el` is the author's full configuration, grouped by
+topic below, and `configs/xueliang-packages.el` lists the author's extra
 packages: the same two files, filled in, behind a `xueliang-` prefix. A
-profile installed with `TUNED_EXAMPLE=1` sets `tuned-load-example`, and then
+profile installed with `TUNED_AUTHOR_CONFIG=1` sets `tuned-load-author-config`, and then
 the author's files stand in for the user folder (see
-`tuned-example-prefix`). `examples/xueliang-utils.el` holds the logic
-behind the author's bindings and settings; `examples/` is on `load-path`, so
+`tuned-author-prefix`). `configs/xueliang-utils.el` holds the logic
+behind the author's bindings and settings; `configs/` is on `load-path`, so
 the config can require it.
 
-- Platform, paths and fonts. All text faces use the selected font. The theme is set here. A user folder's `local.el` loads first and holds machine-specific paths; it is not part of the distribution. The author's machine paths are set at the top of `examples/xueliang-config.el`.
+- Platform, paths and fonts. All text faces use the selected font. The theme is set here. A user folder's `local.el` loads first and holds machine-specific paths; it is not part of the distribution. The author's machine paths are set at the top of `configs/xueliang-config.el`.
 - macOS UK keyboard: Option-3 should type `#`, but Emacs treats Option as Meta and receives `M-3`. In insert, replace and Emacs states, in the minibuffer (including evil's `:` and search prompts) and in isearch, Option-3 types `#`. In normal state `M-3` keeps its numeric-prefix meaning.
 - Global settings: backups, recentf, which-key, indentation, long lines not wrapped, parent directories created on save.
 - evil habits: `vs` and `sp`, `C-u` scrolls up, `*` searches the whole symbol, and IME switching.
