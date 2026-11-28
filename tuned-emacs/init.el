@@ -31,10 +31,7 @@
 
 (defconst tuned-packages
   '(evil-escape evil-surround winum avy yasnippet yasnippet-snippets
-    magit evil-org org-superstar golden-ratio spacemacs-theme doom-themes
-    just-mode lua-mode graphviz-dot-mode markdown-mode diff-hl
-    persistent-scratch
-    pyim pyim-basedict posframe))       ; Chinese input inside Emacs
+    magit evil-org diff-hl golden-ratio))
 (dolist (pkg (append tuned-packages tuned-user-packages))
   (add-to-list 'package-selected-packages pkg))
 

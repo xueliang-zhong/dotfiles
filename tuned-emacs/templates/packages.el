@@ -10,12 +10,10 @@
 
 ;;; Code:
 
-(defvar tuned-user-packages
-  '()
-  "Packages this user adds to the distribution's selection.")
+(setq tuned-user-packages
+      '())
 
-(defvar tuned-user-vc-packages
-  '()
-  "Git packages this user adds, as (NAME :url URL :rev REVISION).")
+(setq tuned-user-vc-packages
+      '())
 
 ;;; packages.el ends here

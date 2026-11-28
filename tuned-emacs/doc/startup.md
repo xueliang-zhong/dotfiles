@@ -48,7 +48,7 @@ Settings for Org, dired, magit and others go inside `with-eval-after-load`, so t
 
 ## Package installation
 
-`init.el` calls `tuned-bootstrap` (`lisp/tuned-bootstrap.el`) before any module needs a package. The steps are:
+`init.el` calls `tuned-bootstrap` (`lisp/tuned-bootstrap.el`) before any module needs a package. The distribution's own list is small; the user folder's `packages.el` adds `tuned-user-packages` and `tuned-user-vc-packages`. The steps are:
 
 1. If any selected package is missing, refresh the archives with `package-refresh-contents`. This is the only network access on a normal start, and it happens only when a package is missing. The configuration turns off automatic refresh at startup, and `package-install-selected-packages` refreshes only when the cache is empty, so an old cache could report a new dependency as unavailable. Refreshing whenever something is missing avoids that.
 2. **Parallel fetch** (`lisp/tuned-package-fetch.el`). The missing packages and their dependencies are planned with `package-compute-transaction`. Each archive file and its `.sig` are downloaded with `curl`, up to twice the CPU count at once. The signatures are then checked with `gpg --verify`, also in parallel. Each package that passes is unpacked from its local file with `package-install-file`, in dependency order.

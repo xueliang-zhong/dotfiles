@@ -156,7 +156,7 @@ Measured in a GUI Emacs with JetBrains Mono at 18 pt: from idle, through appeara
 
 ## Package installation and child Emacs: `lisp/tuned-bootstrap.el`, `lisp/tuned-native-compile.el`, `lisp/tuned-package-install.el`
 
-`init.el` is a manifest. The install path lives in `tuned-bootstrap`: it refreshes the archives only when a selected package is missing, fetches and checks packages in parallel (`tuned-package-fetch`), falls back to `package-install`, retries after rebuilding the keyring, and installs the packages that live only in Git.
+`init.el` is a manifest. The install path lives in `tuned-bootstrap`: it refreshes the archives only when a selected package is missing, fetches and checks packages in parallel (`tuned-package-fetch`), falls back to `package-install`, retries after rebuilding the keyring, and installs the Git packages from `tuned-vc-packages` and the user folder's `tuned-user-vc-packages`.
 
 Every child Emacs is built by `tuned-async-child-command` in `tuned-async-evaluate.el`, so the `--batch --init-directory` and init-loading order exist once. `tuned-native-compile` owns the native-compilation queue, its monitor buffer and `tuned-async-native-compile`; it depends on the evaluator, not the other way round. `tuned-package-install` installs one package in a child Emacs and shows its progress in a monitor buffer.
 

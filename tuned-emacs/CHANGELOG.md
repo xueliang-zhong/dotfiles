@@ -23,6 +23,10 @@
   starting point to `templates/config.el`; added `templates/packages.el`.
   `TUNED_EXAMPLE` and `tuned-load-example` are gone. The author's own symbols
   use `xueliang-` again, and `SPC f e d` opens the user's config or template.
+- Split the package list: `tuned-packages` in `init.el` keeps only what the
+  distribution needs, while the author's themes, file modes, Org decoration,
+  pyim stack and persistent scratch live in `users/xueliang/packages.el`.
+  The pyim dictionary is now a user Git package.
 
 ## 0.1.0
 

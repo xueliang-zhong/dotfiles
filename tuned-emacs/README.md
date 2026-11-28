@@ -84,6 +84,7 @@ tuned-emacs/
 ├── users/
 │   └── xueliang/                 The author's user folder
 │       ├── config.el                The configuration itself
+│       ├── packages.el              The author's extra packages
 │       └── xueliang-utils.el        Helpers behind its bindings
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'

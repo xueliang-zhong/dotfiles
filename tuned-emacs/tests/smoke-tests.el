@@ -211,8 +211,11 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
 (ert-deftest tuned-packages-are-listed-in-init ()
   "`tuned-packages' lives in `init.el'; the config files do not define it."
   (should (memq 'magit tuned-packages))
-  (should (memq 'org-superstar tuned-packages))
   (should (memq 'evil-escape tuned-packages)) ; Spacemacs habits are listed too
+  ;; The author's taste is in the user folder, not the distribution's list.
+  (should-not (memq 'org-superstar tuned-packages))
+  (should (memq 'org-superstar tuned-user-packages))
+  (should (memq 'pyim tuned-user-packages))
   ;; The completion stack comes from Crafted, not from `tuned-packages'.
   (should-not (memq 'corfu tuned-packages))
   (should (equal (symbol-file 'tuned-packages 'defvar)
@@ -229,8 +232,8 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
     (should (package-installed-p pkg))))
 
 (ert-deftest tuned-packages-are-selected-and-installed ()
-  "Everything in `tuned-packages' is requested by `init.el' and present on disk."
-  (dolist (pkg tuned-packages)
+  "Every distribution and user package is selected and present on disk."
+  (dolist (pkg (append tuned-packages tuned-user-packages))
     (should (memq pkg package-selected-packages))
     (should (package-installed-p pkg))))
 
@@ -993,7 +996,7 @@ The other TAB command would insert two spaces, so it delegates to
   (should (equal pyim-page-tooltip '(posframe minibuffer)))
   ;; Scanning the buffer for words stalls on large files.
   (should-not pyim-candidates-search-buffer-p)
-  ;; Two word lists: pyim's own and THUOCL, fetched from Git by init.el.
+  ;; Two word lists: pyim's own and THUOCL, fetched from Git by the user folder.
   (dolist (name '("Basedict-elpa" "tsinghua-dict-elpa"))
     (should (seq-find (lambda (dict) (equal (plist-get dict :name) name))
                       pyim-extra-dicts)))

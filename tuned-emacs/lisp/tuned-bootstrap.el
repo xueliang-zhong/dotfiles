@@ -147,32 +147,30 @@ session."
                        (format " (not offered by any archive: %S)" unavailable)
                      ""))))))))
 
-(defconst tuned-vc-packages
-  '((pyim-tsinghua-dict
-     :url "https://github.com/redguardtoo/pyim-tsinghua-dict"
-     :rev "9f4a665db629b20a04d4ee6b93582b0abe73e977"))
-  "Packages that live only in Git, pinned by URL and commit.
-pyim's bigger pinyin dictionary is not in any ELPA.  Fetch it from its Git
-repository, pinned like Crafted.")
+(defconst tuned-vc-packages nil
+  "Git packages the distribution itself needs, pinned by URL and commit.
+The user folder adds its own in `tuned-user-vc-packages'.")
 
 (defun tuned-install-vc-packages ()
-  "Install the packages in `tuned-vc-packages' that are missing.
-When that fails (no network or no git on the first run), pyim still works
-with its own small dictionary, and the next start retries."
-  (when (seq-remove #'package-installed-p (mapcar #'car tuned-vc-packages))
-    (require 'package-vc)
-    (dolist (spec tuned-vc-packages)
-      (unless (package-installed-p (car spec))
-        (condition-case err
-            (progn
-              (package-vc-install (plist-get (cdr spec) :url)
-                                  (plist-get (cdr spec) :rev)
-                                  nil (car spec))
-              ;; This session activated packages before the install, so put the
-              ;; new one on `load-path' now.
-              (package-activate-all))
-          (error (message "Could not install %s: %s"
-                          (car spec) (error-message-string err))))))))
+  "Install the missing Git packages from the distribution and the user folder.
+When that fails (no network or no git on the first run), the next start
+retries; the rest of the profile still works."
+  (let ((packages (append tuned-vc-packages
+                          (bound-and-true-p tuned-user-vc-packages))))
+    (when (seq-remove #'package-installed-p (mapcar #'car packages))
+      (require 'package-vc)
+      (dolist (spec packages)
+        (unless (package-installed-p (car spec))
+          (condition-case err
+              (progn
+                (package-vc-install (plist-get (cdr spec) :url)
+                                    (plist-get (cdr spec) :rev)
+                                    nil (car spec))
+                ;; This session activated packages before the install, so put
+                ;; the new one on `load-path' now.
+                (package-activate-all))
+            (error (message "Could not install %s: %s"
+                            (car spec) (error-message-string err)))))))))
 
 (defun tuned-bootstrap ()
   "Install the packages the profile selects, before any module needs them."

@@ -19,7 +19,7 @@ packaging around that code:
 | --- | --- | --- |
 | User config | `templates/config.el` is copied into a user folder, found by stub, environment, XDG or home | Their files live in their own folder; upgrading the distro never touches them |
 | Author's config | `users/xueliang/config.el`, selected by the profile stub's `tuned-user-dir` | The author is a user like any other, with their own user folder |
-| Packages | One list in `init.el` that includes the author's taste (`pyim`, `golden-ratio`, two theme packs, `lua-mode`, ...) | The distro installs what its own code needs; a user adds the rest |
+| Packages | `tuned-packages` keeps the distribution's needs; `users/xueliang/packages.el` has the author's taste | The distro installs what its own code needs; a user adds the rest |
 | Base framework | Crafted calls are spread over `init.el` and `early-init.el` | One file knows about Crafted |
 | CLI | `bin/tuned` with `install`, `sync`, `doctor`, `test`, `upgrade`, `run`; `install/emacs-setup.sh` is a shim | The same commands, without the shim |
 | Health check | `tuned doctor` and `M-x tuned-doctor` | A `doctor` that explains what is wrong on this machine |
