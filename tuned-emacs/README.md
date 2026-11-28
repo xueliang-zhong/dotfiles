@@ -2,11 +2,9 @@
 
 A thin personal layer on top of a pinned [Crafted Emacs](https://github.com/SystemCrafters/crafted-emacs). It is a distribution in its own right, not just a Git tweak.
 
-**Key feature: tuned-eln-opt, background native compilation of what you use.** Once per session, after Emacs has been idle for five seconds, a child Emacs native-compiles the files behind your commands, major modes, minor modes and recent files. Nothing is compiled while you work, and code you never use is never compiled. Details: [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
-
 **Main features:**
 
-- **Background native compilation (tuned-eln-opt).** The key feature described above. See [Background compilation](#background-compilation).
+- **Background native compilation of what you use (tuned-eln-opt), the key feature.** Once per session, after Emacs has been idle for five seconds, a child Emacs native-compiles the files behind your commands, major modes, minor modes and recent files. Nothing is compiled while you work, and code you never use is never compiled. See [Background compilation](#background-compilation) and [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 - **Asynchronous rewrite of popular packages/commands** like magit-status, package-install, git blame, etc. Status, staging, commit, blame and the commit view run as asynchronous processes, with a spinner instead of a frozen interface. See [doc/lisp-modules.md](doc/lisp-modules.md).
 - **Perfetto trace profiling support.** `tuned-perf-trace` records commands, timers, process callbacks, GC, font-lock and redisplay frames (with jank and window/phase detail) as a Perfetto timeline, with zero cost when off. See [doc/tuned-perf-trace.md](doc/tuned-perf-trace.md).
 - **Async extras.** Asynchronous dired, Org babel with live output and cancellation, persistent scratch, a completion stack (vertico, consult, corfu, orderless, embark), and a macOS UK keyboard fix for `#`.
