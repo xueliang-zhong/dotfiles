@@ -42,6 +42,8 @@
 ;; Called by the expansion of `tuned-perf-with-span', which this file uses.
 (declare-function tuned-perf--record "tuned-perf-trace")
 (declare-function tuned-perf--elapsed "tuned-perf-trace" ())
+(declare-function tuned-perf--main-push "tuned-perf-trace" (name &optional args))
+(declare-function tuned-perf--main-close "tuned-perf-trace" (slice &optional name args))
 (defvar savehist-additional-variables)
 (declare-function tuned-perf-follow-finish "tuned-perf-trace" ())
 

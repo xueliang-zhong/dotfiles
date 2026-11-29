@@ -69,6 +69,7 @@ When not recording, this costs one variable check and then runs BODY. When recor
 | `tuned-perf-trace-max-seconds` | 120 | Maximum recording length. Stops and writes the file when reached. |
 | `tuned-perf-trace-directory` | `traces/` in the tuned-emacs checkout | Output directory, created if missing. Keeping it in the checkout makes a trace easy to open and attach to a report; set it elsewhere (for example `traces/` under `user-emacs-directory`) to keep `git status` clean. |
 | `tuned-perf-trace-record-names` | t | Whether buffer and file names are recorded. When nil, only the major mode of a buffer is recorded. |
+| `tuned-perf-trace-key-detail` | `class` | How much of each key the `keys` track writes. `class` never records typed text: named keys and chords keep their description, a printable character is written as `char` and a non-ASCII one as `text`. `name` writes the full key, characters included. |
 | `tuned-perf-trace-process-scan-interval` | 0.5 | Seconds between scans for new processes during recording (see "Processes"). |
 | `tuned-perf-trace-frame-budget` | 0.0167 | Budget of one redisplay frame in seconds. A longer frame is marked `jank`, like a missed vsync (see "Redisplay"). |
 | `tuned-perf-trace-frame-min-interval` | 0.008 | Shortest gap between two recorded frames. Faster redisplays are coalesced into the next recorded frame; a janky frame is always recorded. 0 records every redisplay. |
@@ -108,6 +109,7 @@ Chrome JSON trace format (Trace Event Format), which Perfetto UI reads natively.
 | 10 | files | `find-file`, `save-buffer` and the save hooks |
 | 11 | input | pyim, the Chinese input method |
 | 12 | main | One slice at a time: what holds the main thread. Idle draws nothing (see "The main band") |
+| 13 | keys | One instant per key sequence that starts a command |
 
 Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows on their own async tracks. Counters use `C` events, one counter track each.
 
@@ -134,6 +136,11 @@ Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows 
  "args":{"ms":20.0,"interval-ms":16.7,"windows":2}}
 {"name":"^","cat":"redisplay","ph":"i","s":"t","ts":42000,"pid":123,"tid":5,
  "args":{"frame-ms":20.0,"budget-ms":16.7,"windows":2}}
+{"name":"key char","cat":"keys","ph":"i","s":"t","ts":1195,"pid":123,"tid":13,
+ "args":{"class":"char","command":"org-self-insert-command",
+         "busiest":"tuned-tagbar--refresh-if-dirty","busiest-ms":340.4}}
+{"name":"key RET","cat":"keys","ph":"i","s":"t","ts":1299,"pid":123,"tid":13,
+ "args":{"class":"named","command":"newline"}}
 {"name":"start typing Chinese","cat":"marks","ph":"i","s":"t","ts":60000,"pid":123,"tid":7}
 ```
 
@@ -205,8 +212,10 @@ one thing, so one track can render it without overlaps:
 - **Name.** The symbol name of `this-command`, or `"(anonymous command)"`.
 - **Arguments.** `buffer` (controlled by `tuned-perf-trace-record-names`) and `mode`. `this-command-keys` is **not** recorded, because it may contain text being typed.
 - **M-x.** `execute-extended-command` is advised too: the command it runs gets its own span, named `M-x NAME`, nested inside the `execute-extended-command` span, so the command's own time is visible.
-- **Keys (`keys`).** When a special key starts a command, an instant `key RET` is recorded at that moment, on the commands track. `tuned-perf-trace-keys` picks the keys (`return`, `tab`, `escape`; default `return`). Printable keys are never recorded. The time is when the command loop takes the key, which is the closest point Emacs offers to the key press.
-- **Key to window.** Read a `key RET`, the command span after it, and the first `redisplay` event after that: their gap is the time from the key to the drawn window, for example `magit-status`.
+- **Keys (`keys`).** Every key sequence that starts a command writes one instant, on its own track, at the moment the command loop takes it: typing a letter, `RET`, `C-a`, `M-x`, a whole `C-x C-s`. With the default `tuned-perf-trace-key-detail` of `class` the name never reveals typed text: a named key or a chord keeps `key-description` (`key RET`, `key C-x C-s`, `key <up>`), a printable character is written as `key char`, and a non-ASCII one as `key text`. The `command` argument says what the key ran, so `key char` with `command` `evil-delete` is a normal-state key and `key char` with `self-insert-command` is typing. With `name` the instant carries the key itself, characters included, and the trace then holds what you typed.
+- **A key is written when Emacs takes it, not when you pressed it.** Emacs reads no input while a timer, a command or a collection runs, and an idle timer can fire although a key is already waiting in the terminal queue. The instant therefore lands *after* the work that was running, which is the opposite of what the user felt: they pressed first and then waited. Rather than invent a press time, a key taken within 10 ms of a slice of at least 10 ms names that slice in `busiest` and `busiest-ms`, so `busiest: tuned-tagbar--refresh-if-dirty, busiest-ms: 340` reads "the key was in the queue behind that refresh". In one real trace 33 of 150 keys landed that soon after a slice, 30 of them after the tagbar refresh, 10.2 s of blocking in total.
+- **Key to window.** Read a `key ...`, the command span after it, and the first `redisplay` event after that: their gap is the time from the key to the drawn window, for example `magit-status`. Frames also carry `key-latency-ms` when a key started them; it measures from the instant above, so it excludes the wait behind `busiest`.
+- **What it cannot see.** Prefix keys do not run the command loop on their own, so `C-x` in `C-x C-s` arrives with the command it completes, and a key read inside a command's own read loop (an evil operator waiting for a motion, `read-key` in a prompt) is invisible until that command ends. Emacs offers no hook per raw key event.
 - **Watch for.** If a command signals an error, `post-command-hook` still runs. If two `pre` events occur with no `post` between them (for example, in a recursive edit), the earlier start time is discarded, so no false span is produced.
 
 ### 2. Timers (`timers`)
@@ -387,8 +396,8 @@ When the main Emacs starts recording, it writes a marker file `tuned-perf-marker
 
 ## Privacy and security
 
-- Not recorded: key sequences, buffer text, minibuffer input, process output, environment variables.
-- Recorded: function names, command names, timer function names, process names, exit codes, byte counts, and buffer and file names (can be turned off).
+- Not recorded: buffer text, minibuffer input, process output, environment variables, and the characters of typed text.
+- Recorded: function names, command names, timer function names, process names, exit codes, byte counts, buffer and file names (can be turned off), and one instant per key sequence with its class: `RET`, `C-x C-s`, `char` or `text`. `tuned-perf-trace-key-detail` set to `name` records the keys themselves, and a trace then holds what you typed.
 - Trace files are written locally only. Before sharing a trace, remember that it contains buffer and file names. Set `tuned-perf-trace-record-names` to nil if needed.
 - Stopping always removes all instrumentation, so no permanent tracing advice is left behind.
 
@@ -426,11 +435,12 @@ ERT. Every test runs in a temporary directory and confirms at the end that no in
 19. **Latency.** After a key, a command and a post-command, the next frame carries `key-latency-ms`, `command-latency-ms` and `after-command-ms`.
 20. **No memory counters.** A GC and a scan write no `memory` or `counters` event.
 21. **Coalescing.** With a 50 ms minimum interval, three fast frames are merged into the next recorded one; their window markers and phase spans are discarded; the recorded frame says `coalesced 3`; and the metadata counts recorded and coalesced frames.
-22. **Echo suppression.** After a frame timer closes a frame, a redisplay with no command, timer or process callback in between opens no frame and is counted in `redisplay-echo-frames`. A command clears the flag and the frame after it is recorded. The flag does not need a timer of the test's own.
-23. **Main band, one activity.** A command writes one slice named after it, with `kind` `command`; the time around it writes nothing and is counted as `main-idle-ms`.
-24. **Main band, nesting.** A timer run inside a command splits the command: the band reads command, timer, command, and the second command slice carries the time after the timer.
-25. **Main band, collection.** A `garbage-collect` inside a command writes an `gc` slice between two command slices.
-26. **Main band, no overlap and summary.** Slices never overlap, and the hole between two of them is the idle time; stopping closes the last slice and counts the tail; the metadata has `main-busy-ms`, `main-idle-ms`, `main-blocks` and the longest block. With `main` removed from `tuned-perf-trace-categories` the band is empty.
+22. **Keys.** Every command writes one instant on the keys track: a printable character as `key char` with the command in its arguments, `RET` as `key RET`, `C-x C-s` as one labelled instant. `tuned-perf-trace-key-detail` `name` writes the characters instead. The class computation is tested directly, so no typed text is needed. A key taken right after a slow timer names it in `busiest`, and a key taken long after names nothing.
+23. **Echo suppression.** After a frame timer closes a frame, a redisplay with no command, timer or process callback in between opens no frame and is counted in `redisplay-echo-frames`. A command clears the flag and the frame after it is recorded. The flag does not need a timer of the test's own.
+24. **Main band, one activity.** A command writes one slice named after it, with `kind` `command`; the time around it writes nothing and is counted as `main-idle-ms`.
+25. **Main band, nesting.** A timer run inside a command splits the command: the band reads command, timer, command, and the second command slice carries the time after the timer.
+26. **Main band, collection.** A `garbage-collect` inside a command writes an `gc` slice between two command slices.
+27. **Main band, no overlap and summary.** Slices never overlap, and the hole between two of them is the idle time; stopping closes the last slice and counts the tail; the metadata has `main-busy-ms`, `main-idle-ms`, `main-blocks` and the longest block. With `main` removed from `tuned-perf-trace-categories` the band is empty.
 
 ## Acceptance criteria
 
@@ -448,6 +458,7 @@ ERT. Every test runs in a temporary directory and confirms at the end that no in
 
 ## Known limitations
 
+- Keys are seen per command, not per key press: a prefix arrives with the command it completes, and keys read inside a command (an evil operator waiting for a motion) are not visible. Emacs has no hook per raw input event, and no timestamp for the physical press: a key instant is when Emacs took the key, and `busiest` says what held the main thread at that moment, not exactly how long the key had been waiting.
 - The C layer is not visible. A frame span measures from the first Lisp redisplay hook until the command loop resumes, not the compositor's presentation or a vsync; the individual C phases (layout, drawing, bidi) still cannot be timed. Key-reading latency is still inferred from the last recorded key and the command hooks.
 - Frames closer than `tuned-perf-trace-frame-min-interval` are coalesced. Their individual durations are not in the trace; the next recorded frame says how many were merged. Set the interval to 0 to see every redisplay, at the risk of filling the ring buffer during a redisplay loop.
 - For processes that are not tuned-async, output in the first `tuned-perf-trace-process-scan-interval` seconds after creation may be missed.

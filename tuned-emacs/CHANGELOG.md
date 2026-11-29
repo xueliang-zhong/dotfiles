@@ -101,6 +101,25 @@
   Measured in a terminal: three seconds with an instant command every 300 ms
   and a posframe-like timer every 100 ms now record 97 ms busy and 2,975 ms
   idle, where before the whole 3 s was charged as busy.
+- `tuned-perf-trace` records every key sequence that starts a command, not
+  only `RET`.  Each one writes an instant on its own `keys` track with the
+  class of the key and the command it ran, so the timeline shows where a
+  keystroke landed and how long the frame it caused took; typing a letter,
+  `RET`, `C-a` and a whole `C-x C-s` all appear.  A typed character is never
+  written as itself: it is `char`, or `text` for non-ASCII, unless
+  `tuned-perf-trace-key-detail` is set to `name`, which replaces the old
+  `tuned-perf-trace-keys` list and records the keys themselves.  Prefix keys
+  still arrive with the command they complete, and a key read inside a
+  command's own read loop (an evil operator waiting for a motion) is not
+  visible: Emacs has no hook per raw input event.
+- A key instant now says what the key waited behind.  Emacs reads no input
+  while a timer runs, so a key pressed during a refresh is only taken when
+  the refresh ends, and the tick lands after the block: in one trace 30 of
+  150 keys were taken 3 ms after `tuned-tagbar--refresh-if-dirty`, which held
+  the thread for 340 ms each time, 10.2 s in all.  A key taken within 10 ms
+  of a slice of at least 10 ms carries `busiest` (its name) and
+  `busiest-ms` (its length), so the timeline reads "the key was queued
+  behind that slice" without pretending to know the press time.
 - A command whose `this-command` is not a symbol now says why: the key was
   bound to a lambda (`(anonymous command)`, `command-type` `lambda`) or the
   command loop ran something with no command object (`(no command)`,

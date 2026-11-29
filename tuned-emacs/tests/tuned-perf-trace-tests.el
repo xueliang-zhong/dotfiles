@@ -248,6 +248,93 @@ FIELD values are compared with `equal'."
       (should (equal "commands" (gethash "cat" event)))
       (should-not (gethash "keys" (gethash "args" event))))))
 
+(ert-deftest tuned-perf-trace-names-every-key-safely ()
+  "Every key gets a class, and a typed character is not written as itself."
+  (should (equal '("char" :class "char") (tuned-perf--key-info (vector ?a))))
+  (should (equal '("C-a" :class "named") (tuned-perf--key-info (vector ?\C-a))))
+  (should (equal '("RET" :class "named") (tuned-perf--key-info (vector 'return))))
+  (should (equal '("C-x C-s" :class "named" :sequence 2)
+                 (tuned-perf--key-info (vector ?\C-x ?\C-s))))
+  (should (equal '("text" :class "text" :text t)
+                 (tuned-perf--key-info (vector ?\中))))
+  (should-not (tuned-perf--key-info []))
+  ;; Opting in records the characters themselves.
+  (let ((tuned-perf-trace-key-detail 'name))
+    (should (equal "a" (car (tuned-perf--key-info (vector ?a)))))
+    (should (equal "\中" (car (tuned-perf--key-info (vector ?\中)))))))
+
+(ert-deftest tuned-perf-trace-records-a-key-for-every-command ()
+  "A printable key and a named one each write one instant on the keys track."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'self-insert-command)
+          (last-command-event ?x))
+      (run-hooks 'pre-command-hook)
+      (run-hooks 'post-command-hook))
+    (let ((this-command 'newline)
+          (last-command-event 'return))
+      (run-hooks 'pre-command-hook)
+      (run-hooks 'post-command-hook))
+    (let ((keys (seq-filter (lambda (event)
+                              (and (equal "i" (aref event 0))
+                                   (equal "keys" (aref event 2))))
+                            (tuned-perf--events))))
+      (should (= 2 (length keys)))
+      (should (equal "key char" (aref (nth 0 keys) 1)))
+      (should (equal 13 (aref (nth 0 keys) 5)))
+      (should (equal "self-insert-command"
+                     (plist-get (aref (nth 0 keys) 6) :command)))
+      (should (equal "key RET" (aref (nth 1 keys) 1)))
+      (should (equal "newline" (plist-get (aref (nth 1 keys) 6) :command))))
+    (let* ((file (tuned-perf-trace-stop))
+           (trace (xlpt--read file))
+           (event (xlpt--find trace "ph" "i" "cat" "keys"))
+           (track (xlpt--find trace "ph" "M" "tid" 13)))
+      (should event)
+      (should (equal "keys" (gethash "name" (gethash "args" track))))
+      (should (string-prefix-p directory file)))))
+
+(defun xlpt--slow-timer ()
+  "A timer body that takes about 20 ms, like a slow refresh."
+  (sleep-for 0.02))
+
+(ert-deftest tuned-perf-trace-says-what-a-key-waited-behind ()
+  "A key taken right after a long slice names that slice.
+Emacs does not read input while the slice runs, so the key was queued
+behind it; the timestamp is when Emacs took the key, not when it was typed."
+  (xlpt--with-recording _directory
+    ;; `commands` installs the hooks; `gc` and `redisplay` stay off so only the
+    ;; slow timer can be the busy slice before the key.
+    (let ((tuned-perf-trace-categories '(main keys timers commands)))
+      (tuned-perf-trace-start)
+      (let ((timer (run-at-time 60 nil #'xlpt--slow-timer)))
+        (unwind-protect (timer-event-handler timer)
+          (cancel-timer timer)))
+      (let ((this-command 'xlpt--after-slow)
+            (last-command-event ?a))
+        (run-hooks 'pre-command-hook)
+        (run-hooks 'post-command-hook))
+      (let* ((keys (seq-filter (lambda (event)
+                                 (equal "keys" (aref event 2)))
+                               (tuned-perf--events)))
+             (key (car keys)))
+        (should (= 1 (length keys)))
+        (should (equal "xlpt--slow-timer"
+                       (plist-get (aref key 6) :busiest)))
+        (should (>= (plist-get (aref key 6) :busiest-ms) 15)))
+      ;; A key that comes long after the work names nothing.
+      (sit-for 0.05)
+      (let ((this-command 'xlpt--later)
+            (last-command-event ?b))
+        (run-hooks 'pre-command-hook)
+        (run-hooks 'post-command-hook))
+      (let ((keys (seq-filter (lambda (event)
+                                (equal "keys" (aref event 2)))
+                              (tuned-perf--events))))
+        (should (= 2 (length keys)))
+        (should-not (plist-member (aref (nth 1 keys) 6) :busiest)))
+      (tuned-perf-trace-stop))))
+
 (ert-deftest tuned-perf-trace-records-timers-and-idle-timers ()
   "Named timers get X events, and idle timers say so."
   (xlpt--with-recording _directory
@@ -933,7 +1020,8 @@ used to make one anonymous command cover whole seconds of idle time."
       (dolist (track '((1 . "commands") (2 . "timers") (3 . "processes")
                        (4 . "gc") (5 . "redisplay") (6 . "functions")
                        (7 . "marks") (8 . "modes") (9 . "completion")
-                       (10 . "files") (11 . "input")))
+                       (10 . "files") (11 . "input") (12 . "main")
+                       (13 . "keys")))
         (let ((metadata (seq-find (lambda (event)
                                     (and (equal "M" (gethash "ph" event))
                                          (equal (car track)

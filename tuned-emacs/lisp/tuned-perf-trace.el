@@ -41,10 +41,13 @@
 ;; callbacks are wrapped with `add-function' instead, and processes created
 ;; during a recording are found by a periodic scan.
 ;;
-;; Nothing about the content of your work is recorded: no key sequences,
-;; buffer text, minibuffer input or process output.  Only names, durations
-;; and sizes, plus buffer and file names unless
-;; `tuned-perf-trace-record-names' is nil.
+;; Nothing about the content of your work is recorded: no buffer text, no
+;; minibuffer input, no process output.  Every key sequence that starts a
+;; command gets an instant of its own, but a typed character is written only
+;; as `char' or `text'; a named key or a chord keeps its description
+;; (`RET', `C-x C-s').  Set `tuned-perf-trace-key-detail' to `name' to record
+;; the keys themselves.  Only names, durations and sizes, plus buffer and
+;; file names unless `tuned-perf-trace-record-names' is nil.
 ;;
 ;; Trace your own code with:
 ;;
@@ -200,7 +203,8 @@ the tracer's."
     (9 . "completion")
     (10 . "files")
     (11 . "input")
-    (12 . "main"))
+    (12 . "main")
+    (13 . "keys"))
   "Track number and name, as written into the trace metadata.")
 
 (defvar tuned-perf--recording nil
@@ -456,6 +460,20 @@ real frame follows.")
 (defvar tuned-perf--echo-count 0
   "Number of redisplays discarded because a frame timer caused them.")
 
+(defconst tuned-perf--main-key-window 10000
+  "How recent, in microseconds, an activity must be to have held a key.
+Emacs does not read input while a timer, a command or a collection runs, so
+a key taken a few milliseconds after such an activity ended was almost
+certainly queued behind it all along.")
+
+(defconst tuned-perf--main-key-minimum 10000
+  "Shortest activity, in microseconds, worth naming on a key event.")
+
+(defvar tuned-perf--main-recent nil
+  "The last few main-band slices, newest first, as (NAME START END DURATION).
+They let a key event say which activity was holding the main thread when
+the key arrived, which is the work the user was waiting behind.")
+
 ;;; ============================================================
 ;;; Time, events and the ring
 ;;; ============================================================
@@ -647,31 +665,85 @@ recording never leaves a half-written trace behind."
 ;;; Commands
 ;;; ============================================================
 
-(defcustom tuned-perf-trace-keys '(return)
-  "Special keys recorded as instants when they start a command.
-Any of `return', `tab', `escape'.  Printable keys are never recorded, so
-the trace holds no typed text."
-  :type '(set (const return) (const tab) (const escape))
+(defcustom tuned-perf-trace-key-detail 'class
+  "How much of each key the `keys' track records.
+Every key sequence that starts a command writes one instant, whatever this
+is set to.  `class' writes what kind of key it was without keeping typed
+text: a named key or a chord keeps its description (`RET', `up', `C-x
+C-s'), a printable character is written as `char' and a non-ASCII one as
+`text'.  `name' writes the full `key-description' for every key, so the
+trace then holds the characters you typed."
+  :type '(choice (const :tag "Kind of key only, no typed text" class)
+                 (const :tag "Full key names, records typed text" name))
   :group 'tuned-perf)
 
-(defun tuned-perf--key-label (event)
-  "The label of EVENT when it is one of `tuned-perf-trace-keys', else nil."
-  (let ((key (cond ((memq event '(return 13)) 'return)
-                   ((memq event '(tab 9)) 'tab)
-                   ((memq event '(escape 27)) 'escape))))
-    (and key (memq key tuned-perf-trace-keys)
-         (pcase key ('return "RET") ('tab "TAB") ('escape "ESC")))))
+(defconst tuned-perf--key-names
+  '((return . "RET") (tab . "TAB") (escape . "ESC") (backspace . "BS")
+    (delete . "DEL") (rubout . "DEL") (kp-enter . "RET"))
+  "Short names for the keys the keys track writes, instead of `<return>'.")
+
+(defun tuned-perf--key-class (event)
+  "Return what kind of key EVENT is: `named', `chord', `char', `text' or `other'."
+  (cond
+   ((null event) nil)
+   ((symbolp event) 'named)
+   ((integerp event)
+    (cond ((or (< event 32) (= event 127)) 'named) ; C-a, RET, TAB, ESC, DEL
+          ((<= event 126) 'char)
+          (t 'text)))
+   ((and (consp event) (integerp (cdr event))) 'chord)
+   (t 'other)))
+
+(defun tuned-perf--key-info (&optional events)
+  "Return (LABEL . ARGS) for the key sequence that started this command.
+EVENTS defaults to the keys of the command being run.  LABEL never carries
+typed text unless `tuned-perf-trace-key-detail' is `name'; the class of the
+keys goes to ARGS either way.  Returns nil when there was no key, as for a
+command called from Lisp."
+  (let ((events (or events
+                    (let ((keys (ignore-errors (this-command-keys-vector))))
+                      (if (and keys (> (length keys) 0))
+                          keys
+                        ;; A command run with no sequence behind it, but with
+                        ;; an event in hand: a test, or Lisp calling itself.
+                        (if last-command-event
+                            (vector last-command-event)
+                          []))))))
+    (when (> (length events) 0)
+      (let* ((classes (delq nil (mapcar #'tuned-perf--key-class
+                                        (append events nil))))
+             (class (cond ((memq 'text classes) "text")
+                          ((memq 'char classes) "char")
+                          ((memq 'chord classes) "chord")
+                          ((memq 'named classes) "named")
+                          (t "other")))
+             (text (member class '("char" "text")))
+             (label (cond ((and text (eq tuned-perf-trace-key-detail 'class))
+                           class)
+                          ((and (= (length events) 1)
+                                (assq (aref events 0) tuned-perf--key-names))
+                           (cdr (assq (aref events 0) tuned-perf--key-names)))
+                          (t (ignore-errors (key-description events))))))
+        (when (and label (not (string-empty-p label)))
+          (cons label
+                (append (list :class class)
+                        (when (memq 'text classes) (list :text t))
+                        (when (and this-command (symbolp this-command))
+                          (list :command (symbol-name this-command)))
+                        (when (> (length events) 1)
+                          (list :sequence (length events))))))))))
 
 (defun tuned-perf--pre-command ()
-  "Remember when the current command started, and when a special key started it."
+  "Remember when the current command started, and which key started it."
   (when (and tuned-perf--recording (not tuned-perf--inside))
-    (let ((label (and (memq 'keys tuned-perf-trace-categories)
-                      (tuned-perf--key-label last-command-event))))
-      (when label
+    (when (memq 'keys tuned-perf-trace-categories)
+      (when-let* ((info (tuned-perf--key-info)))
         (let ((now (tuned-perf--elapsed)))
           (setq tuned-perf--last-key-time now)
-          (tuned-perf--record "i" (format "key %s" label) "keys"
-                               now nil 1 nil))))
+          (tuned-perf--record "i" (format "key %s" (car info)) "keys"
+                              now nil 13
+                              (append (cdr info)
+                                      (tuned-perf--main-key-args now))))))
     ;; A second pre without a post means a recursive edit or an earlier
     ;; span that never ended; the old start is dropped rather than used.
     (setq tuned-perf--command-start (tuned-perf--elapsed)
@@ -1432,10 +1504,30 @@ the next recorded frame; a janky frame is always recorded."
     (let ((duration (- end start)))
       (tuned-perf--record "X" name "main" start duration 12 args)
       (setq tuned-perf--main-blocks (1+ tuned-perf--main-blocks)
-            tuned-perf--main-busy (+ tuned-perf--main-busy duration))
+            tuned-perf--main-busy (+ tuned-perf--main-busy duration)
+            tuned-perf--main-recent
+            (seq-take (cons (list name start end duration)
+                            tuned-perf--main-recent)
+                      4))
       (when (> duration tuned-perf--main-longest)
         (setq tuned-perf--main-longest duration
               tuned-perf--main-longest-name name)))))
+
+(defun tuned-perf--main-key-args (now)
+  "Return arguments naming what the key taken at NOW may have waited behind.
+Emacs takes a key only between two activities, so the interesting case is a
+key taken a few milliseconds after an activity of some length ended: the key
+was in the input queue the whole time.  Return nil when nothing recent was
+worth naming."
+  (let* ((recent (seq-take-while
+                  (lambda (entry)
+                    (<= (- now (nth 2 entry)) tuned-perf--main-key-window))
+                  tuned-perf--main-recent))
+         (busiest (car (sort (copy-sequence recent)
+                             (lambda (a b) (> (nth 3 a) (nth 3 b)))))))
+    (when (and busiest (>= (nth 3 busiest) tuned-perf--main-key-minimum))
+      (list :busiest (nth 0 busiest)
+            :busiest-ms (tuned-perf--ms (nth 3 busiest))))))
 
 (defun tuned-perf--main-add-idle (start end)
   "Count the gap from START to END as idle time on the main band.
@@ -1861,6 +1953,7 @@ installs its own probe."
         tuned-perf--main-active nil
         tuned-perf--main-spine nil
         tuned-perf--main-command nil
+        tuned-perf--main-recent nil
         tuned-perf--main-empty-at nil
         tuned-perf--main-busy 0
         tuned-perf--main-idle 0
@@ -1925,6 +2018,7 @@ signals the error."
           tuned-perf--main-active nil
           tuned-perf--main-spine nil
           tuned-perf--main-command nil
+          tuned-perf--main-recent nil
           tuned-perf--main-empty-at nil
           tuned-perf--main-busy 0
           tuned-perf--main-idle 0
