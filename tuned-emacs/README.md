@@ -7,7 +7,7 @@ Measured on a MacBook Air M1:
 
 | Metric                            |                Result |
 |-----------------------------------|----------------------:|
-| Distro installation time    |                  32 s |
+| Distro installation time          |                  32 s |
 | emacs-init-time                   | 1.0s cold / 0.5s warm |
 | UI block of asynchronous commands |          under 100 ms |
 
