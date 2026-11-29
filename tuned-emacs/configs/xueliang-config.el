@@ -516,9 +516,39 @@ it has one and never replaces Git status, Dired or the tagbar."
 (setq persistent-scratch-save-file
       (expand-file-name "persistent-scratch.eld" user-emacs-directory)
       persistent-scratch-autosave-interval '(idle . 30))
+
+(defun xueliang-persistent-scratch-drop-empty-modes ()
+  "Forget the major mode saved for an empty scratch buffer.
+`persistent-scratch-restore' calls the saved mode even when the buffer is
+empty.  A *scratch* saved as `org-mode' therefore loads all of Org during
+startup: about 120 ms for a buffer with no text.  Drop an autoloaded mode
+from every saved empty buffer; a buffer with text keeps its mode, and a
+built-in mode such as `text-mode' costs nothing and is kept."
+  (when (and persistent-scratch-save-file
+             (file-readable-p persistent-scratch-save-file))
+    (condition-case nil
+        (let ((data (with-temp-buffer
+                      (insert-file-contents persistent-scratch-save-file)
+                      (read (current-buffer))))
+              (changed nil))
+          (dolist (buffer data)
+            (when (and (vectorp buffer) (>= (length buffer) 4)
+                       (equal (aref buffer 1) "")
+                       (let ((mode (aref buffer 3)))
+                         (and (symbolp mode) (fboundp mode)
+                              (autoloadp (symbol-function mode)))))
+              (aset buffer 3 nil)
+              (setq changed t)))
+          (when changed
+            (with-temp-file persistent-scratch-save-file
+              (let ((print-length nil) (print-level nil))
+                (prin1 data (current-buffer))))))
+      (error nil))))
+
 ;; Only interactive sessions read/write the save file: `just emacs-test'
 ;; and other batch runs must not overwrite the real scratch notes.
 (unless noninteractive
+  (xueliang-persistent-scratch-drop-empty-modes)
   (persistent-scratch-setup-default)
   (with-current-buffer (get-scratch-buffer-create)
     (persistent-scratch-mode 1)))
