@@ -72,13 +72,20 @@ recentf.  Read, never evaluated; nil when absent."
         (condition-case nil
             (while (not found)
               (let ((form (read (current-buffer))))
-                (when (and (consp form) (eq (car form) 'setq))
+                (when (and (consp form) (eq (car form) 'setq)
+                           ;; A circular or dotted pair list would make the
+                           ;; walk below loop or signal; it is not history.
+                           (proper-list-p (cdr form)))
                   (let ((pairs (cdr form)))
                     (while pairs
                       (when (eq (car pairs) var)
-                        (let ((v (cadr pairs)))
-                          ;; savehist and recentf write 'VALUE: unquote it.
-                          (setq found (list (if (eq (car-safe v) 'quote) (cadr v) v)))))
+                        (let* ((v (cadr pairs))
+                               ;; savehist and recentf write 'VALUE: unquote it.
+                               (value (if (eq (car-safe v) 'quote) (cadr v) v)))
+                          ;; Only proper lists are usable by the callers, which
+                          ;; map over the value.  A circular list is corrupt.
+                          (when (or (not (listp value)) (proper-list-p value))
+                            (setq found (list value)))))
                       (setq pairs (cddr pairs)))))))
           (error nil))
         (car found)))))
@@ -253,8 +260,14 @@ SOURCE is nil when the entry has no source; WHY then says why."
   (delete-dups (delq nil (mapcar #'cadr (tuned-eln-opt--rows)))))
 
 (defun tuned-eln-opt--failed ()
-  "The failed list: an alist (SOURCE . MTIME-IT-FAILED-AT)."
-  (tuned-eln-opt--read-setq (tuned-eln-opt--state "failed.eld") 'tuned-eln-opt-failed-list))
+  "The failed list: an alist (SOURCE . MTIME-IT-FAILED-AT).
+A corrupt or circular state file gives nil instead of breaking the report."
+  (let ((raw (tuned-eln-opt--read-setq
+              (tuned-eln-opt--state "failed.eld")
+              'tuned-eln-opt-failed-list)))
+    (and (proper-list-p raw)
+         (seq-filter (lambda (row) (and (consp row) (stringp (car row))))
+                     raw))))
 
 (defun tuned-eln-opt--save-failed (list)
   (make-directory tuned-eln-opt-state-dir t)

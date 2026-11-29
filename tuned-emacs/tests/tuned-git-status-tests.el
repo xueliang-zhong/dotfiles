@@ -1369,3 +1369,106 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
         (let ((default-directory (file-name-as-directory repo)))
           (should-error (tuned-git-status-cancel) :type 'user-error))
       (delete-directory repo t))))
+
+;;; Parsing edge cases
+
+(ert-deftest tuned-git-status-parses-renames-conflicts-and-unusual-paths ()
+  "A rename consumes its old path; a newline and a conflict are kept intact."
+  (let* ((status (concat "## main\n\0"
+                         "R  new name\0old name\0"
+                         " M spaced file\0"
+                         "?? new\nfile\0"
+                         "UU conflict\0"
+                         "!! ignored\0"))
+         (entries (tuned-git-core-entries status)))
+    (should (equal (mapcar #'cdr (nth 0 entries))
+                   '("new name" "conflict")))
+    (should (equal (mapcar #'cdr (nth 1 entries))
+                   '("spaced file" "conflict")))
+    (should (equal (mapcar #'cdr (nth 2 entries))
+                   '("new\nfile")))
+    ;; A rename must not also list its old path as a change.
+    (should-not (seq-some (lambda (entry) (equal (cdr entry) "old name"))
+                          (append (nth 0 entries) (nth 1 entries)
+                                  (nth 2 entries))))))
+
+(ert-deftest tuned-git-status-head-parsing-handles-each-branch-shape ()
+  "No commits, a detached HEAD, an upstream and a plain branch all parse."
+  (should (equal (tuned-git-core-branch "## No commits yet on main\n")
+                 "main"))
+  (should (equal (tuned-git-core-branch "## HEAD (no branch)\n")
+                 "detached HEAD"))
+  (should (equal (tuned-git-core-branch
+                  "## main...origin/main [ahead 1, behind 2]\n")
+                 "main"))
+  (should (equal (tuned-git-core-upstream
+                  "## main...origin/main [ahead 1]\n")
+                 "origin/main"))
+  (should (equal (tuned-git-core-branch "## main\n") "main"))
+  (should (equal (tuned-git-core-branch "") ""))
+  (should-not (tuned-git-core-upstream "## main\n")))
+
+(ert-deftest tuned-git-status-subject-parsing-ignores-decorations ()
+  "The newest commit subject is taken with or without a decoration."
+  (should (equal (tuned-git-core-subject
+                  "abc123 (HEAD -> main) Fix the parser\nmore\n")
+                 "Fix the parser"))
+  (should (equal (tuned-git-core-subject "abc123 Plain subject\n")
+                 "Plain subject"))
+  (should (equal (tuned-git-core-subject "not a log\n") "")))
+
+(ert-deftest tuned-git-core-git-string-trims-and-reports-failures ()
+  "The synchronous config lookup returns text on success and nil otherwise."
+  (skip-unless (executable-find "git"))
+  (should (string-match-p
+           "\\`git version "
+           (tuned-git-core-git-string temporary-file-directory "--version")))
+  (should-not (tuned-git-core-git-string
+               temporary-file-directory "no-such-git-command")))
+
+(ert-deftest tuned-git-core-queue-key-resolves-a-symlinked-repository ()
+  "A repository reached through a link shares the same write queue."
+  (let* ((parent (make-temp-file "tuned-git-key-" t))
+         (real (expand-file-name "real/" parent))
+         (link (expand-file-name "link" parent)))
+    (unwind-protect
+        (progn
+          (make-directory real t)
+          (make-symbolic-link real link)
+          (should (equal (tuned-git-core-queue-key real)
+                         (tuned-git-core-queue-key link))))
+      (delete-directory parent t))))
+
+(ert-deftest tuned-git-status-delete-untracked-removes-a-link-not-its-target ()
+  "Discarding an untracked symlink deletes the link and leaves the folder."
+  (let* ((parent (make-temp-file "tuned-git-delete-" t))
+         (target (expand-file-name "target/" parent))
+         (file (expand-file-name "keep.txt" target))
+         (link (expand-file-name "link" parent)))
+    (unwind-protect
+        (progn
+          (make-directory target t)
+          (with-temp-file file (insert "important"))
+          (make-symbolic-link target link)
+          (let ((default-directory (file-name-as-directory parent)))
+            (tuned-git-status--delete-untracked "link"))
+          (should-not (file-exists-p link))
+          (should (file-exists-p file)))
+      (delete-directory parent t))))
+
+(ert-deftest tuned-git-status-section-helpers-name-their-targets ()
+  "Section files and descriptions are built from the section plist."
+  (should (equal (tuned-git-status--section-files
+                  '(:kind file :path "a.txt"))
+                 '("a.txt")))
+  (should (equal (tuned-git-status--section-files
+                  '(:kind hunk :path "a.txt"))
+                 '("a.txt")))
+  (should (equal (tuned-git-status--section-files
+                  '(:kind section :files ("a" "b")))
+                 '("a" "b")))
+  (should (equal (tuned-git-status--describe-files '("one")) "one"))
+  (should (equal (tuned-git-status--describe-files '("a" "b")) "2 files"))
+  (should (equal (tuned-git-status--unstage-attempts '("a.txt"))
+                 '(("reset" "-q" "HEAD" "--" "a.txt")
+                   ("rm" "--cached" "-q" "-r" "--" "a.txt")))))

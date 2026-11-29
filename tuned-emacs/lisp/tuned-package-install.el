@@ -28,6 +28,16 @@
   "Monitor of a package installed by `tuned-package-install'."
   (tuned-spinner-mode-line-install))
 
+(defvar package-archive-contents)
+
+(defun tuned-package-install--archive-contents ()
+  "Return the available package descriptions.
+Emacs 31 has the function `package--archive-contents'; Emacs 30 only has
+the variable `package-archive-contents'."
+  (if (fboundp 'package--archive-contents)
+      (package--archive-contents)
+    package-archive-contents))
+
 (defun tuned-package-install--child-command (name)
   "The command of a child Emacs that installs package NAME with this profile.
 It loads the profile the way a normal start does, then fetches NAME in parallel
@@ -77,7 +87,7 @@ Vertico and Consult apply."
      (list (intern (completing-read
                     "Install package: "
                     (mapcar (lambda (entry) (symbol-name (car entry)))
-                            (package--archive-contents))
+                            (tuned-package-install--archive-contents))
                     nil t)))))
   (when (package-installed-p name)
     (user-error "%s is already installed" name))

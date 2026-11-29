@@ -298,26 +298,37 @@ from the task list leaves the same note as one stopped at point."
           (tuned-org-babel--spinner-frame (tuned-spinner-current-frame))
         (tuned-spinner-start #'tuned-org-babel--spinner-frame))
       (let ((process
-             (tuned-async-run
-              :name "tuned-org-babel"
-              :owner (current-buffer)
-              :slot slot
-              :directory dir
-              :command (tuned-org-babel--command lang body)
-              :timeout timeout
-              :on-output (lambda (chunk) (tuned-org-babel--on-output run chunk))
-              :on-done (lambda (output code) (tuned-org-babel--on-done run output code)))))
+             (condition-case err
+                 (tuned-async-run
+                  :name "tuned-org-babel"
+                  :owner (current-buffer)
+                  :slot slot
+                  :directory dir
+                  :command (tuned-org-babel--command lang body)
+                  :timeout timeout
+                  :on-output (lambda (chunk) (tuned-org-babel--on-output run chunk))
+                  :on-done (lambda (output code) (tuned-org-babel--on-done run output code)))
+               (error
+                ;; The block never started: do not leave a phantom run and a
+                ;; spinner showing work that does not exist.
+                (tuned-org-babel--finish run "[could not start]")
+                (signal (car err) (cdr err))))))
         ;; The task list, not the registry's guess, says what this process
         ;; is: a block the user started, stopped from `k' as from `C-c C-k'.
-        (tuned-jobs-register
-         :kind 'operation
-         :label (format "Org block %s:%d" (buffer-name) line)
-         :owner (current-buffer)
-         :log out
-         :process process
-         :cancel (lambda ()
-                   (tuned-org-babel--stop run "[cancelled]")
-                   t))
+        (condition-case err
+            (tuned-jobs-register
+             :kind 'operation
+             :label (format "Org block %s:%d" (buffer-name) line)
+             :owner (current-buffer)
+             :log out
+             :process process
+             :cancel (lambda ()
+                       (tuned-org-babel--stop run "[cancelled]")
+                       t))
+          (error
+           (tuned-async-interrupt process)
+           (tuned-org-babel--finish run "[could not register]")
+           (signal (car err) (cdr err))))
         process))))
 
 ;; ============================================================

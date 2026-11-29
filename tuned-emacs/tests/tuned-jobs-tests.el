@@ -330,5 +330,113 @@
       (should (tuned-jobs-test--wait (lambda () (= finished 2))))
       (should (= most 1)))))
 
+(ert-deftest tuned-jobs-stall-detection-marks-quiet-running-tasks ()
+  "A running task with no output past its stall limit is marked once."
+  (tuned-jobs-test--clean
+    (let ((task (tuned-jobs-register
+                 :kind 'operation
+                 :label "quiet"
+                 :status 'running
+                 :process nil)))
+      (setf (tuned-jobs--task-started task) (- (float-time) 100)
+            (tuned-jobs--task-last-output task) (- (float-time) 100))
+      (tuned-jobs--check-stalls)
+      (should (tuned-jobs--task-stalled task))
+      (should (= 1 (tuned-jobs--stalled-count)))
+      (should (string-match-p "stalled"
+                              (tuned-jobs--state-string task)))
+      ;; Running the check again does not mark it twice.
+      (tuned-jobs--check-stalls)
+      (should (= 1 (tuned-jobs--stalled-count))))))
+
+(ert-deftest tuned-jobs-detail-uses-the-last-useful-line ()
+  "A failure detail is the last non-empty line, cut to a readable width."
+  (let ((task (tuned-jobs-register
+               :kind 'operation
+               :label "failed"
+               :status 'failed)))
+    (setf (tuned-jobs--task-result task) 'failed
+          (tuned-jobs--task-output task) "first\n\nlast line\n")
+    (should (equal (tuned-jobs--task-detail task) "last line"))
+    (setf (tuned-jobs--task-output task) (make-string 200 ?x))
+    (should (= 82 (length (tuned-jobs--task-detail task))))
+    (setf (tuned-jobs--task-output task) "")
+    (setf (tuned-jobs--task-result task) 'done)
+    (should-not (tuned-jobs--task-detail task))))
+
+(ert-deftest tuned-jobs-resource-and-state-columns-are-human-readable ()
+  "Resource names and state words cover the registry's data shapes."
+  (should (equal (tuned-jobs--resource-string nil) "-"))
+  (should (equal (tuned-jobs--resource-string "plain") "plain"))
+  (should (equal (tuned-jobs--resource-string (current-buffer))
+                 (buffer-name)))
+  (should (equal (tuned-jobs--resource-string '("/a/repo/" . git-writes))
+                 "repo (git-writes)"))
+  (should (equal (tuned-jobs--resource-string '("/a/repo/" . nil))
+                 "repo"))
+  (let ((task (tuned-jobs-register :kind 'operation :label "x")))
+    (setf (tuned-jobs--task-status task) 'queued)
+    (should (equal (tuned-jobs--state-string task) "queued"))
+    (setf (tuned-jobs--task-status task) 'running)
+    (setf (tuned-jobs--task-stalled task) t)
+    (should (equal (tuned-jobs--state-string task) "running (stalled)"))
+    (setf (tuned-jobs--task-status task) 'failed
+          (tuned-jobs--task-result task) 'failed
+          (tuned-jobs--task-code task) 2)
+    (should (equal (tuned-jobs--state-string task) "failed (exit 2)"))))
+
+(ert-deftest tuned-jobs-truncate-keeps-the-width ()
+  "Short text is untouched; long text is cut and ends with an ellipsis."
+  (should (equal (tuned-jobs--truncate "abc" 3) "abc"))
+  (let ((text (tuned-jobs--truncate "abcdef" 4)))
+    (should (= (string-width text) 4))
+    (should (string-suffix-p "…" text))))
+
+(ert-deftest tuned-jobs-drop-removes-the-task-and-its-hidden-log ()
+  "Dropping a finished task also kills a log that is not on screen."
+  (tuned-jobs-test--clean
+    (let* ((task (tuned-jobs-register
+                  :kind 'operation :label "drop-me" :status 'done))
+           (log (tuned-jobs--new-log-buffer task)))
+      (setf (tuned-jobs--task-log task) log)
+      (tuned-jobs--drop task)
+      (should-not (memq task tuned-jobs--tasks))
+      (should-not (buffer-live-p log)))))
+
+(ert-deftest tuned-jobs-cancel-a-queued-task-with-no-process ()
+  "A queued task that never started is cancelled in the registry."
+  (tuned-jobs-test--clean
+    (let ((task (tuned-jobs-register
+                 :kind 'operation :label "never-started" :status 'queued)))
+      (should-not (tuned-jobs-cancel task))
+      (should (eq (tuned-jobs--task-result task) 'cancelled))
+      (should (tuned-jobs--finished-p task)))))
+
+(ert-deftest tuned-jobs-child-pool-survives-a-thunk-that-signals ()
+  "A child task that signals releases its slot and the next one still runs."
+  (let ((tuned-jobs-children 1)
+        (tuned-jobs--children 0)
+        (tuned-jobs--child-queue nil)
+        (second nil))
+    (let ((inhibit-message t))
+      (tuned-jobs-run-child (lambda () (error "cannot start")))
+      (tuned-jobs-run-child (lambda ()
+                              (setq second t)
+                              (tuned-jobs-child-release))))
+    (should second)
+    (should (= tuned-jobs--children 0))
+    (should-not tuned-jobs--child-queue)))
+
+(ert-deftest tuned-jobs-view-failure-is-not-messaged ()
+  "A view task shows its failure in the list, not in the echo area."
+  (let ((task (tuned-jobs-register
+               :kind 'view :label "a view" :status 'failed)))
+    (setf (tuned-jobs--task-result task) 'failed
+          (tuned-jobs--task-output task) "boom")
+    (let ((messages (tuned-jobs-test--messages
+                     (lambda () (tuned-jobs--notify task)))))
+      (should-not (seq-some (lambda (m) (string-match-p "a view" m)) messages))
+      (should-not (tuned-jobs--task-seen task)))))
+
 (provide 'tuned-jobs-tests)
 ;;; tuned-jobs-tests.el ends here

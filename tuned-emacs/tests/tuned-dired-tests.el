@@ -588,5 +588,88 @@ The program is `insert-directory-program', which is `gls' on some Macs."
   (should-not (tuned-dired-preview--binary-text-p (make-string 1000 ?a)))
   (should-not (tuned-dired-preview--binary-text-p "")))
 
+(ert-deftest tuned-dired-read-bytes-never-reads-more-than-asked ()
+  "The Emacs fallback reads exactly the bounded prefix, not the whole file."
+  (let* ((dir (make-temp-file "tuned-dired-bytes-" t))
+         (file (expand-file-name "big.bin" dir)))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (set-buffer-multibyte nil)
+            (insert (make-string 5000 ?x)))
+          (let ((bytes (tuned-dired-preview--read-bytes file 16)))
+            (should (= (length bytes) 16))
+            (should (equal bytes (make-string 16 ?x)))))
+      (delete-directory dir t))))
+
+(ert-deftest tuned-dired-clip-obeys-the-line-limit ()
+  "Zero keeps nothing; more lines than the limit ends with an ellipsis."
+  (let ((tuned-dired-preview-lines 2))
+    (let ((tuned-dired-preview-lines 0))
+      (should (equal "" (tuned-dired-preview--clip "a\nb\nc\n"))))
+    (let ((tuned-dired-preview-lines 2))
+      (should (equal "a\nb…" (tuned-dired-preview--clip "a\nb\nc\n")))
+      (should (equal "a\nb" (tuned-dired-preview--clip "a\nb")))
+      (should (equal "single" (tuned-dired-preview--clip "single"))))))
+
+(ert-deftest tuned-dired-ls-command-protects-a-leading-hyphen-directory ()
+  "The directory comes after `--', even when its own name starts with a hyphen."
+  (let* ((parent (make-temp-file "tuned-dired-ls-" t))
+         (dir (expand-file-name "-rf/" parent))
+         (default-directory dir)
+         (insert-directory-program "/bin/ls")
+         (dired-actual-switches "-alh -I \"*.tmp\""))
+    (unwind-protect
+        (progn
+          (make-directory dir t)
+          (let ((command (tuned-dired--ls-command)))
+            (should (equal (car command) "/bin/ls"))
+            (should (member "-I" command))
+            (should (member "*.tmp" command))
+            (should (equal (file-name-as-directory (expand-file-name dir))
+                           (car (last command))))
+            (should (equal "--" (nth (- (length command) 2) command)))))
+      (delete-directory parent t))))
+
+(ert-deftest tuned-dired-hex-lines-handle-empty-and-one-byte ()
+  "An empty dump is empty; one byte makes one complete line."
+  (should (equal "" (tuned-dired-preview--hex-lines "")))
+  (let ((line (tuned-dired-preview--hex-lines "A")))
+    (should (string-prefix-p "00000000  41" line))
+    (should (string-suffix-p "|A|" line))))
+
+(ert-deftest tuned-dired-text-result-classifies-the-answer ()
+  "Empty, failed, binary and text answers take their separate paths."
+  (let (shown hex no-preview)
+    (cl-letf (((symbol-function 'tuned-dired-preview--show)
+               (lambda (text &optional note) (setq shown (list text note))))
+              ((symbol-function 'tuned-dired-preview--load-hex)
+               (lambda (file) (setq hex file)))
+              ((symbol-function 'tuned-dired-preview--no-preview)
+               (lambda (reason) (setq no-preview reason))))
+      (tuned-dired-preview--text-result "x" "" 0)
+      (should (equal shown '("(empty file)" t)))
+      (setq shown nil)
+      (tuned-dired-preview--text-result "x" "a\0b" 0)
+      (should (equal hex "x"))
+      (setq no-preview nil)
+      (tuned-dired-preview--text-result "x" "ignored" 1)
+      (should (equal no-preview "could not read the file"))
+      ;; A .elc file skips the binary test and is shown as text.
+      (setq shown nil hex nil)
+      (tuned-dired-preview--text-result "x.elc" "a\0b" 0)
+      (should (equal hex nil))
+      (should (equal (car shown) "a\0b")))))
+
+(ert-deftest tuned-dired-fail-names-the-first-line-or-unknown ()
+  "A failed listing reports the first useful line, never an empty message."
+  (let (text)
+    (cl-letf (((symbol-function 'tuned-spinner-mode-line-stop)
+               (lambda (value &rest _) (setq text value))))
+      (tuned-dired--fail "\n  ls: no such folder\nmore\n")
+      (should (string-match-p "ls: no such folder" text))
+      (tuned-dired--fail "")
+      (should (string-match-p "unknown error" text)))))
+
 (provide 'tuned-dired-tests)
 ;;; tuned-dired-tests.el ends here

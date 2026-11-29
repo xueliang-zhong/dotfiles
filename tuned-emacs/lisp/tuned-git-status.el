@@ -481,7 +481,10 @@ The work runs in the background; the status refreshes when it is done."
 (defun tuned-git-status--delete-untracked (file)
   "Delete untracked FILE, a directory or a plain file."
   (let ((path (expand-file-name file default-directory)))
-    (if (file-directory-p path)
+    ;; A symlink to a directory is a link, not a folder to recurse into:
+    ;; `delete-directory' with recursion errors on it (and must never touch
+    ;; the target).
+    (if (and (file-directory-p path) (not (file-symlink-p path)))
         (delete-directory path t)
       (delete-file path))))
 

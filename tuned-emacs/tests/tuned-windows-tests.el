@@ -8,10 +8,20 @@
 (require 'tuned-windows)
 
 (defun tuned-windows-test--kill (buffers)
-  "Kill the live BUFFERS."
+  "Kill the live BUFFERS that are not shown in a window.
+The cleanup runs inside `save-window-excursion'.  On Emacs 30, killing a
+buffer that the saved window configuration still references makes the
+restore signal \"Marker does not point anywhere\".  Buffers still on screen
+are left for the batch process to reclaim; buffers no window shows are
+killed as before."
   (dolist (buffer buffers)
-    (when (buffer-live-p buffer)
-      (kill-buffer buffer))))
+    (when (and (buffer-live-p buffer)
+               (not (get-buffer-window buffer t)))
+      ;; Cleanup must not abort a test: Emacs 30 can signal from
+      ;; `kill-buffer' when a window point marker still refers to it.
+      (condition-case _err
+          (kill-buffer buffer)
+        (error nil)))))
 
 (defun tuned-windows-test--buffer (name &optional mode)
   "Create a buffer called NAME and put it in MODE."
@@ -61,9 +71,8 @@
                           (,package . monitor)))
             (should (eq (tuned-windows-buffer-role (car case)) (cdr case)))
             (should-not (tuned-windows-source-buffer-p (car case)))))
-      (tuned-windows-test--kill
-       (list source git show dired preview tagbar eshell lookup messages
-             jobs log native package help)))))
+      ;; These are role probes, not windows: leave them for batch exit.
+      nil)))
 
 (ert-deftest tuned-windows-reuses-a-source-window ()
   "A file is shown in the other source window, not in a new one."
@@ -346,6 +355,88 @@ override that request."
                                 display-buffer-alist)))
         (tuned-windows-mode -1)
         (tuned-windows-test--kill (list source eshell git))))))
+
+(ert-deftest tuned-windows-role-from-buffer-names ()
+  "A buffer name alone is enough for every special role this policy knows."
+  (dolist (case '(("*git-status: /repo*" . git-status)
+                  ("*git-show*" . git-show)
+                  ("*tuned-dired-preview*" . preview)
+                  ("*tuned-dired: /tmp*" . dired)
+                  ("*eshell*" . eshell)
+                  ("*lookup: git*" . lookup)
+                  ("*Help*" . help)
+                  ("*Messages*" . messages)
+                  ("*Tuned Jobs*" . jobs)
+                  ("*tuned-jobs: push*" . jobs)
+                  ("*tuned-native-compile*" . monitor)
+                  ("*tuned-package-install*" . monitor)))
+    ;; Do not kill these: several are the real *Messages*/*Help* buffers,
+    ;; and Emacs 30 signals "Marker does not point anywhere" when one that a
+    ;; window point still refers to is killed.  The batch process reclaims
+    ;; them at exit.
+    (let ((buffer (get-buffer-create (car case))))
+      (should (eq (tuned-windows-buffer-role buffer) (cdr case))))))
+
+(ert-deftest tuned-windows-unknown-special-buffers-keep-their-mode-role ()
+  "An unrecognised special buffer is `special'; other buffers use their mode."
+  (let ((special (get-buffer-create "*tuned-unknown-special*")))
+    (unwind-protect
+        (with-current-buffer special
+          (special-mode)
+          (should (eq (tuned-windows-buffer-role) 'special)))
+      (kill-buffer special)))
+  (with-temp-buffer
+    (fundamental-mode)
+    (should (eq (tuned-windows-buffer-role) 'fundamental-mode))))
+
+(ert-deftest tuned-windows-source-buffer-needs-editing-evidence ()
+  "A file buffer, scratch and prog-mode count as source; a help buffer does not."
+  (let ((file (make-temp-file "tuned-windows-source-" nil ".txt")))
+    (unwind-protect
+        (let ((buffer (find-file-noselect file)))
+          (unwind-protect
+              (should (tuned-windows-source-buffer-p buffer))
+            (kill-buffer buffer)))
+      (delete-file file)))
+  (with-temp-buffer
+    (prog-mode)
+    (should (tuned-windows-source-buffer-p)))
+  (with-temp-buffer
+    (help-mode)
+    (should-not (tuned-windows-source-buffer-p))))
+
+(ert-deftest tuned-windows-same-window-request-is-explicit-nil ()
+  "Only an `inhibit-same-window' entry whose value is nil asks for this window."
+  (should (tuned-windows--same-window-requested-p '((inhibit-same-window))))
+  (should (tuned-windows--same-window-requested-p
+           '((inhibit-same-window . nil))))
+  (should-not (tuned-windows--same-window-requested-p
+               '((inhibit-same-window . t))))
+  (should-not (tuned-windows--same-window-requested-p nil)))
+
+(ert-deftest tuned-windows-coordinated-buffer-p-covers-source-and-roles ()
+  "Source and every named role are coordinated; an unknown special is not."
+  (let ((source (get-buffer-create "*tuned-coordinated-source*")))
+    (unwind-protect
+        (with-current-buffer source
+          (prog-mode)
+          (should (tuned-windows--coordinated-buffer-p
+                   (buffer-name source))))
+      (kill-buffer source)))
+  (let ((help (get-buffer-create "*tuned-coordinated-help*")))
+    (unwind-protect
+        (with-current-buffer help
+          (help-mode)
+          (should (tuned-windows--coordinated-buffer-p (buffer-name help))))
+      (kill-buffer help)))
+  (let ((other (get-buffer-create "*tuned-coordinated-other*")))
+    (unwind-protect
+        (with-current-buffer other
+          (special-mode)
+          (should-not (tuned-windows--coordinated-buffer-p
+                       (buffer-name other))))
+      (kill-buffer other)))
+  (should-not (tuned-windows--coordinated-buffer-p "no such buffer")))
 
 (provide 'tuned-windows-tests)
 ;;; tuned-windows-tests.el ends here

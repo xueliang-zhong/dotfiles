@@ -255,5 +255,123 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
                            "avy avy-version\nevil evil-version\nmagit magit-version\n"))))
       (delete-file file))))
 
+(ert-deftest tuned-read-packages-lock-accepts-crlf ()
+  "A lock file checked out with CRLF gives versions without the \\r."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (set-buffer-multibyte nil)
+            (insert "magit 4.0\r\nevil 1.15.0\r\n"))
+          (should (equal (tuned-read-packages-lock file)
+                         '((magit . "4.0") (evil . "1.15.0")))))
+      (delete-file file))))
+
+(ert-deftest tuned-read-packages-lock-ignores-a-directory ()
+  "A folder named packages.lock is not a lock file and must not signal."
+  (let ((dir (make-temp-file "tuned-lock-dir-" t)))
+    (unwind-protect
+        (should-not (tuned-read-packages-lock dir))
+      (delete-directory dir t))))
+
+(ert-deftest tuned-packages-lock-file-ignores-a-directory ()
+  "The distribution and profile locks are files, never folders."
+  (let* ((root (make-temp-file "tuned-root-" t))
+         (profile (make-temp-file "tuned-profile-" t))
+         (tuned-root (file-name-as-directory root))
+         (user-emacs-directory (file-name-as-directory profile)))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "packages.lock" root))
+          (make-directory (expand-file-name "packages.lock" profile))
+          (should-not (tuned-packages-lock-file)))
+      (delete-directory root t)
+      (delete-directory profile t))))
+
+(ert-deftest tuned-packages-lock-contents-sorts-and-skips-missing ()
+  "Only installed selected packages are written, sorted by name."
+  (let ((package-selected-packages '(zeta alpha missing beta)))
+    (cl-letf (((symbol-function 'tuned-package-installed-version)
+               (lambda (pkg) (pcase pkg ('missing nil) (_ (format "%s-1" pkg))))))
+      (should (equal (tuned-packages-lock-contents)
+                     "alpha alpha-1\nbeta beta-1\nzeta zeta-1\n")))))
+
+(ert-deftest tuned-write-packages-lock-reports-an-unwritable-target ()
+  "A target in a missing folder is reported, and writing still fails clearly."
+  (let* ((root (make-temp-file "tuned-lock-root-" t))
+         (file (expand-file-name "no/such/folder/packages.lock" root))
+         (package-selected-packages '(magit)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-package-installed-version)
+                   (lambda (_pkg) "4.0")))
+          (let ((messages nil))
+            (cl-letf (((symbol-function 'message)
+                       (lambda (fmt &rest args)
+                         (push (apply #'format fmt args) messages))))
+              (should-error (tuned-write-packages-lock file) :type 'error)
+              (should (seq-some (lambda (m) (string-match-p "Could not write" m))
+                                messages)))))
+      (delete-directory root t))))
+
+(ert-deftest tuned-report-load-failures-messages-only-when-some-failed ()
+  "The end-of-start summary is silent on a clean start."
+  (let ((tuned-load-failures nil)
+        (tuned-progress nil)
+        (messages nil))
+    (cl-letf (((symbol-function 'message)
+               (lambda (fmt &rest args) (push (apply #'format fmt args) messages))))
+      (tuned-report-load-failures)
+      (should-not messages)
+      (setq tuned-load-failures
+            (list (list :label "config.el" :error "boom" :time 0)))
+      (tuned-report-load-failures)
+      (should (= (length messages) 1))
+      (should (string-match-p "1 load step" (car messages)))
+      (should (string-match-p "tuned-doctor" (car messages))))))
+
+(ert-deftest tuned-report-writes-only-when-progress-is-on ()
+  "Progress lines go to stderr only when the CLI asked for them."
+  (let ((written nil)
+        (tuned-progress nil))
+    (cl-letf (((symbol-function 'external-debugging-output)
+               (lambda (char) (push char written))))
+      (tuned-report "hidden %s" "line")
+      (should-not written)
+      (setq tuned-progress t)
+      (tuned-report "shown %s" "line")
+      (should (equal (apply #'string (nreverse written)) "shown line\n")))))
+
+(ert-deftest tuned-check-packages-lock-signals-only-when-strict ()
+  "Strict mode turns drift into an error; the normal check only reports."
+  (cl-letf (((symbol-function 'tuned-packages-drift-summary)
+             (lambda (&optional _drift) "1 package differs"))
+            ((symbol-function 'message) #'ignore))
+    (should-not (condition-case nil
+                    (progn (tuned-check-packages-lock) nil)
+                  (error t)))
+    (should-error (tuned-check-packages-lock t) :type 'error)))
+
+(ert-deftest tuned-load-failures-summary-is-nil-when-clean ()
+  "No failures means no summary line."
+  (let ((tuned-load-failures nil))
+    (should-not (tuned-load-failures-summary))))
+
+(ert-deftest tuned-user-folder-ignores-a-file ()
+  "A regular file is not a user folder, even when the stub names it."
+  (let* ((root (make-temp-file "tuned-user-file-" t))
+         (file (expand-file-name "not-a-folder" root))
+         (tuned-user-dir file)
+         (tuned-load-author-config nil)
+         (process-environment
+          (append (list "TUNED_EMACS_USER_DIR="
+                        "XDG_CONFIG_HOME=/nonexistent-tuned-test"
+                        "HOME=/nonexistent-tuned-test")
+                  process-environment)))
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "x"))
+          (should-not (tuned-user-folder)))
+      (delete-directory root t))))
+
 (provide 'tuned-core-tests)
 ;;; tuned-core-tests.el ends here

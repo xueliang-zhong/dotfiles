@@ -302,3 +302,56 @@ HEADER is added to the block's header line.  Point is in the block."
             (tuned-test-org-wait buffer)
             (should (string-match-p "later" (tuned-test-org-text buffer))))
         (kill-buffer buffer)))))
+
+(ert-deftest tuned-org-babel-async-start-failure-leaves-no-phantom-run ()
+  "A process that cannot start writes a note, drops the run and stops the spinner."
+  (skip-unless (executable-find "bash"))
+  (let ((buffer (tuned-test-org-buffer "echo never")))
+    (unwind-protect
+        (with-current-buffer buffer
+          (let* ((info (org-babel-get-src-block-info))
+                 (params (nth 2 info)))
+            (cl-letf (((symbol-function 'tuned-async-run)
+                       (lambda (&rest _) (error "cannot spawn"))))
+              (should-error (tuned-org-babel--start info params) :type 'error)))
+          (should-not tuned-org-babel--runs)
+          (should (string-match-p "could not start"
+                                  (tuned-test-org-text buffer)))
+          (should-not (tuned-spinner-running-p)))
+      (kill-buffer buffer))))
+
+(ert-deftest tuned-org-babel-async-registration-failure-stops-the-process ()
+  "A registry error cancels the child and leaves the block ended, not running."
+  (skip-unless (executable-find "bash"))
+  (let ((buffer (tuned-test-org-buffer "sleep 5"))
+        proc)
+    (unwind-protect
+        (with-current-buffer buffer
+          (let* ((info (org-babel-get-src-block-info))
+                 (params (nth 2 info)))
+            (cl-letf (((symbol-function 'tuned-async-run)
+                       (lambda (&rest _)
+                         (setq proc (tuned-async-start '("sleep" "5")))))
+                      ((symbol-function 'tuned-jobs-register)
+                       (lambda (&rest _) (error "registry is broken"))))
+              (should-error (tuned-org-babel--start info params) :type 'error)))
+          (should-not tuned-org-babel--runs)
+          (should (string-match-p "could not register"
+                                  (tuned-test-org-text buffer)))
+          (should-not (tuned-spinner-running-p)))
+      (when (processp proc) (ignore-errors (delete-process proc)))
+      (kill-buffer buffer))))
+
+(ert-deftest tuned-org-babel-async-tail-handles-empty-and-short-output ()
+  "The live tail is nil for empty output and the last line for short output."
+  (let ((out (generate-new-buffer " *tuned-org-tail*")))
+    (unwind-protect
+        (progn
+          (should-not (tuned-org-babel--tail out 3))
+          (with-current-buffer out (insert "one\ntwo\n"))
+          (should (equal (tuned-org-babel--tail out 3) '("one" "two")))
+          (should (equal (tuned-org-babel--tail out 1) '("two"))))
+      (kill-buffer out))))
+
+(provide 'tuned-org-babel-async-tests)
+;;; tuned-org-babel-async-tests.el ends here

@@ -112,5 +112,174 @@ change to the archive file makes it fail."
             (should-not (zerop (funcall verify)))))
       (ignore-errors (delete-directory dir t)))))
 
+(ert-deftest tuned-fetch-packages-with-nothing-wanted-needs-no-tools ()
+  "An empty plan returns 0 even when curl and gpg are absent."
+  (cl-letf (((symbol-function 'executable-find) (lambda (&rest _) nil))
+            ((symbol-function 'tuned-fetch--wanted) (lambda (_names) nil)))
+    (should (= 0 (tuned-fetch-packages '(anything))))))
+
+(ert-deftest tuned-fetch-packages-without-curl-fails-before-a-temp-dir ()
+  "A missing downloader is a clear error, not a leaked temporary folder."
+  (let* ((desc (tuned-fetch-test--desc "tuned-fake" "1.0" nil))
+         (before (directory-files temporary-file-directory nil "\\`tuned-fetch-")))
+    (cl-letf (((symbol-function 'tuned-fetch--wanted) (lambda (_names) (list desc)))
+              ((symbol-function 'executable-find)
+               (lambda (program)
+                 (unless (equal program "curl") "/bin/true"))))
+      (should-error (tuned-fetch-packages '(tuned-fake)) :type 'error))
+    (should (equal before
+                   (directory-files temporary-file-directory nil
+                                    "\\`tuned-fetch-")))))
+
+(ert-deftest tuned-fetch-run-turns-a-command-that-cannot-start-into-a-result ()
+  "A missing program is one failed job, so the wait loop still finishes."
+  (let ((results (tuned-fetch--run
+                  (list (list "tuned-definitely-not-a-command")
+                        (list "sh" "-c" "printf still-runs")))))
+    (should (= (length results) 2))
+    (should (= (car (nth 0 results)) 127))
+    (should (string-match-p "tuned-definitely-not-a-command"
+                            (cdr (nth 0 results))))
+    (should (= (car (nth 1 results)) 0))
+    (should (equal (cdr (nth 1 results)) "still-runs"))))
+
+(ert-deftest tuned-fetch-run-survives-a-broken-progress-callback ()
+  "An ON-DONE that signals does not stop the other jobs."
+  (let ((seen 0))
+    (let ((inhibit-message t))
+      (let ((results
+             (tuned-fetch--run
+              (list (list "true") (list "true"))
+              (lambda (_index _result)
+                (cl-incf seen)
+                (error "callback blew up")))))
+        (should (= (length results) 2))
+        (should (= seen 2))))))
+
+(defun tuned-fetch-test--fake-run (signed succeed-gpg)
+  "A `tuned-fetch--run' replacement for one package.
+SIGNED nil gives a 404 signature; SUCCEED-GPG nil makes gpg fail."
+  (lambda (commands &optional on-done)
+    (let ((results
+           (mapcar (lambda (command)
+                     (cond
+                      ((member "-w" command)
+                       (cons 0 (if signed "200" "404")))
+                      ((member "-sSf" command) '(0 . ""))
+                      ((member "--verify" command)
+                       (cons (if succeed-gpg 0 1) ""))
+                      (t '(0 . ""))))
+                   commands)))
+      (when on-done
+        (dotimes (i (length results))
+          (funcall on-done i (nth i results))))
+      results)))
+
+(ert-deftest tuned-fetch-packages-installs-a-verified-package ()
+  "A signed archive is checked, installed, and marked signed."
+  (let* ((desc (tuned-fetch-test--desc "tuned-fake" "1.0" nil "gnu"))
+         (dir (make-temp-file "tuned-fetch-home-" t))
+         (installed nil)
+         (package-user-dir dir)
+         (package-check-signature t)
+         (package-unsigned-archives nil)
+         (package-archive-contents (list (list 'tuned-fake desc))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-fetch--wanted)
+                   (lambda (_names) (list desc)))
+                  ((symbol-function 'tuned-fetch--run)
+                   (tuned-fetch-test--fake-run t t))
+                  ((symbol-function 'package-install-file)
+                   (lambda (file) (push file installed)))
+                  ((symbol-function 'package-installed-p)
+                   (lambda (&rest _) nil))
+                  ((symbol-function 'executable-find)
+                   (lambda (_program) "/usr/bin/true")))
+          (should (= 1 (tuned-fetch-packages '(tuned-fake))))
+          (should (= 1 (length installed)))
+          (should (file-exists-p
+                   (expand-file-name "tuned-fake-1.0.signed" dir))))
+      (delete-directory dir t))))
+
+(ert-deftest tuned-fetch-packages-skips-a-404-signature-by-policy ()
+  "An unsigned archive is installed only when package.el would allow it."
+  (let* ((desc (tuned-fetch-test--desc "tuned-fake" "1.0" nil "gnu"))
+         (dir (make-temp-file "tuned-fetch-home-" t))
+         (installed 0)
+         (package-user-dir dir)
+         (package-check-signature t)
+         (package-unsigned-archives nil)
+         (package-archive-contents (list (list 'tuned-fake desc))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-fetch--wanted)
+                   (lambda (_names) (list desc)))
+                  ((symbol-function 'tuned-fetch--run)
+                   (tuned-fetch-test--fake-run nil t))
+                  ((symbol-function 'package-install-file)
+                   (lambda (_file) (cl-incf installed)))
+                  ((symbol-function 'package-installed-p)
+                   (lambda (&rest _) nil))
+                  ((symbol-function 'executable-find)
+                   (lambda (_program) "/usr/bin/true")))
+          (should (= 0 (tuned-fetch-packages '(tuned-fake))))
+          (should (= installed 0))
+          ;; The same archive, explicitly unsigned, is accepted.
+          (let ((package-unsigned-archives '("gnu")))
+            (should (= 1 (tuned-fetch-packages '(tuned-fake))))
+            (should (= installed 1))))
+      (delete-directory dir t))))
+
+(ert-deftest tuned-fetch-packages-skips-a-bad-signature ()
+  "A signature that gpg rejects is never installed, even with a 200 response."
+  (let* ((desc (tuned-fetch-test--desc "tuned-fake" "1.0" nil "gnu"))
+         (dir (make-temp-file "tuned-fetch-home-" t))
+         (installed 0)
+         (package-user-dir dir)
+         (package-check-signature t)
+         (package-archive-contents (list (list 'tuned-fake desc))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-fetch--wanted)
+                   (lambda (_names) (list desc)))
+                  ((symbol-function 'tuned-fetch--run)
+                   (tuned-fetch-test--fake-run t nil))
+                  ((symbol-function 'package-install-file)
+                   (lambda (_file) (cl-incf installed)))
+                  ((symbol-function 'package-installed-p)
+                   (lambda (&rest _) nil))
+                  ((symbol-function 'executable-find)
+                   (lambda (_program) "/usr/bin/true")))
+          (should (= 0 (tuned-fetch-packages '(tuned-fake))))
+          (should (= installed 0)))
+      (delete-directory dir t))))
+
+(ert-deftest tuned-fetch-packages-continues-after-one-install-fails ()
+  "A package.el error for one package does not stop the next."
+  (let* ((one (tuned-fetch-test--desc "tuned-one" "1.0" nil "gnu"))
+         (two (tuned-fetch-test--desc "tuned-two" "1.0" nil "gnu"))
+         (dir (make-temp-file "tuned-fetch-home-" t))
+         (installed nil)
+         (package-user-dir dir)
+         (package-check-signature t)
+         (package-archive-contents
+          (list (list 'tuned-one one) (list 'tuned-two two))))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-fetch--wanted)
+                   (lambda (_names) (list one two)))
+                  ((symbol-function 'tuned-fetch--run)
+                   (tuned-fetch-test--fake-run t t))
+                  ((symbol-function 'package-install-file)
+                   (lambda (file)
+                     (push (file-name-nondirectory file) installed)
+                     (when (string-match-p "tuned-one" file)
+                       (error "package.el refused it"))))
+                  ((symbol-function 'package-installed-p)
+                   (lambda (&rest _) nil))
+                  ((symbol-function 'executable-find)
+                   (lambda (_program) "/usr/bin/true")))
+          (let ((inhibit-message t))
+            (should (= 1 (tuned-fetch-packages '(tuned-one tuned-two)))))
+          (should (= 2 (length installed))))
+      (delete-directory dir t))))
+
 (provide 'tuned-package-fetch-tests)
 ;;; tuned-package-fetch-tests.el ends here

@@ -343,20 +343,29 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, indicator and child pool |
 | `tests/tuned-tagbar-tests.el` | Tagbar sections, jumping, folding, refresh and the Embark target |
 | `tests/tuned-perf-trace-tests.el` | Trace recording and JSON output |
-| `tests/tuned-package-fetch-tests.el` | Parallel job runner, dependency plan, unsigned-archive policy, gpg check |
-| `tests/tuned-consult-spell-tests.el` | Checker output parsing, word positions, region widening, program choice |
-| `tests/tuned-lookup-tests.el` | Lookup topics, symbol/man dispatch, async command, page rendering, Evil wiring |
-| `tests/tuned-core-tests.el` | User-folder lookup, the author config, init load order, the fault-isolation wrappers and `packages.lock` parsing |
+| `tests/tuned-package-fetch-tests.el` | Parallel job runner, dependency plan, unsigned-archive policy, gpg check, missing tools and failed downloads |
+| `tests/tuned-bootstrap-tests.el` | Package presence, per-package failures, keyring rebuild and retry, the unsigned last resort, VC packages and step order |
+| `tests/tuned-package-install-tests.el` | The installer's child command, monitor buffer and success/failure endings |
+| `tests/tuned-native-compile-tests.el` | Compile queue, source resolution, monitor output and the no-libgccjit refusal |
+| `tests/tuned-consult-spell-tests.el` | Checker output parsing, word positions, region widening, program choice and error paths |
+| `tests/tuned-lookup-tests.el` | Lookup topics, symbol/man dispatch, async command, page rendering, hyphen topics and Evil wiring |
+| `tests/tuned-core-tests.el` | User-folder lookup, the author config, init load order, the fault-isolation wrappers and `packages.lock` parsing (including CRLF) |
 | `tests/tuned-init-tests.el` | The real `init.el` still reaches the user config after a module and the package bootstrap fail; a broken `config.el` is recorded |
 | `tests/tuned-completion-tests.el` | Completion scanning, preview, menu keys and auto-preview |
-| `tests/tuned-eln-opt-tests.el` | Source trust, opt-out cookies, verdicts and retry policy |
+| `tests/tuned-eln-opt-tests.el` | Source trust, opt-out cookies, verdicts, retry policy, report rendering and corrupt state |
 | `tests/tuned-compile-tests.el` | Every module byte-compiles without warnings |
-| `tests/tuned-doctor-tests.el` | Doctor formatting, version lookup, stale byte code, autoloads, isolated load failures and `packages.lock` |
+| `tests/tuned-doctor-tests.el` | Doctor formatting, every check, guarded failures, stale byte code, autoloads, isolated load failures and `packages.lock` |
 
 Each `tests/tuned-*-tests.el` suite runs on its own, without loading the
 profile into the test process, and each suite is loaded by a glob so a new
 module needs no script change. `tuned-init-tests` starts a child Emacs
 through the throwaway profile to exercise the real startup path.
+
+`bin/tuned test` runs every suite even when one fails, then exits non-zero,
+so a single failure no longer hides the rest. The smoke suite loads the
+source (`load-prefer-newer`), never a stale `.elc` left beside it.  The
+module suites have been run on Emacs 31.1 (macOS) and Emacs 30.1
+(Linux/aarch64).
 
 ## Common changes
 
@@ -396,5 +405,6 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/refactoring-plan.md](doc/refactoring-plan.md) | Architecture refactoring: target layers and the eight steps, all landed |
 | [doc/distro-design.md](doc/distro-design.md) | Proposed distribution packaging with a flat `lisp/`: user folder, CLI, doctor, versioning, migration phases |
 | [doc/tuned-jobs-design.md](doc/tuned-jobs-design.md) | Proposed job coordination: task kinds, a registry and policy table, `M-x tuned-jobs`, stall handling, the child Emacs pool |
+| [doc/quality-audit.md](doc/quality-audit.md) | Stability, robustness, security and performance review: findings, fixes, coverage and residual risks |
 
 New documents go in `doc/`. Documents are written in English.

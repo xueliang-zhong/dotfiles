@@ -30,27 +30,45 @@ finishes, with RESULT the (EXIT-CODE . OUTPUT) of that command."
          (queue (number-sequence 0 (1- count)))
          (running 0)
          (done 0))
-    (cl-labels ((launch ()
+    (cl-labels ((notify (index result)
+                  ;; A progress callback is user code; a broken one must not
+                  ;; keep the other downloads from finishing.
+                  (when on-done
+                    (condition-case err
+                        (funcall on-done index result)
+                      (error
+                       (message "tuned-fetch: progress callback failed: %s"
+                                (error-message-string err))))))
+                (launch ()
                   (while (and queue (< running tuned-fetch-max-jobs))
                     (let* ((index (pop queue))
                            (buffer (generate-new-buffer " *tuned-fetch*")))
-                      (make-process
-                       :name "tuned-fetch" :buffer buffer :noquery t
-                       :command (nth index commands)
-                       :sentinel
-                       (lambda (proc _event)
-                         (unless (process-live-p proc)
-                           (aset results index
-                                 (cons (process-exit-status proc)
-                                       (with-current-buffer buffer
-                                         (buffer-string))))
-                           (kill-buffer buffer)
-                           (cl-decf running)
-                           (cl-incf done)
-                           (when on-done
-                             (funcall on-done index (aref results index)))
-                           (launch))))
-                      (cl-incf running)))))
+                      (condition-case err
+                          (progn
+                            (make-process
+                             :name "tuned-fetch" :buffer buffer :noquery t
+                             :command (nth index commands)
+                             :sentinel
+                             (lambda (proc _event)
+                               (unless (process-live-p proc)
+                                 (aset results index
+                                       (cons (process-exit-status proc)
+                                             (with-current-buffer buffer
+                                               (buffer-string))))
+                                 (kill-buffer buffer)
+                                 (cl-decf running)
+                                 (cl-incf done)
+                                 (notify index (aref results index))
+                                 (launch))))
+                            (cl-incf running))
+                        (error
+                         ;; A command that cannot start is one failed job, not
+                         ;; an error that leaves the wait loop spinning.
+                         (kill-buffer buffer)
+                         (aset results index
+                               (cons 127 (error-message-string err)))
+                         (cl-incf done)
+                         (notify index (aref results index))))))))
       (launch)
       (while (< done count)
         (accept-process-output nil 0.1))
@@ -84,12 +102,16 @@ Download each archive file and its signature, check the signatures with gpg,
 then unpack the good ones from their local files, dependencies first.  A
 package that fails any step is skipped; the caller installs the rest."
   (let* ((descs (tuned-fetch--wanted names))
-         (dir (make-temp-file "tuned-fetch-" t))
+         ;; Nothing to do must not require curl or gpg, and a missing tool
+         ;; must fail before a temporary folder is made and leaked.
          (curl (or (executable-find "curl")
-                   (error "tuned-fetch: curl is needed for parallel downloads")))
+                   (and descs
+                        (error "tuned-fetch: curl is needed for parallel downloads"))))
          (gpg (or (executable-find epg-gpg-program)
-                  (error "tuned-fetch: gpg is needed for signature checks")))
-         (home (expand-file-name package-gnupghome-dir))
+                  (and descs
+                       (error "tuned-fetch: gpg is needed for signature checks"))))
+         (home (and descs (expand-file-name package-gnupghome-dir)))
+         (dir (and descs (make-temp-file "tuned-fetch-" t)))
          (files (mapcar (lambda (d) (concat (package-desc-full-name d)
                                             (package-desc-suffix d)))
                         descs))
@@ -175,7 +197,7 @@ package that fails any step is skipped; the caller installs the rest."
           (when (and (fboundp 'tuned-report) (> installed 0))
             (tuned-report "fetched %d package(s) in parallel" installed))
           installed)
-      (delete-directory dir t))))
+      (when dir (delete-directory dir t)))))
 
 (provide 'tuned-package-fetch)
 ;;; tuned-package-fetch.el ends here

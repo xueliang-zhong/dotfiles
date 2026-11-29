@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Quality hardening and a much larger failure-path test suite.** A
+  stability/robustness/security/performance review is in
+  `doc/quality-audit.md`. It fixed CRLF `packages.lock` parsing, a directory
+  masquerading as a lock or state file, doctor checks that aborted the whole
+  report, async queue jobs and drain handlers that could wedge a queue,
+  package fetch requiring curl/gpg with nothing to do and leaking its temp
+  folder when a tool was missing, a fetch command that could not start
+  hanging the wait loop, discarding an untracked symlink to a directory,
+  Org Babel runs left spinning after a failed child start, `man` reading a
+  hyphen-leading topic as an option, and circular/corrupt history or failed
+  state in `tuned-eln-opt`. There are new suites for the package bootstrap,
+  asynchronous package install and the native-compile queue; the suite now
+  has 613 tests. `tuned test` runs every suite after a failure and the smoke
+  suite no longer loads a stale `.elc`. The suite was also run on a
+  Raspberry Pi with Emacs 30.1; that found and fixed the Emacs 31-only
+  `package--archive-contents` call in `tuned-package-install` and two
+  test-portability assumptions.
 - The home screen's `Background` row labels its task-list link `Tuned Async
   Jobs`; the buffer it opens is still `*Tuned Jobs*`. The tests and the
   documents follow the new label.

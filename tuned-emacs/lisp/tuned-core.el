@@ -207,20 +207,23 @@ The distribution's lock wins; the profile's copy is the fallback."
   (let ((repo (expand-file-name "packages.lock" tuned-root))
         (profile (and (boundp 'user-emacs-directory)
                       (expand-file-name "packages.lock" user-emacs-directory))))
-    (cond ((file-readable-p repo) repo)
-          ((and profile (file-readable-p profile)) profile))))
+    (cond ((file-regular-p repo) repo)
+          ((and profile (file-regular-p profile)) profile))))
 
 (defun tuned-read-packages-lock (&optional file)
   "Return FILE as an alist of (PACKAGE . VERSION), or nil.
 FILE defaults to `tuned-packages-lock-file'.  Blank lines and lines that do
 not hold two fields are ignored."
   (let ((file (or file (tuned-packages-lock-file))))
-    (when (and file (file-readable-p file))
+    (when (and file (file-regular-p file))
       (with-temp-buffer
         (insert-file-contents file)
         (goto-char (point-min))
         (let (entries)
-          (while (re-search-forward "^\\([^ \t\n]+\\)[ \t]+\\([^ \t\n]+\\)$" nil t)
+          ;; Accept a CRLF checkout: the \r belongs to the line ending, not
+          ;; to the version, or every package would look drifted on Windows.
+          (while (re-search-forward
+                  "^\\([^ \t\r\n]+\\)[ \t]+\\([^ \t\r\n]+\\)\r?$" nil t)
             (push (cons (intern (match-string 1)) (match-string 2)) entries))
           (nreverse entries))))))
 

@@ -1104,13 +1104,14 @@ used to make one anonymous command cover whole seconds of idle time."
     (pyim-process-run)
     (pyim-page--refresh)
     (pyim-select-word)
-    (let ((event (xlpt--ring-event "pyim-process-run")))
+    ;; Emacs 30 can also record a generic function span of the same name on
+    ;; the main track, so ask for the pyim advice's own input-track event.
+    (let ((event (xlpt--ring-event "pyim-process-run" "input")))
       (should event)
-      (should (equal "input" (aref event 2)))
       (should (= 11 (aref event 5)))
       (should (= 3 (plist-get (aref event 6) :candidates))))
     (dolist (name '("pyim-input-method" "pyim-page--refresh" "pyim-select-word"))
-      (should (xlpt--ring-event name)))
+      (should (xlpt--ring-event name "input")))
     (tuned-perf-trace-stop)
     (should-not (advice-member-p #'tuned-perf--pyim-input-around
                                  'pyim-input-method))

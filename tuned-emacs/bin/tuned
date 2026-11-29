@@ -356,7 +356,9 @@ run_module_suite() {
 run_smoke_suite() {
     # Profile-level checks: keymaps, hooks and line counts.  The suite tests the
     # author's configuration in configs/, which a normal start does not load.
+    # Test the source, never a stale .elc left beside it by an old batch run.
     PROFILE_DIR=$TEST_PROFILE emacs_batch \
+        --eval '(setq load-prefer-newer t)' \
         --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t)" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         -f ert-run-tests-batch-and-exit
@@ -367,24 +369,28 @@ cmd_test() {
     require_profile
     start_test_run
     local name=${1:-}
+    # A failing suite must not hide the rest.  Run every requested suite,
+    # remember that one failed, and exit non-zero once they have all run.
+    local failed=0
     if [ -n "$name" ]; then
         if [ "$name" = smoke ]; then
-            run_smoke_suite
+            run_smoke_suite || failed=1
         else
             local base=${name#tuned-}
             local suite="$DOTFILES/tuned-emacs/tests/tuned-$base-tests.el"
             [ -r "$suite" ] || die "no test suite: $suite"
-            run_module_suite "$suite"
+            run_module_suite "$suite" || failed=1
         fi
-        return 0
+        return "$failed"
     fi
     # Every suite, with the profile-level checks first.  The module glob means
     # a new suite needs no change here.
-    run_smoke_suite
+    run_smoke_suite || failed=1
     local suite
     for suite in "$DOTFILES"/tuned-emacs/tests/tuned-*-tests.el; do
-        run_module_suite "$suite"
+        run_module_suite "$suite" || failed=1
     done
+    return "$failed"
 }
 
 # Byte-compile our own Lisp so it does not run interpreted.

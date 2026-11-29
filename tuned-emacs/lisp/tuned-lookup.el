@@ -249,7 +249,9 @@ page prints one message.  This is `evil-lookup-func'."
                (process
                 (tuned-async-run
                  :name "tuned-lookup"
-                 :command (list program topic)
+                 ;; `--' keeps a topic that starts with a hyphen a topic,
+                 ;; not an option to `man' (for example a pager override).
+                 :command (list program "--" topic)
                  :owner owner
                  :slot 'lookup
                  :timeout tuned-lookup-timeout

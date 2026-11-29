@@ -46,7 +46,7 @@
   (or (and (boundp 'tuned-version) tuned-version)
       (let* ((root (tuned-doctor--distro-root))
              (file (and root (expand-file-name "VERSION" root))))
-        (when (and file (file-readable-p file))
+        (when (and file (file-regular-p file))
           (with-temp-buffer
             (insert-file-contents file)
             (string-trim (buffer-string)))))
@@ -106,10 +106,10 @@
      ((not (file-directory-p dotfiles))
       (tuned-doctor--result 'fail "profile stubs" dotfiles
                             "run tuned install"))
-     ((not (file-exists-p (expand-file-name "tuned-emacs/init.el" dotfiles)))
+     ((not (file-regular-p (expand-file-name "tuned-emacs/init.el" dotfiles)))
       (tuned-doctor--result 'fail "profile stubs" "tuned-emacs/init.el is missing"
                             "run tuned install"))
-     ((not (file-exists-p init))
+     ((not (file-regular-p init))
       (tuned-doctor--result 'fail "profile stubs" init
                             "run tuned install"))
      ((not crafted)
@@ -147,7 +147,7 @@
         (files nil))
     (dolist (file (list (expand-file-name "custom.el" user-emacs-directory)
                         (expand-file-name "history" user-emacs-directory)))
-      (when (file-readable-p file)
+      (when (file-regular-p file)
         (with-temp-buffer
           (insert-file-contents file)
           (goto-char (point-min))
@@ -264,7 +264,7 @@ profile's copy is read when the checkout has none."
 (defun tuned-doctor--check-startup-log ()
   "Report the last slow start, if one was recorded."
   (let ((log (expand-file-name "startup-slow.log" user-emacs-directory)))
-    (if (not (file-exists-p log))
+    (if (not (file-regular-p log))
         (tuned-doctor--result 'ok "slow start" "none logged")
       (with-temp-buffer
         (insert-file-contents log nil 0 200)
@@ -274,23 +274,40 @@ profile's copy is read when the checkout has none."
                                           (point-min) (line-end-position)))
          (format "inspect %s" log))))))
 
+(defun tuned-doctor--guard (title check)
+  "Run CHECK, returning its result list even when it signals.
+TITLE names the check in the failure it reports.  A broken check must not
+hide the checks after it: the doctor is what a user runs when things are
+already wrong."
+  (condition-case err
+      (let ((result (funcall check)))
+        (if (and (consp result) (keywordp (car result)))
+            (list result)
+          result))
+    (error
+     (list (tuned-doctor--result
+            'fail title (error-message-string err)
+            "report this as a tuned-emacs bug")))))
+
 (defun tuned-doctor--run ()
-  "Run every check and return the results."
+  "Run every check and return the results.
+Each check is guarded: one broken check becomes a FAIL row and the rest
+still run."
   (append
-   (list (tuned-doctor--check-version))
-   (tuned-doctor--check-emacs)
-   (list (tuned-doctor--check-load-failures)
-         (tuned-doctor--check-programs)
-         (tuned-doctor--check-keyring)
-         (tuned-doctor--check-stubs)
-         (tuned-doctor--check-user-folder)
-         (tuned-doctor--check-old-profile)
-         (tuned-doctor--check-xl-names)
-         (tuned-doctor--check-elc)
-         (tuned-doctor--check-autoloads)
-         (tuned-doctor--check-trampolines)
-         (tuned-doctor--check-packages-lock)
-         (tuned-doctor--check-startup-log))))
+   (tuned-doctor--guard "version" #'tuned-doctor--check-version)
+   (tuned-doctor--guard "Emacs" #'tuned-doctor--check-emacs)
+   (tuned-doctor--guard "load failures" #'tuned-doctor--check-load-failures)
+   (tuned-doctor--guard "programs" #'tuned-doctor--check-programs)
+   (tuned-doctor--guard "ELPA keyring" #'tuned-doctor--check-keyring)
+   (tuned-doctor--guard "profile stubs" #'tuned-doctor--check-stubs)
+   (tuned-doctor--guard "user folder" #'tuned-doctor--check-user-folder)
+   (tuned-doctor--guard "old profile name" #'tuned-doctor--check-old-profile)
+   (tuned-doctor--guard "old xl- names" #'tuned-doctor--check-xl-names)
+   (tuned-doctor--guard "byte code" #'tuned-doctor--check-elc)
+   (tuned-doctor--guard "autoloads" #'tuned-doctor--check-autoloads)
+   (tuned-doctor--guard "trampolines" #'tuned-doctor--check-trampolines)
+   (tuned-doctor--guard "packages" #'tuned-doctor--check-packages-lock)
+   (tuned-doctor--guard "slow start" #'tuned-doctor--check-startup-log)))
 
 (defun tuned-doctor--render (results)
   "Render RESULTS as one line per check."

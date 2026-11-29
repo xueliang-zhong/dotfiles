@@ -14,6 +14,11 @@
 (require 'cl-lib)
 (require 'tuned-eln-opt)
 
+;; Make the paths special even when savehist and recentf are not loaded, so
+;; a `let' binding is what `boundp' sees inside tuned-eln-opt.
+(defvar savehist-file)
+(defvar recentf-save-file)
+
 (defmacro tuned-eln-opt-test--with-root (var &rest body)
   "Run BODY with VAR a fresh folder that is the only trusted root.
 The state folder and the facts cache are fresh too."
@@ -369,4 +374,183 @@ Without this check a recycled pid would stop the background compile for good."
             ((symbol-function 'tuned-eln-opt--clean-list) (lambda () (error "must not list"))))
     (should-error (tuned-eln-opt-clean) :type 'user-error)))
 
+(ert-deftest tuned-eln-opt-read-setq-rejects-circular-and-dotted-values ()
+  "A corrupt history value is ignored instead of breaking every later map."
+  (tuned-eln-opt-test--with-root root
+    (let ((file (tuned-eln-opt-test--write
+                 (expand-file-name "history" root)
+                 "(setq extended-command-history '#1=(a . #1#))\n")))
+      (should-not (tuned-eln-opt--read-setq file 'extended-command-history)))
+    (let ((file (tuned-eln-opt-test--write
+                 (expand-file-name "dotted" root)
+                 "(setq extended-command-history '(a . b))\n")))
+      (should-not (tuned-eln-opt--read-setq file 'extended-command-history)))
+    ;; A circular setq pair list must not loop either.
+    (let ((file (tuned-eln-opt-test--write
+                 (expand-file-name "circular" root)
+                 "#1=(setq a 1 . #1#)\n")))
+      (should-not (tuned-eln-opt--read-setq file 'a)))))
+
+(ert-deftest tuned-eln-opt-corrupt-failed-state-is-ignored ()
+  "A failed.eld of the wrong shape or with a loop gives an empty list."
+  (tuned-eln-opt-test--with-root root
+    (tuned-eln-opt-test--write
+     (tuned-eln-opt--state "failed.eld")
+     "(setq tuned-eln-opt-failed-list 42)\n")
+    (should-not (tuned-eln-opt--failed))
+    (tuned-eln-opt-test--write
+     (tuned-eln-opt--state "failed.eld")
+     "(setq tuned-eln-opt-failed-list '#1=(a . #1#))\n")
+    (should-not (tuned-eln-opt--failed))
+    ;; A list holding non-cons rows is filtered, not passed to `assoc'.
+    (tuned-eln-opt-test--write
+     (tuned-eln-opt--state "failed.eld")
+     "(setq tuned-eln-opt-failed-list '((\"/ok.el\" 1.0 \"boom\" \"12:00\") junk))\n")
+    (should (equal (tuned-eln-opt--failed)
+                   '(("/ok.el" 1.0 "boom" "12:00"))))))
+
+(ert-deftest tuned-eln-opt-rows-follow-the-scope ()
+  "Rows are built only from the scopes that are enabled."
+  (tuned-eln-opt-test--with-root root
+    (let ((file (tuned-eln-opt-test--write
+                 (expand-file-name "m.el" root)
+                 "(defun tuned-eln-row-a () nil)\n(defun tuned-eln-row-b () nil)\n"))
+          (history (expand-file-name "history" root)))
+      (load file nil t)
+      (with-temp-file history
+        (prin1 '(setq extended-command-history
+                      '("tuned-eln-row-a" "tuned-eln-row-b"))
+               (current-buffer)))
+      (let ((savehist-file history)
+            (tuned-eln-opt-scope '(savehist packages)))
+        (should (= (length (tuned-eln-opt--rows)) 2))
+        (should (equal (tuned-eln-opt--history-sources) (list file)))
+        (should (seq-every-p (lambda (row) (equal (cadr row) file))
+                             (tuned-eln-opt--rows))))
+      (let ((tuned-eln-opt-scope nil))
+        (should-not (tuned-eln-opt--rows))))))
+
+(ert-deftest tuned-eln-opt-report-text-lists-a-source-and-its-status ()
+  "The report names a trusted source, its status and the scope."
+  (tuned-eln-opt-test--with-root root
+    (let ((file (tuned-eln-opt-test--write
+                 (expand-file-name "report-me.el" root)
+                 "(defun tuned-eln-report-me () nil)\n"))
+          (history (expand-file-name "history" root)))
+      (load file nil t)
+      (with-temp-file history
+        (prin1 '(setq extended-command-history '("tuned-eln-report-me"))
+               (current-buffer)))
+      (let* ((savehist-file history)
+             (tuned-eln-opt-scope '(savehist packages))
+             (text (tuned-eln-opt--report-text)))
+        (should (string-match-p "tuned-eln-opt report" text))
+        (should (string-match-p "report-me" text))
+        (should (string-match-p "1 source(s)" text))
+        (should (string-match-p "Scope (tuned-eln-opt-scope): (savehist packages)" text))
+        (should-not (string-match-p "Not yet compiled:" text))))))
+
+(ert-deftest tuned-eln-opt-show-report-uses-the-marker-and-strips-cr ()
+  "Only the text after the child's marker is shown, with Windows CRs removed."
+  (let ((buf (get-buffer-create "*tuned-eln-opt-test-report*")))
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'tuned-spinner-mode-line-stop) #'ignore))
+            (tuned-eln-opt--show-report
+             buf "noise\n<<XL-ELN-OPT-REPORT>>\nhello\r\nworld\r\n")
+            (with-current-buffer buf
+              (should (equal (buffer-string) "hello\nworld\n")))))
+      (kill-buffer buf)))
+  (let ((buf (get-buffer-create "*tuned-eln-opt-test-report*")))
+    (unwind-protect
+        (progn
+          (cl-letf (((symbol-function 'tuned-spinner-mode-line-stop) #'ignore))
+            (tuned-eln-opt--show-report buf "child failed\n")
+            (with-current-buffer buf
+              (should (string-prefix-p "The report failed:" (buffer-string))))))
+      (kill-buffer buf))))
+
+(ert-deftest tuned-eln-opt-child-args-load-the-profile-and-protect-state ()
+  "A child loads the profile and sends every state file to the null device."
+  (let ((user-emacs-directory (file-name-as-directory
+                               (make-temp-file "tuned-eln-profile-" t))))
+    (unwind-protect
+        (let ((args (tuned-eln-opt--child-args "--eval" "(ignore)")))
+          (should (stringp (car args)))
+          (should (member "--init-directory" args))
+          (should (member (expand-file-name "early-init.el" user-emacs-directory)
+                          args))
+          (should (member (expand-file-name "init.el" user-emacs-directory)
+                          args))
+          (should (seq-some (lambda (arg)
+                              (and (stringp arg)
+                                   (string-match-p "savehist-file null-device" arg)))
+                            args)))
+      (delete-directory user-emacs-directory t))))
+
+(ert-deftest tuned-eln-opt-compile-file-enforces-the-trusted-roots ()
+  "An untrusted file is refused; a trusted one is passed to a forced child."
+  (tuned-eln-opt-test--with-root root
+    (let ((file (tuned-eln-opt-test--write (expand-file-name "ok.el" root) ";;; ok\n"))
+          (outside (make-temp-file "tuned-eln-outside-" nil ".el"))
+          spawned)
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'tuned-eln-opt--spawn)
+                       (lambda (files force)
+                         (setq spawned (list files force))
+                         :spawned)))
+              (should (eq (tuned-eln-opt-compile-file file) :spawned))
+              (should (equal spawned (list (list file) t))))
+            (should-error (tuned-eln-opt-compile-file outside) :type 'user-error))
+        (delete-file outside)))))
+
+(ert-deftest tuned-eln-opt-compile-refuses-a-function-with-no-source ()
+  "An unknown function is a user error, and no child is started."
+  (let ((spawned nil))
+    (cl-letf (((symbol-function 'tuned-eln-opt--source-of-symbol) #'ignore)
+              ((symbol-function 'tuned-eln-opt--spawn)
+               (lambda (&rest _) (setq spawned t))))
+      (should-error (tuned-eln-opt-compile 'tuned-no-such-function)
+                    :type 'user-error)
+      (should-not spawned))))
+
+(ert-deftest tuned-eln-opt-status-word-names-what-emacs-loads ()
+  "The status column says eln, elc, lisp, failed or skipped."
+  (tuned-eln-opt-test--with-root root
+    (let* ((src (tuned-eln-opt-test--write (expand-file-name "s.el" root) ";;; s\n"))
+           (elc (concat src "c")))
+      (should (equal (tuned-eln-opt--status-word '(native . "") src) "eln"))
+      (should (equal (tuned-eln-opt--status-word '(failed . "") src) "failed"))
+      (should (equal (tuned-eln-opt--status-word '(skip . "") src) "skipped"))
+      (should (equal (tuned-eln-opt--status-word '(todo . "") src) "lisp"))
+      (with-temp-file elc (insert "byte code"))
+      (set-file-times elc (time-add (file-attribute-modification-time
+                                     (file-attributes src)) 10))
+      (should (equal (tuned-eln-opt--status-word '(todo . "") src) "elc"))
+      (set-file-times elc (time-subtract (file-attribute-modification-time
+                                          (file-attributes src)) 10))
+      (should (equal (tuned-eln-opt--status-word '(todo . "") src) "lisp")))))
+
+(ert-deftest tuned-eln-opt-short-name-drops-folders-and-suffixes ()
+  "The report's name column is the base name without .el or .el.gz."
+  (should (equal (tuned-eln-opt--short-name "/a/b/foo.el") "foo"))
+  (should (equal (tuned-eln-opt--short-name "/a/b/foo.el.gz") "foo"))
+  (should (equal (tuned-eln-opt--short-name "plain") "plain")))
+
+(ert-deftest tuned-eln-opt-clean-list-without-a-cache-is-nil ()
+  "No eln cache means nothing to clean, not an error."
+  (let ((native-comp-eln-load-path '("/no/such/tuned-eln-cache/")))
+    (should-not (tuned-eln-opt--clean-list))))
+
+(ert-deftest tuned-eln-opt-advised-saved-tolerates-a-bad-file ()
+  "A saved advised list of the wrong shape gives no names."
+  (tuned-eln-opt-test--with-root root
+    (dolist (text '("(setq tuned-eln-opt-advised-list 42)\n"
+                    "(setq tuned-eln-opt-advised-list '#1=(a . #1#))\n"
+                    "(garbage"))
+      (tuned-eln-opt-test--write (tuned-eln-opt--state "advised.eld") text)
+      (should-not (tuned-eln-opt--advised-saved)))))
+
+(provide 'tuned-eln-opt-tests)
 ;;; tuned-eln-opt-tests.el ends here

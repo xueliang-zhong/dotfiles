@@ -91,7 +91,7 @@ hiding the others.")
   (if (tuned-async-live-p proc)
       (let ((buffer (tuned-async-buffer proc)))
         (if buffer (with-current-buffer buffer (buffer-string)) ""))
-    (or (process-get proc 'tuned-async-output) "")))
+    (or (and (processp proc) (process-get proc 'tuned-async-output)) "")))
 
 (defun tuned-async-exit-code (proc)
   "Return PROC's exit code, 124 after a timeout, or nil while running."
@@ -466,16 +466,34 @@ starts.  Jobs with no OWNER are never dropped this way."
             (progn
               (setq tuned-async--queue-table
                     (assoc-delete-all key tuned-async--queue-table))
-              (when (nth 2 entry) (funcall (nth 2 entry))))
+              ;; A drain handler is user code too; a broken one must not
+              ;; escape into a process sentinel or leave the caller confused.
+              (when (nth 2 entry)
+                (condition-case err
+                    (funcall (nth 2 entry))
+                  (error
+                   (message "tuned-async: drain handler failed: %s"
+                            (error-message-string err))))))
           (let ((done-called nil))
             (setf (nth 3 entry) t)
-            (let ((proc (funcall
-                         (car cell)
-                         (lambda ()
+            (let ((proc (condition-case err
+                            (funcall
+                             (car cell)
+                             (lambda ()
+                               (unless done-called
+                                 (setq done-called t)
+                                 (setf (nth 3 entry) nil)
+                                 (tuned-async--queue-start key))))
+                          (error
+                           ;; A job is user code.  Keep the queue alive: report
+                           ;; the error and let the next job run.  If the job
+                           ;; already called DONE, the queue has advanced.
+                           (message "tuned-async: queue job failed: %s"
+                                    (error-message-string err))
                            (unless done-called
-                             (setq done-called t)
                              (setf (nth 3 entry) nil)
-                             (tuned-async--queue-start key))))))
+                             (tuned-async--queue-start key))
+                           nil))))
               ;; A job that starts a process should return it, so that
               ;; clearing the queue can abort the running job.
               (when (and (processp proc) (not done-called))
@@ -496,45 +514,53 @@ THUNK returns a process; the job returns that process too."
   "Return a job trying THUNKS in order until one exits zero.
 Each thunk returns a process.  When the last attempt ends, call
 (ON-DONE PROC), then finish the job.  A cancelled task calls neither
-ON-DONE nor the next thunk.  ON-ATTEMPT, when given, is called with
-each process as it starts."
+ON-DONE nor the next thunk.  A thunk that signals is treated as an
+attempt that could not start, so the next command is still tried.
+ON-ATTEMPT, when given, is called with each process as it starts."
   (lambda (done)
     (let ((settled nil))
       (cl-labels
-          ((attempt (rest)
-             (let* ((last (null (cdr rest)))
-                    (proc (funcall (car rest))))
-               (when (and on-attempt (processp proc))
-                 (funcall on-attempt proc))
-               (if (not (processp proc))
-                   (if (not last)
-                       (attempt (cdr rest))
-                     (unless settled
-                       (setq settled t)
-                       (unwind-protect
-                           (when on-done (funcall on-done proc))
-                         (funcall done))))
-                 (tuned-async-on-exit
-                  proc
-                  (lambda (p)
-                    (if (and (not last)
-                             (/= 0 (or (tuned-async-exit-code p) 1)))
-                        (attempt (cdr rest))
-                      (unless settled
+          ((finish (proc)
+             (unless settled
+               (setq settled t)
+               (unwind-protect
+                   (when on-done (funcall on-done proc))
+                 (funcall done))))
+           (attempt (rest)
+             (if (null rest)
+                 ;; No command at all: there is nothing to run, but the
+                 ;; queue must still advance.
+                 (finish nil)
+               (let* ((last (null (cdr rest)))
+                      (proc (condition-case err
+                                (funcall (car rest))
+                              (error
+                               (message "tuned-async: attempt failed to start: %s"
+                                        (error-message-string err))
+                               nil))))
+                 (when (and on-attempt (processp proc))
+                   (funcall on-attempt proc))
+                 (if (not (processp proc))
+                     (if (not last)
+                         (attempt (cdr rest))
+                       (finish proc))
+                   (tuned-async-on-exit
+                    proc
+                    (lambda (p)
+                      (if (and (not last)
+                               (/= 0 (or (tuned-async-exit-code p) 1)))
+                          (attempt (cdr rest))
+                        (finish p))))
+                   (tuned-async-finally
+                    proc
+                    (lambda (p)
+                      ;; A normal end always reaches on-exit, so only a
+                      ;; cancelled task needs the queue advanced here.
+                      (when (and (not settled)
+                                 (eq (tuned-async-status p) 'cancelled))
                         (setq settled t)
-                        (unwind-protect
-                            (when on-done (funcall on-done p))
-                          (funcall done))))))
-                 (tuned-async-finally
-                  proc
-                  (lambda (p)
-                    ;; A normal end always reaches on-exit, so only a
-                    ;; cancelled task needs the queue advanced here.
-                    (when (and (not settled)
-                               (eq (tuned-async-status p) 'cancelled))
-                      (setq settled t)
-                      (funcall done))))
-                 proc))))
+                        (funcall done))))
+                   proc)))))
         (attempt thunks)))))
 
 (defun tuned-async-queue-size (key)

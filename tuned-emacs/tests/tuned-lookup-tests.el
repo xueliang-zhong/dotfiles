@@ -191,7 +191,7 @@ It must be nil: the module loads the library only when a page arrives.")
               ((symbol-function 'tuned-async-run)
                (lambda (&rest value) (setq args value))))
       (tuned-lookup-man "git"))
-    (should (equal '("/usr/bin/man" "git") (plist-get args :command)))
+    (should (equal '("/usr/bin/man" "--" "git") (plist-get args :command)))
     (should (eq (current-buffer) (plist-get args :owner)))
     (should (eq 'lookup (plist-get args :slot)))
     (should (= tuned-lookup-timeout (plist-get args :timeout)))
@@ -289,6 +289,64 @@ The page asks the window coordinator for its window."
   "Loading Evil after this module installs the lookup function."
   (require 'evil)
   (should (eq evil-lookup-func #'tuned-lookup)))
+
+(ert-deftest tuned-lookup-man-keeps-a-leading-hyphen-a-topic ()
+  "A topic such as --help is passed after `--', never as a man option."
+  (let (args)
+    (cl-letf (((symbol-function 'tuned-lookup-program-path)
+               (lambda () "/usr/bin/man"))
+              ((symbol-function 'tuned-spinner-mode-line-start) #'ignore)
+              ((symbol-function 'tuned-async-run)
+               (lambda (&rest value) (setq args value))))
+      (tuned-lookup-man "--help"))
+    (should (equal '("/usr/bin/man" "--" "--help")
+                   (plist-get args :command)))))
+
+(ert-deftest tuned-lookup-man-rejects-whitespace-only-topics ()
+  "A topic of spaces is no topic at all."
+  (cl-letf (((symbol-function 'tuned-lookup-program-path)
+             (lambda () "/usr/bin/man"))
+            ((symbol-function 'tuned-async-run)
+             (lambda (&rest _) (ert-fail "no process expected"))))
+    (should-error (tuned-lookup-man "   ") :type 'user-error)))
+
+(ert-deftest tuned-lookup-prefers-man-when-doc-first-is-off ()
+  "With `tuned-lookup-doc-first' nil, even a documented symbol goes to man."
+  (with-temp-buffer
+    (insert "car")
+    (goto-char (point-min))
+    (let ((tuned-lookup-doc-first nil)
+          (topic nil))
+      (cl-letf (((symbol-function 'describe-symbol)
+                 (lambda (&rest _) (ert-fail "help was not expected")))
+                ((symbol-function 'tuned-lookup-man)
+                 (lambda (value) (setq topic value))))
+        (tuned-lookup))
+      (should (equal topic "car")))))
+
+(ert-deftest tuned-lookup-program-path-ignores-empty-settings ()
+  "An empty or whitespace program name resolves to no program."
+  (dolist (value '("" "   " nil))
+    (let ((tuned-lookup-program nil))
+      (setq tuned-lookup-program value)
+      (should-not (tuned-lookup-program-path)))))
+
+(ert-deftest tuned-lookup-finish-reports-a-nonzero-page-output ()
+  "A failing man command shows what it printed instead of opening a page."
+  (let ((messages nil))
+    (cl-letf (((symbol-function 'tuned-spinner-mode-line-stop) #'ignore)
+              ((symbol-function 'message)
+               (lambda (fmt &rest args) (push (apply #'format fmt args) messages)))
+              ((symbol-function 'tuned-lookup--show)
+               (lambda (&rest _) (ert-fail "no page expected"))))
+      (tuned-lookup--finish "git" "man: no such page\n" 16))
+    (should (equal messages '("man: no such page")))))
+
+(ert-deftest tuned-lookup-revert-requires-a-topic ()
+  "`g' in a buffer that is not a lookup page explains itself."
+  (with-temp-buffer
+    (let ((tuned-lookup--topic nil))
+      (should-error (tuned-lookup-revert) :type 'user-error))))
 
 (provide 'tuned-lookup-tests)
 

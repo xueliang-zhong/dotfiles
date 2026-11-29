@@ -514,5 +514,115 @@
     (tuned-async-queue-clear key)
     (should-not (tuned-async-queue-busy-p key))))
 
+(ert-deftest tuned-async-queue-survives-a-job-that-signals ()
+  "A job that signals is reported; the next job still runs and the queue drains."
+  (let* ((key (cons (current-buffer) 'broken-job))
+         (ran nil)
+         (drains 0))
+    (let ((inhibit-message t))
+      (tuned-async-queue-push
+       key (lambda (_done) (error "job blew up")))
+      (tuned-async-queue-push
+       key (lambda (done) (setq ran t) (funcall done))
+       (lambda () (cl-incf drains))))
+    (should ran)
+    (should (= drains 1))
+    (should-not (tuned-async-queue-busy-p key))
+    (should (= (tuned-async-queue-size key) 0))))
+
+(ert-deftest tuned-async-queue-survives-a-broken-drain-handler ()
+  "An ON-DRAIN that signals does not break the next use of the queue."
+  (let* ((key (cons (current-buffer) 'broken-drain))
+         (second nil))
+    (let ((inhibit-message t))
+      (tuned-async-queue-push
+       key (lambda (done) (funcall done))
+       (lambda () (error "drain blew up")))
+      (tuned-async-queue-push
+       key (lambda (done) (setq second t) (funcall done))))
+    (should second)
+    (should-not (tuned-async-queue-busy-p key))))
+
+(ert-deftest tuned-async-attempts-with-no-commands-finishes-the-job ()
+  "An empty attempt list calls ON-DONE with nil and advances the queue."
+  (let* ((key (cons (current-buffer) 'no-attempts))
+         (done-called nil)
+         (proc-sentinel 'unset))
+    (tuned-async-queue-push
+     key
+     (tuned-async-attempts
+      nil
+      (lambda (proc) (setq proc-sentinel proc)))
+     (lambda () (setq done-called t)))
+    (should done-called)
+    (should-not proc-sentinel)
+    (should-not (tuned-async-queue-busy-p key))))
+
+(ert-deftest tuned-async-attempts-tries-the-next-command-after-a-start-error ()
+  "A command that cannot start is skipped like a command that exits non-zero."
+  (let* ((key (cons (current-buffer) 'start-error))
+         (tried nil)
+         (output nil))
+    (let ((inhibit-message t))
+      (tuned-async-queue-push
+       key
+       (tuned-async-attempts
+        (list (lambda () (push 'broken tried) (error "cannot start"))
+              (lambda ()
+                (push 'good tried)
+                (tuned-async-start '("sh" "-c" "printf recovered"))))
+        (lambda (proc) (setq output (tuned-async-output proc))))))
+    (should (tuned-async-test--wait
+             (lambda () (not (tuned-async-queue-busy-p key)))))
+    (should (equal (nreverse tried) '(broken good)))
+    (should (equal output "recovered"))))
+
+(ert-deftest tuned-async-enqueue-with-no-attempts-still-reports-empty-output ()
+  "A job with no attempts calls its normal ON-DONE with empty output, not nil."
+  (let* ((key (cons (current-buffer) 'empty-enqueue))
+         (done nil))
+    (tuned-async-enqueue
+     key
+     (list :attempts nil
+           :on-done (lambda (output code) (setq done (list output code)))))
+    (should (equal done '("" nil)))
+    (should-not (tuned-async-queue-busy-p key))))
+
+(ert-deftest tuned-async-queue-reports-the-running-process-and-length ()
+  "The explicit-key queue exposes its running process and waiting count."
+  (let* ((key (cons (current-buffer) 'inspect))
+         (proc (tuned-async-start '("sleep" "0.3")))
+         (first t))
+    (unwind-protect
+        (progn
+          (tuned-async-queue-push
+           key (lambda (done)
+                 (tuned-async-finally proc (lambda (_p) (funcall done)))
+                 proc))
+          (tuned-async-queue-push key (lambda (done) (funcall done)))
+          (should (eq (tuned-async-queue-running key) proc))
+          (should (= (tuned-async-queue-length key 0) 1))
+          (should (= (tuned-async-queue-size key) 1))
+          (should (tuned-async-queue-busy-p key))
+          (setq first nil)
+          (should (tuned-async-test--wait
+                   (lambda () (not (tuned-async-queue-busy-p key)))))
+          (should-not (tuned-async-queue-running key))
+          (should (= (tuned-async-queue-length key) 0)))
+      (when first (tuned-async-abort proc))
+      (tuned-async-queue-clear key))))
+
+(ert-deftest tuned-async-timeout-keeps-one-timer ()
+  "Asking for a timeout twice does not replace the timer already armed."
+  (let ((proc (tuned-async-start '("sleep" "5"))))
+    (unwind-protect
+        (progn
+          (tuned-async-timeout proc 10)
+          (let ((timer (process-get proc 'tuned-async-timeout-timer)))
+            (should (timerp timer))
+            (tuned-async-timeout proc 10)
+            (should (eq timer (process-get proc 'tuned-async-timeout-timer)))))
+      (tuned-async-abort proc))))
+
 (provide 'tuned-async-tests)
 ;;; tuned-async-tests.el ends here
