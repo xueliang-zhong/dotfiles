@@ -6,6 +6,19 @@
   the repository) stops a running push, pull, fetch or other Git write, for
   example when GitHub cannot be reached; `C-u` also drops the waiting ones.
 
+- Added `lisp/tuned-lookup.el`: `K` (Evil's `evil-lookup`) no longer uses
+  `woman`, which formats a page synchronously and prompts for the topic. The
+  word at point, or the active region, is the topic: a documented Emacs Lisp
+  symbol opens `describe-symbol` at once, and anything else is fetched as a
+  man page in the background through `tuned-async`, with the shared spinner,
+  a timeout, cancellation of a newer request, and no window until the page
+  arrives. `Man-fontify-manpage` supplies overstrikes and cross-reference
+  buttons; the page is read-only, and `g` fetches it again.
+  `tuned-lookup-man` always searches a man page. Loading `man.el` for the
+  renderer runs `man -k apropos` at load time; the module answers that
+  probe up front, so the first page appears in well under a second
+  instead of freezing Emacs for the seconds the probe takes on macOS.
+  See `doc/tuned-lookup.md`.
 - Added `lisp/tuned-completion.el`: a Vim-like completion with a small
   menu. Evil's C-n/C-p insert and cycle; TAB cycles too while the menu is
   open, Up/Down work like C-p/C-n, and RET accepts the highlighted candidate

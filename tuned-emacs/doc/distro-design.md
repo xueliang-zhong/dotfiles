@@ -65,7 +65,7 @@ tuned-emacs/
 │   ├── tuned-key-bindings.el
 │   ├── tuned-git-core.el  tuned-git-show.el  tuned-git-status.el  tuned-git-commands.el
 │   ├── tuned-dired.el  tuned-tagbar.el  tuned-org-babel-async.el
-│   ├── tuned-consult-spinner.el  tuned-consult-spell.el
+│   ├── tuned-consult-spinner.el  tuned-consult-spell.el  tuned-lookup.el
 │   ├── tuned-eln-opt.el
 │   └── tuned-perf-trace.el  tuned-perf-probes.el
 ├── configs/                  Starting point for users, and the author's files

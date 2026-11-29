@@ -121,6 +121,18 @@ Asynchronous consult lists such as `consult-ripgrep` and `consult-find` show a s
 
 Details: [tuned-tagbar.md](tuned-tagbar.md).
 
+## Lookup: `lisp/tuned-lookup.el`
+
+Evil's `K` calls `evil-lookup-func`; Evil's default is `woman`, which formats a man page inside Emacs synchronously and prompts for the topic. `tuned-lookup` replaces it with a lookup that takes the word at point (or the active region), never prompts and never blocks.
+
+- A documented Emacs Lisp function, macro, variable or face opens `describe-symbol` at once. Anything else is fetched as a man page with `tuned-async-run`, in the background, with the shared mode-line spinner and a 10 s timeout.
+- No window opens until the page arrives, so a word with no man page only prints one message. `tuned-lookup-man` forces the man page for a word that is also a symbol.
+- The page is inserted into `*lookup: TOPIC*`, a read-only `special-mode` buffer; `Man-fontify-manpage` removes overstrikes and makes cross references buttons, and `g`/`q` refetch/quit.
+- `man.el` loads with the first page. Its load-time `man -k apropos` probe is skipped by pre-binding `Man-man-k-flags`, so the first `K` does not freeze Emacs for seconds.
+- A second `K` replaces the request in flight, and killing the source buffer cancels it.
+
+Details: [tuned-lookup.md](tuned-lookup.md).
+
 ## Spell checking: `lisp/tuned-consult-spell.el`
 
 A consult front-end over the ispell-compatible checker that is installed: `aspell`, `hunspell` or `ispell`. The list behaves like `consult-line`: results appear when the asynchronous scan finishes, typing narrows them, preview follows the selection, and `RET` jumps.

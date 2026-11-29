@@ -61,6 +61,7 @@
 (with-eval-after-load 'org
   (require 'tuned-org-babel-async))
 (require 'tuned-consult-spinner)
+(require 'tuned-lookup)          ; K, without WoMan's synchronous formatting
 (require 'tuned-eln-opt)
 (tuned-eln-opt-arm)
 
