@@ -78,15 +78,9 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
         (tuned-home--insert-centered line 'fixed-pitch)))))
 
 (defun tuned-home--insert-head ()
-  "Insert the logo, the greeting and the guide link."
+  "Insert the logo and the greeting."
   (tuned-home--insert-logo)
   (tuned-home--insert-centered "Welcome to Tuned Emacs!" 'tuned-home-greeting))
-
-(defun tuned-home--open-readme ()
-  "Open the distribution's README.md, read-only."
-  (let ((readme (expand-file-name "../README.md"
-                                  (file-name-directory tuned-home-logo-file))))
-    (find-file-read-only readme)))
 
 (defun tuned-home--insert-recent ()
   "Insert the recent files, each with the digit that opens it."
