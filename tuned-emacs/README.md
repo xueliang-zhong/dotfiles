@@ -5,11 +5,11 @@ excellent [Crafted Emacs](https://github.com/SystemCrafters/crafted-emacs).
 
 Measured on a MacBook Air M1:
 
-| Metric                            |                  Result |
-|-----------------------------------|------------------------:|
-| Distribution installation time    |                    30 s |
-| Emacs startup                     | 1.5 s cold / 0.9 s warm |
-| UI block of asynchronous commands |            under 100 ms |
+| Metric                            |                Result |
+|-----------------------------------|----------------------:|
+| Distro installation time    |                  32 s |
+| emacs-init-time                   | 1.0s cold / 0.5s warm |
+| UI block of asynchronous commands |          under 100 ms |
 
 **Main features and principles:**
 

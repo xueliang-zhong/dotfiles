@@ -276,9 +276,16 @@ process is marked cancelled here.
 (fn TASK)" t)
 (autoload 'tuned-jobs-acknowledge "tuned-jobs"
 "Mark every finished failure as seen, so the mode line stops showing it." t)
+(autoload 'tuned-jobs-clear-history "tuned-jobs"
+"Forget every finished task, keeping the queued and running ones.
+A log buffer that is not on screen is killed with its task.  This also
+clears `!N': the failures it counted are gone from the registry." t)
 (autoload 'tuned-jobs "tuned-jobs"
 "Show running, queued and recent asynchronous tasks.
-A failure stays marked in the mode line until this list has shown it." t)
+The buffer opens with the counts, the queues and the child pool, then
+groups the tasks into running and queued, failures and recent; a failure
+keeps its exit code and the last line of its output.
+A failure stays marked in the mode line until this buffer has shown it." t)
 (register-definition-prefixes "tuned-jobs" '("tuned-jobs-"))
 
 
