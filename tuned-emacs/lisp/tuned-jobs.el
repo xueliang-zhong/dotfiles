@@ -392,12 +392,6 @@ process is marked cancelled here."
   "Return every registered task, newest first."
   tuned-jobs--tasks)
 
-(defun tuned-jobs-summary ()
-  "Return the one-line counts that open the dashboard.
-The home screen and any other caller can show the state of the registry
-without opening or drawing `*Tuned Jobs*'."
-  (string-trim (tuned-jobs--summary-line)))
-
 (defun tuned-jobs--unseen-failures ()
   "Return the number of failed tasks that have not been seen."
   (seq-count (lambda (task)
@@ -477,15 +471,9 @@ A running task may be stalled; a finished one carries its exit code."
           'keymap tuned-jobs--indicator-keymap)
          " "))))))
 
-(defvar tuned-jobs-change-hook nil
-  "Functions called after the registry changes.
-They run with no arguments whenever a task starts, ends, stalls or is
-acknowledged; `tuned-home' redraws its counts from this.")
-
 (defun tuned-jobs--update-indicator ()
-  "Redraw the mode line indicator and tell the interested buffers."
-  (force-mode-line-update t)
-  (run-hooks 'tuned-jobs-change-hook))
+  "Redraw the mode line indicator."
+  (force-mode-line-update t))
 
 (defun tuned-jobs--register-unknown (process)
   "Register PROCESS as a speculative task and return it.

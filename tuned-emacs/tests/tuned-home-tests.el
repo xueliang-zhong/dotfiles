@@ -76,23 +76,18 @@
       (should (string-match-p "second.txt" (buffer-string)))
       (should-not (string-match-p "first.txt" (buffer-string))))))
 
-(ert-deftest tuned-home-shows-zero-jobs-before-the-registry-loads ()
-  "The link already carries the empty registry's counts at startup."
-  (cl-letf (((symbol-function 'featurep)
-             (lambda (feature &rest _) (not (eq feature 'tuned-jobs)))))
-    (should (equal "Tuned Jobs — 0 running · 0 queued · 0 failures"
-                   (tuned-home--jobs-label)))))
+(ert-deftest tuned-home-shows-the-job-link-without-counts ()
+  "The link is the name alone, so the screen never redraws for a task."
+  (should (equal "Tuned Jobs" (tuned-home--jobs-label))))
 
 (ert-deftest tuned-home-links-to-the-task-list ()
-  "The home screen shows the task counts and a link that opens the list."
-  (require 'tuned-jobs)
+  "The home screen has a `Tuned Jobs' link that opens the list."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p
-               "Tuned Jobs — [0-9]+ running · [0-9]+ queued · [0-9]+ failures?"
-               (buffer-string)))
+      (should (string-match-p "Background      Tuned Jobs\\([ \t]*\\)$"
+                              (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Tuned Jobs — ")
+      (search-forward "Tuned Jobs")
       (let ((button (button-at (match-beginning 0)))
             called)
         (should button)

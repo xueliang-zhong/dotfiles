@@ -7,9 +7,9 @@
 
 ;;; Commentary:
 ;; The buffer Emacs opens on: the logo, a greeting, the recent files (keys 1
-;; to 9 open them), a few links, the background task counts with a link to
-;; `*Tuned Jobs*', and how long startup took.  It replaces Crafted's splash
-;; screen, keeping its look, so the distribution shows its own name.
+;; to 9 open them), a few links, a link to `*Tuned Jobs*', and how long
+;; startup took.  It replaces Crafted's splash screen, keeping its look, so
+;; the distribution shows its own name.
 ;;
 ;; The logo is hexagram 35, Jin (晋): Li, fire and the sun, over Kun, the
 ;; earth.  The sun stands for Li; the broken, narrowing lines below it, drawn
@@ -27,7 +27,6 @@
 (require 'evil nil t) ; optional: digit keys in normal and motion state
 
 (autoload 'tuned-jobs "tuned-jobs")
-(autoload 'tuned-jobs-summary "tuned-jobs")
 
 ;; ============================================================
 ;; Options
@@ -128,34 +127,11 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
 
 (defvar tuned-dotfiles)
 
-(defconst tuned-home--jobs-idle-summary
-  "0 running · 0 queued · 0 failures"
-  "The counts the link shows before `tuned-jobs' has loaded.
-The registry loads on its first task, not at startup; the home screen
-still says what an empty registry would say instead of waiting.")
-
 (defun tuned-home--jobs-label ()
   "Return the text of the home screen's link to `*Tuned Jobs*'.
-The counts come from `tuned-jobs' once it is loaded, and are the empty
-registry's counts before that, without loading it early."
-  (concat "Tuned Jobs — "
-          (if (featurep 'tuned-jobs)
-              (tuned-jobs-summary)
-            tuned-home--jobs-idle-summary)))
-
-(defun tuned-home--refresh-jobs ()
-  "Redraw the home screen in place when the task counts change.
-Keeps point, so a task ending does not move the user's cursor."
-  (let ((buffer (get-buffer tuned-home-buffer-name)))
-    (when (and (buffer-live-p buffer)
-               (get-buffer-window buffer t))
-      (with-current-buffer buffer
-        (when (derived-mode-p 'tuned-home-mode)
-          (let ((point (point)))
-            (tuned-home--draw)
-            (goto-char (min point (point-max)))))))))
-
-(add-hook 'tuned-jobs-change-hook #'tuned-home--refresh-jobs)
+The name alone: the buffer, not the home screen, carries the counts, so
+the home screen never has to redraw when a task starts or ends."
+  "Tuned Jobs")
 
 (defun tuned-home--insert-tail ()
   "Insert the quick links, the task link and the startup time."

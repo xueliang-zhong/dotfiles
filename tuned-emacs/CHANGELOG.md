@@ -48,7 +48,7 @@
   (running and queued, failures, recent successes).  A row adds the process
   id and the state with its exit code; a failure keeps the last line of its
   output, indented under the row.  The mode-line `⟳N`/`!N` tooltip names the
-  click, and `tuned-jobs-summary` returns the counts for other buffers.
+  click.
 - `M-x tuned-jobs-clear-history` forgets the finished tasks and their logs
   while keeping the queued and running ones; the `!N` goes with the failures
   it removes.  A finished `speculative` task is now dropped at once: the
@@ -59,9 +59,9 @@
   `M-x tuned-jobs` lists them as `Org block FILE:LINE`, `RET` shows the block's
   output buffer, and `k` stops the block exactly as `C-c C-k` does, writing
   `[cancelled]` into its results.
-- The home screen gained a `Background` row: the job counts from
-  `tuned-jobs-summary`, beside a `Tuned Jobs` link that opens `*Tuned Jobs*`.
-  The row redraws as tasks start and end, through `tuned-jobs-change-hook`.
+- The home screen gained a `Background` row with a `Tuned Jobs` link that
+  opens `*Tuned Jobs*`.  The link is the name alone: the counts stay in the
+  dashboard, so the home screen never redraws when a task starts or ends.
 - `C-c C-k` in the Git status buffer (`M-x tuned-git-status-cancel` anywhere in
   the repository) stops a running push, pull, fetch or other Git write, for
   example when GitHub cannot be reached; `C-u` also drops the waiting ones.

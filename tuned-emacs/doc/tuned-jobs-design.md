@@ -110,9 +110,9 @@ exit code and the last line of its output. On a row:
 `SPC a j` opens it. `M-x tuned-jobs-clear-history` forgets the finished
 tasks and their logs, keeping the queued and running work. `C-c C-k` in the
 Git status buffer stays as a shortcut for the same cancel. This gives every
-task one place to be found and stopped. The home screen repeats the counts
-beside a link to the same buffer and redraws them as tasks start and end, so
-the registry is visible before it is opened.
+task one place to be found and stopped. The home screen carries a link to the
+same buffer, so the registry is one keystroke away without putting its
+changing counts on a screen that is otherwise static.
 
 ### Policy table
 
