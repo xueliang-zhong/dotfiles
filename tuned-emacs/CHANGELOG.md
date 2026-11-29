@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `tuned-eln-opt` is opt-in now: `init.el` no longer requires or arms it, so
+  no background compile child is started by default. Enable it with
+  `(tuned-eln-opt-arm)` in `config.el`; its commands also load it on demand.
+  The idle timer re-checks `tuned-eln-opt-mode` when it fires, so setting the
+  mode to 0 in `config.el` after arming still stops the run (before, the
+  timer ignored the variable).
 - Garbage collection no longer interrupts redisplay: after startup the
   allocation budget is 256 MiB, and a one-second timer collects after a
   second of idle time, at most every five seconds.  A repeating idle timer

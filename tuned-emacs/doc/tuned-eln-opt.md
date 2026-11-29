@@ -1,13 +1,14 @@
 # tuned-eln-opt: background native compilation of what you use
 
-Status: implemented and in use. Code: `lisp/tuned-eln-opt.el`. There is no ERT suite for this module yet.
+Status: implemented, opt-in, tested. `init.el` does not load the module; enable the automatic run with `(tuned-eln-opt-arm)` in `config.el`, or call one of its commands. Code: `lisp/tuned-eln-opt.el`; tests: `tests/tuned-eln-opt-tests.el`.
 
 Emacs can native-compile your Lisp in two ways, and both are poor fits for a personal setup. Compiling everything that loads spends time and disk on code you rarely run. Letting the JIT compile on first use blocks the main thread while it works. `tuned-eln-opt` takes a third path: a child Emacs compiles, while you are idle, only the files behind the commands, modes and minor modes you actually use.
 
 ## When it runs
 
-- `tuned-eln-opt-arm` (called from `init.el`) starts one idle timer of `tuned-eln-opt-idle` seconds (default 5.0). It does nothing in batch, or when `tuned-eln-opt-mode` is 0.
-- The timer fires once per session. If no child from an earlier run is alive, it starts a child with `tuned-eln-opt-start`. The main Emacs reads no file for this: the child works out what there is to compile, and exits at once when there is nothing. This costs one background batch Emacs per session.
+- The module is opt-in: `init.el` neither loads nor arms it. `tuned-eln-opt-arm` (call it from `config.el`) starts one idle timer of `tuned-eln-opt-idle` seconds (default 5.0). It does nothing in batch, or when `tuned-eln-opt-mode` is 0.
+- The timer fires once per session. If no child from an earlier run is alive, it starts a child with `tuned-eln-opt-start`. The main Emacs reads no file for this: the child works out what there is to compile, and exits at once when there is nothing. This costs one background batch Emacs per session while it is enabled.
+- The timer checks `tuned-eln-opt-mode` again when it fires, so setting it to 0 in `config.el` after arming still stops the run.
 - There is no polling and no hook on your commands. The main Emacs compiles nothing itself.
 
 ## Where the sources come from
@@ -96,6 +97,5 @@ The default is all five, which is what tuned-eln-opt did before the option exist
 ## Known limits
 
 - Verified in batch: a fresh `require` of a distro file loads the native function once its `.elc` and `.eln` are in place. Not yet verified: the same after a GUI restart.
-- No ERT suite covers this module yet.
 - The minor-mode list changes only when savehist saves.
 - The idle check runs once per session. A long session is not re-checked until the next start.

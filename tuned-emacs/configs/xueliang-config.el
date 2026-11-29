@@ -182,8 +182,7 @@ left alone because a collection there would stall completion."
 ;; Kill ring survives restarts, like savehist keeps search history.  Text
 ;; properties are stripped before saving: propertized strings bloat the
 ;; history file and can fail to load.  Duplicate kills are not stored twice.
-;; Explicit on purpose: tuned-eln-opt reads the `history' file that
-;; savehist writes, so this must not depend on crafted's defaults.
+;; Explicit on purpose: savehist must not depend on crafted's defaults.
 (require 'savehist)
 (add-to-list 'savehist-additional-variables 'kill-ring)
 (add-hook 'savehist-save-hook

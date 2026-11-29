@@ -10,6 +10,10 @@
 ;;   M-x tuned-eln-opt-start    compile the files of your history, in a
 ;;                              child Emacs
 ;;
+;; This module is opt-in: `init.el' does not load it.  Enable the automatic
+;; run with `(tuned-eln-opt-arm)' in your `config.el'; the commands below work
+;; without it.
+;;
 ;; The child reads savehist and recentf (as data, never evaluated), turns the
 ;; commands and modes into their source files, and native-compiles each one
 ;; with `native-compile'.  Files that fail are recorded and skipped until their
@@ -561,15 +565,20 @@ would stop the background compile until the next reboot."
 (defun tuned-eln-opt--idle ()
   "The idle timer's function: start a child, once per session.  The main Emacs
 reads no file here; the child decides what there is to compile, and exits at
-once when there is nothing."
+once when there is nothing.  `tuned-eln-opt-mode' is checked again here, so
+setting it to 0 in `config.el' after `tuned-eln-opt-arm' still stops the run."
   (setq tuned-eln-opt--timer nil)
-  (unless (or tuned-eln-opt--checked (tuned-eln-opt--running-p))
+  (when (and (> tuned-eln-opt-mode 0)
+             (not tuned-eln-opt--checked)
+             (not (tuned-eln-opt--running-p)))
     (setq tuned-eln-opt--checked t)
     (tuned-eln-opt-start)))
 
 ;;;###autoload
 (defun tuned-eln-opt-arm ()
-  "When `tuned-eln-opt-mode' is 1: once per session, after
+  "Start the once-per-session background compile after an idle delay.
+Call this from `config.el' to enable the module; `init.el' does not.
+When `tuned-eln-opt-mode' is 1: once per session, after
 `tuned-eln-opt-idle' seconds of idle time, start a child that compiles
 what the history needs.  Does nothing in batch, or when the mode is 0."
   (when (and (> tuned-eln-opt-mode 0) (not noninteractive)

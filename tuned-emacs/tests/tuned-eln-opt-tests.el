@@ -301,6 +301,18 @@ Without this check a recycled pid would stop the background compile for good."
       (should (= starts 0))
       (should-not tuned-eln-opt--checked))))
 
+(ert-deftest tuned-eln-opt-idle-does-nothing-when-the-mode-is-off ()
+  "Setting the mode to 0 after arming still stops the run: the timer re-checks it."
+  (let ((tuned-eln-opt--timer nil)
+        (tuned-eln-opt--checked nil)
+        (tuned-eln-opt-mode 0)
+        (starts 0))
+    (cl-letf (((symbol-function 'tuned-eln-opt-start) (lambda () (cl-incf starts)))
+              ((symbol-function 'tuned-eln-opt--running-p) #'ignore))
+      (tuned-eln-opt--idle)
+      (should (= starts 0))
+      (should-not tuned-eln-opt--checked))))
+
 ;;; Cleaning
 
 (ert-deftest tuned-eln-opt-clean-keeps-the-trampolines ()

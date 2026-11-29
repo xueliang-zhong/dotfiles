@@ -64,8 +64,8 @@
   (require 'tuned-org-babel-async))
 (require 'tuned-consult-spinner)
 (require 'tuned-lookup)          ; K, without WoMan's synchronous formatting
-(require 'tuned-eln-opt)
-(tuned-eln-opt-arm)
+;; tuned-eln-opt is not loaded here: background native compilation is opt-in.
+;; Enable it with (tuned-eln-opt-arm) in your config.el.
 
 ;; ============================================================
 ;; The user's configuration
