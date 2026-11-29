@@ -313,6 +313,44 @@ Without this check a recycled pid would stop the background compile for good."
       (should (= starts 0))
       (should-not tuned-eln-opt--checked))))
 
+;;; Trampolines
+
+(ert-deftest tuned-eln-opt-sees-an-advised-primitive ()
+  "An advised C primitive is found through its advice wrapper."
+  (let ((native-comp-enable-subr-trampolines nil))
+    (unwind-protect
+        (progn
+          (advice-add 'car :around #'identity)
+          (should (memq 'car (tuned-eln-opt--advised-primitives))))
+      (advice-remove 'car #'identity))))
+
+(ert-deftest tuned-eln-opt-remembers-advised-names-across-sessions ()
+  "Names saved earlier are kept, and the names advised now are added."
+  (tuned-eln-opt-test--with-root root
+    (tuned-eln-opt-test--write
+     (tuned-eln-opt--state "advised.eld")
+     "(setq tuned-eln-opt-advised-list '(\"old-name\"))\n")
+    (cl-letf (((symbol-function 'tuned-eln-opt--advised-primitives)
+               (lambda () '(car))))
+      (should (equal (sort (tuned-eln-opt--advised-remember) #'string<)
+                     '("car" "old-name")))
+      (should (equal (sort (tuned-eln-opt--advised-saved) #'string<)
+                     '("car" "old-name"))))))
+
+(ert-deftest tuned-eln-opt-prebuilds-only-missing-trampolines ()
+  "A remembered primitive with a cached trampoline is not compiled again."
+  (tuned-eln-opt-test--with-root root
+    (tuned-eln-opt-test--write
+     (tuned-eln-opt--state "advised.eld")
+     "(setq tuned-eln-opt-advised-list '(\"car\" \"cdr\"))\n")
+    (let (compiled)
+      (cl-letf (((symbol-function 'tuned-eln-opt--trampoline-file)
+                 (lambda (name) (and (equal name "cdr") "/tmp/fake-cdr.eln")))
+                ((symbol-function 'comp-trampoline-compile)
+                 (lambda (sym) (push sym compiled) "/tmp/fake-car.eln")))
+        (should (= (tuned-eln-opt--prebuild-trampolines) 1))
+        (should (equal compiled '(car)))))))
+
 ;;; Cleaning
 
 (ert-deftest tuned-eln-opt-clean-keeps-the-trampolines ()

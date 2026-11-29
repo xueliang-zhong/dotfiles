@@ -73,6 +73,16 @@
 (when (fboundp 'tuned-crafted-load-modules)
   (tuned-protect "Crafted modules" #'tuned-crafted-load-modules))
 
+;; Crafted's modules set `load-prefer-newer' to t with
+;; `customize-set-variable', so a plain `setq' is undone when a theme is
+;; enabled (`custom-theme-recalc-variable' re-applies the customized value).
+;; Set it the same way.  A comment-only edit then does not reload the file as
+;; source on the next start, re-run its advice, and force a trampoline compile
+;; on the main thread.  Normal starts prefer the compiled files; TUNED_DEV=1
+;; keeps Crafted's behaviour while developing.  A change is active at the next
+;; start after `bin/tuned sync' (or after the idle child has compiled it).
+(customize-set-variable 'load-prefer-newer (equal (getenv "TUNED_DEV") "1"))
+
 ;; ============================================================
 ;; The distribution's modules
 ;; ============================================================
@@ -88,8 +98,9 @@
   (tuned-load-module 'tuned-org-babel-async))
 (tuned-load-module 'tuned-consult-spinner)
 (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
-;; tuned-eln-opt is not loaded here: background native compilation is opt-in.
-;; Enable it with (tuned-eln-opt-arm) in your config.el.
+(tuned-load-module 'tuned-eln-opt)    ; background native compilation, in a child
+(when (featurep 'tuned-eln-opt)
+  (tuned-protect "tuned-eln-opt-arm" #'tuned-eln-opt-arm))
 
 ;; ============================================================
 ;; The user's configuration

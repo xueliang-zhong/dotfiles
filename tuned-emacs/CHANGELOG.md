@@ -33,12 +33,17 @@
   the pull and relocks after a successful sync. Snapshots are full copies,
   not hard links, because package files can be rewritten in place. See
   `doc/recovery.md`.
-- `tuned-eln-opt` is opt-in now: `init.el` no longer requires or arms it, so
-  no background compile child is started by default. Enable it with
-  `(tuned-eln-opt-arm)` in `config.el`; its commands also load it on demand.
-  The idle timer re-checks `tuned-eln-opt-mode` when it fires, so setting the
-  mode to 0 in `config.el` after arming still stops the run (before, the
-  timer ignored the variable).
+- `tuned-eln-opt` is enabled again: `init.el` loads it and arms the idle run.
+  Normal starts now prefer the compiled `.elc`/`.eln`: Crafted sets
+  `load-prefer-newer` to t, and `init.el` sets it back to nil after Crafted's
+  modules, so a comment-only edit does not reload the file as source and
+  re-run its advice; `TUNED_DEV=1` keeps the source-preferring behaviour while
+  developing. The child remembers the advised C primitives in
+  `tuned-eln-opt/advised.eld` and builds a missing trampoline itself, so a
+  feature that advises a primitive after startup does not make the next start
+  compile it on the main thread. `startup-slow.log` lists the trampolines
+  built during a slow start. The idle timer re-checks `tuned-eln-opt-mode`
+  when it fires, so setting the mode to 0 after arming still stops the run.
 - Garbage collection no longer interrupts redisplay: after startup the
   allocation budget is 256 MiB, and a one-second timer collects after a
   second of idle time, at most every five seconds.  A repeating idle timer

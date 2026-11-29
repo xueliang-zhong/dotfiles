@@ -7,10 +7,10 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | File | Lines | Role |
 | --- | ---: | --- |
 | `early-init.el` | 11 | Put `lisp/` on `load-path`, load `tuned-early` |
-| `lisp/tuned-early.el` | 129 | Early startup settings, package archives |
+| `lisp/tuned-early.el` | 163 | Early startup settings, package archives |
 | `lisp/tuned-core.el` | 322 | Version, paths, progress reporting, fault isolation and `packages.lock` helpers |
 | `lisp/tuned-crafted.el` | 70 | Crafted's base, package sets and modules |
-| `init.el` | 118 | The manifest: packages and load order, each step protected |
+| `init.el` | 129 | The manifest: packages and load order, each step protected |
 | `configs/config.el` | 37 | Starting point for a user folder |
 | `configs/xueliang-config.el` | 551 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 376 | Spacemacs-style key bindings |
@@ -59,7 +59,7 @@ Settings for Org, dired, magit and others go inside `with-eval-after-load`, so t
 4. **Serial fallback** (`tuned-install-packages`). Anything still missing runs through `package-install`, one package at a time.
 5. If packages are still missing, the keyring is rebuilt and the archives are refreshed once more. If that fails too, startup reports the missing packages and, if none of the archives offers them, says so. If gpg is unusable, signature checks are turned off for that one startup.
 
-Packages are installed the normal way: `package.el` byte-compiles each package during installation, on both install paths (the serial fallback and the parallel fetch). Native compilation is left to `tuned-eln-opt`, which is opt-in and off by default; when enabled, it runs in the background after startup (see "Background compilation" in [README.md](../README.md)).
+Packages are installed the normal way: `package.el` byte-compiles each package during installation, on both install paths (the serial fallback and the parallel fetch). Native compilation is left to `tuned-eln-opt`, which runs in the background after startup (see "Background compilation" in [README.md](../README.md)).
 
 Built-in libraries such as `lua-mode` are not installed from the archive, because `package-installed-p` already reports them as installed. Emacs ships them with byte-compiled files, so there is nothing to copy.
 
@@ -85,16 +85,17 @@ Signature checks are not disabled for speed.
 
 ## Startup settings
 
-These are in `early-init.el`:
+These are startup settings, in `early-init.el` unless noted:
 
 - **GC**: the threshold is raised during startup and set back to 128 MB on `emacs-startup-hook`.
 - **Frame chrome**: the menu, tool and scroll bars are off before the first frame is drawn.
-- **Native compilation**: JIT compilation and package native compilation are off. Emacs's own core Lisp is native. Packages run as byte code and, when `tuned-eln-opt` is enabled (it is off by default), as native code after it compiles them. Advice on C primitives needs subr trampolines; `bin/tuned sync` builds them.
+- **Native compilation**: JIT compilation and package native compilation are off. Emacs's own core Lisp is native. Packages run as byte code and, after `tuned-eln-opt` has compiled them, as native code. Advice on C primitives needs subr trampolines; the idle child builds them, and `bin/tuned sync` builds them in batch.
+- **Source vs compiled files** (in `init.el`): Crafted sets `load-prefer-newer` to t while its modules load, so an edited `.el` wins over an older `.elc`. `init.el` sets it back to nil after Crafted, and normal starts use the compiled files. `TUNED_DEV=1` in the environment keeps Crafted's setting while developing, at the cost of loading edited sources and re-running their advice.
 - **Package directories** are per Emacs version (`elpa-31.1`), so byte or native output never mixes between versions.
 - **evil** and its companions come from MELPA. The NonGNU release 1.15.0 fails on Emacs 30 and later.
 - **`crafted-early-init-config`** is not loaded. It loads 37 more files (`url`, `auth-source`, `json`, `eieio`, `cus-edit` and others) on every start. The package archives and priorities it sets are written out directly in `early-init.el` instead.
 - **ffap** does not run the compiler at startup. The C header paths that ffap computes at load time run `gcc`, `clang` and `g++`; on macOS these are Xcode shims that occasionally stall. Two variables, `ffap-c-path` and `ffap-c++-path`, are predefined to `/usr/include` and `/usr/local/include`, so the `defvar` initialisers are skipped. The cost is that `#include <...>` lookups search only those two directories.
-- **Slow-start record.** Each finished load is timed. If startup takes longer than `tuned-slow-start-seconds` (3 s), the slowest stretches, recent `.eln` files, our own files loaded from source and the full load order are written to `~/.emacs.d/startup-slow.log`. Fast starts write nothing.
+- **Slow-start record.** Each finished load is timed. If startup takes longer than `tuned-slow-start-seconds` (3 s), the slowest stretches, recent `.eln` files, the trampolines built during the start, our own files loaded from source and the full load order are written to `~/.emacs.d/startup-slow.log`. Fast starts write nothing.
 
 Org files of at least 1 MB (`xueliang-org-big-buffer-size`, set in `configs/xueliang-utils.el`) open unfolded. Folding every heading costs about 340 ms on a 5 MB file with 12000 headings. A `#+STARTUP:` line in the file still overrides this. org-indent-mode stays on for these files.
 

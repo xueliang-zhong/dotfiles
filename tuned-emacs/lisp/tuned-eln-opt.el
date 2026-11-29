@@ -10,9 +10,10 @@
 ;;   M-x tuned-eln-opt-start    compile the files of your history, in a
 ;;                              child Emacs
 ;;
-;; This module is opt-in: `init.el' does not load it.  Enable the automatic
-;; run with `(tuned-eln-opt-arm)' in your `config.el'; the commands below work
-;; without it.
+;; `init.el' loads this module and arms the once-per-session idle run.  The
+;; child also builds the cached trampolines of advised C primitives, including
+;; primitives that were advised in an earlier session but are not loaded yet
+;; (see `tuned-eln-opt/advised.eld').
 ;;
 ;; The child reads savehist and recentf (as data, never evaluated), turns the
 ;; commands and modes into their source files, and native-compiles each one
@@ -46,6 +47,9 @@
 (declare-function tuned-perf--main-close "tuned-perf-trace" (slice &optional name args))
 (defvar savehist-additional-variables)
 (declare-function tuned-perf-follow-finish "tuned-perf-trace" ())
+(declare-function comp-trampoline-filename "comp-common" (subr-name))
+(declare-function comp-eln-load-path-eff "comp-common" ())
+(declare-function comp-trampoline-compile "comp" (subr-name))
 
 (defgroup tuned-eln-opt nil
   "Native-compile the files of your history in a child Emacs."
@@ -517,7 +521,9 @@ recorded too: it follows the marker between files (see
                            failed))))))
             (tuned-eln-opt--save-failed failed)
             (tuned-eln-opt--facts-save)
-            (message "tuned-eln-opt: %d compiled, %d todo, %d failed" done (length todo) (length failed))
+            (let ((trampolines (tuned-eln-opt--prebuild-trampolines)))
+              (message "tuned-eln-opt: %d compiled, %d todo, %d failed, %d trampolines"
+                       done (length todo) (length failed) trampolines))
             done)))
       (tuned-perf-follow-finish)
       (tuned-eln-opt--unlock))))
@@ -579,13 +585,95 @@ setting it to 0 in `config.el' after `tuned-eln-opt-arm' still stops the run."
 ;;;###autoload
 (defun tuned-eln-opt-arm ()
   "Start the once-per-session background compile after an idle delay.
-Call this from `config.el' to enable the module; `init.el' does not.
+`init.el' calls this for the profile; calling it again is harmless.
 When `tuned-eln-opt-mode' is 1: once per session, after
 `tuned-eln-opt-idle' seconds of idle time, start a child that compiles
 what the history needs.  Does nothing in batch, or when the mode is 0."
   (when (and (> tuned-eln-opt-mode 0) (not noninteractive)
              (not tuned-eln-opt--checked) (not (timerp tuned-eln-opt--timer)))
     (setq tuned-eln-opt--timer (run-with-idle-timer tuned-eln-opt-idle nil #'tuned-eln-opt--idle))))
+
+;;; ---- Trampolines: remembered advised primitives, built in the child ----
+
+;; A trampoline is named after the primitive alone, so once it is in the eln
+;; cache it stays valid across edits.  A new advice, or a cleaned cache, is
+;; what makes the main thread compile one (about a second).  The child loads
+;; the profile, so the advices that are installed at load time build their
+;; trampolines there; the list below covers the primitives that this session
+;; advised but the child does not load.
+
+(defun tuned-eln-opt--advised-primitives ()
+  "The C primitives that currently carry advice, as symbols."
+  (require 'nadvice)
+  (let (out)
+    (mapatoms
+     (lambda (sym)
+       (let ((fn (and (fboundp sym) (symbol-function sym))))
+         (when (advice--p fn)
+           (let ((base fn))
+             (while (advice--p base)
+               (setq base (advice--cdr base)))
+             (when (and (subrp base) (not (native-comp-function-p base)))
+               (push sym out)))))))
+    (nreverse out)))
+
+(defun tuned-eln-opt--advised-saved ()
+  "The advised primitive names saved by earlier sessions."
+  (let ((raw (tuned-eln-opt--read-setq
+              (tuned-eln-opt--state "advised.eld")
+              'tuned-eln-opt-advised-list)))
+    (mapcar (lambda (x) (if (symbolp x) (symbol-name x) x))
+            (and (listp raw) raw))))
+
+(defun tuned-eln-opt--advised-remember ()
+  "Add this Emacs's advised primitives to the saved list.
+Returns the union of the saved names and the names advised now."
+  (let* ((saved (tuned-eln-opt--advised-saved))
+         (now (mapcar #'symbol-name (tuned-eln-opt--advised-primitives)))
+         (new (seq-difference now saved)))
+    (when new
+      (make-directory tuned-eln-opt-state-dir t)
+      (with-temp-file (tuned-eln-opt--state "advised.eld")
+        (prin1 `(setq tuned-eln-opt-advised-list ',(delete-dups (append now saved)))
+               (current-buffer))))
+    (delete-dups (append now saved))))
+
+(defun tuned-eln-opt--trampoline-file (name)
+  "The cached trampoline file for NAME, or nil."
+  (require 'comp)
+  (let ((relative (comp-trampoline-filename name)))
+    (seq-find #'file-exists-p
+              (mapcar (lambda (dir) (expand-file-name relative dir))
+                      (comp-eln-load-path-eff)))))
+
+(defun tuned-eln-opt--prebuild-trampolines ()
+  "In the child: build a trampoline for each remembered primitive lacking one.
+A primitive that is advised in this process already has its trampoline: it
+was built or found when the profile loaded.  The rest are primitives that a
+later feature advised in an earlier session, so only the name is known.
+Returns the number built."
+  (let ((built 0))
+    (dolist (name (tuned-eln-opt--advised-remember))
+      (let ((sym (intern name)))
+        ;; A raw primitive is one that is not advised here; `advice-add' dealt
+        ;; with the advised ones while the profile loaded.
+        (when (and (fboundp sym)
+                   (subr-primitive-p (symbol-function sym))
+                   (not (tuned-eln-opt--trampoline-file name)))
+          (condition-case err
+              (progn
+                (comp-trampoline-compile sym)
+                (cl-incf built))
+            (error
+             (message "tuned-eln-opt: trampoline for %s failed: %s"
+                      name (error-message-string err)))))))
+    built))
+
+;; The child cannot run this hook (`tuned-eln-opt--quiet-child' clears it), so
+;; it calls `tuned-eln-opt--prebuild-trampolines' itself.  Batch runs (tests,
+;; sync) keep their hands off the user's state.
+(unless noninteractive
+  (add-hook 'kill-emacs-hook #'tuned-eln-opt--advised-remember))
 
 ;;; ---- The report: one line per history entry, what happens to it ----
 

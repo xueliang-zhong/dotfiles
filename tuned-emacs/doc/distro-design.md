@@ -135,9 +135,8 @@ init.el        → lisp/tuned-core.el             (paths, user folder, version)
 
 `init.el` keeps listing the features it requires, as today; that list is the
 manifest. A module with a minor mode is turned off in `config.el` with
-`(SOME-MODE -1)`, the same way it would be in Emacs itself. A module that is
-not loaded at all, such as `tuned-eln-opt`, is enabled from `config.el`
-instead, for example `(tuned-eln-opt-arm)`.
+`(SOME-MODE -1)`, the same way it would be in Emacs itself; for example
+`(tuned-windows-mode -1)`.
 
 ### Packages
 

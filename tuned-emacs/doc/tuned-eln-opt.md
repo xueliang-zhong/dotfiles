@@ -1,15 +1,16 @@
 # tuned-eln-opt: background native compilation of what you use
 
-Status: implemented, opt-in, tested. `init.el` does not load the module; enable the automatic run with `(tuned-eln-opt-arm)` in `config.el`, or call one of its commands. Code: `lisp/tuned-eln-opt.el`; tests: `tests/tuned-eln-opt-tests.el`.
+Status: implemented and enabled, and tested. `init.el` loads the module and arms the idle run; the commands below also work on their own. Code: `lisp/tuned-eln-opt.el`; tests: `tests/tuned-eln-opt-tests.el`.
 
 Emacs can native-compile your Lisp in two ways, and both are poor fits for a personal setup. Compiling everything that loads spends time and disk on code you rarely run. Letting the JIT compile on first use blocks the main thread while it works. `tuned-eln-opt` takes a third path: a child Emacs compiles, while you are idle, only the files behind the commands, modes and minor modes you actually use.
 
 ## When it runs
 
-- The module is opt-in: `init.el` neither loads nor arms it. `tuned-eln-opt-arm` (call it from `config.el`) starts one idle timer of `tuned-eln-opt-idle` seconds (default 5.0). It does nothing in batch, or when `tuned-eln-opt-mode` is 0.
-- The timer fires once per session. If no child from an earlier run is alive, it starts a child with `tuned-eln-opt-start`. The main Emacs reads no file for this: the child works out what there is to compile, and exits at once when there is nothing. This costs one background batch Emacs per session while it is enabled.
+- `init.el` loads the module and calls `tuned-eln-opt-arm`, which starts one idle timer of `tuned-eln-opt-idle` seconds (default 5.0). It does nothing in batch, or when `tuned-eln-opt-mode` is 0.
+- The timer fires once per session. If no child from an earlier run is alive, it starts a child with `tuned-eln-opt-start`. The main Emacs reads no file for this: the child works out what there is to compile, and exits at once when there is nothing. This costs one background batch Emacs per session.
 - The timer checks `tuned-eln-opt-mode` again when it fires, so setting it to 0 in `config.el` after arming still stops the run.
 - There is no polling and no hook on your commands. The main Emacs compiles nothing itself.
+- Normal starts prefer the compiled `.elc`/`.eln`: `init.el` sets `load-prefer-newer` to nil after Crafted's modules, which set it to t. With `TUNED_DEV=1` an edited `.el` is loaded as source again, for developing the distribution; a change without it becomes active after `bin/tuned sync` or after the idle child has compiled the file.
 
 ## Where the sources come from
 
@@ -49,8 +50,9 @@ A file opts out by setting `no-native-compile` or `no-byte-compile` to `t`. The 
 - For each file, in history order: follow the trace marker (see Tracing), make the `.elc` beside an `.el` if it is missing or older (Emacs uses an `.eln` only beside a `.elc` older than it, so a bare `.el` never picks the `.eln` up; `.elc` files are git-ignored), then `native-compile` to the `.eln` path given by `comp-el-to-eln-filename`. The file succeeds when the `.eln` exists afterwards. The `.eln` files of earlier contents of the same file are then deleted: the name is a hash of the path plus a hash of the content, so an edit would otherwise leave the old `.eln` behind.
 - A failure (an error, or no `.eln` written) is recorded with the source, its modification time, the reason and the time. The record is kept in `tuned-eln-opt/failed.eld` until the source changes.
 - Because the child loads the profile, advice added at load time makes Emacs build the trampolines of advised C primitives in the child, so the main Emacs does not build them on its first use.
+- The child remembers the primitives that were advised in any session in `tuned-eln-opt/advised.eld`. For each remembered primitive that is not advised in the child and has no cached trampoline, it calls `comp-trampoline-compile`, so a feature that advises a primitive after startup does not make the next start compile it on the main thread. A trampoline is named after the primitive alone, so a cached one survives edits to the files that advise it.
 
-The pid and failed-list folder is `tuned-eln-opt/` in the profile.
+The state folder, `tuned-eln-opt/` in the profile, holds the pid, the failed list, the planning facts and the advised-primitive list.
 
 ## Forcing a compile
 
@@ -97,5 +99,6 @@ The default is all five, which is what tuned-eln-opt did before the option exist
 ## Known limits
 
 - Verified in batch: a fresh `require` of a distro file loads the native function once its `.elc` and `.eln` are in place. Not yet verified: the same after a GUI restart.
+- The first advice on a primitive whose trampoline is not cached still compiles it on the main thread, about a second. The child cannot prevent that first one; it makes every later start use the cache. `startup-slow.log` lists the trampolines built during a slow start.
 - The minor-mode list changes only when savehist saves.
 - The idle check runs once per session. A long session is not re-checked until the next start.

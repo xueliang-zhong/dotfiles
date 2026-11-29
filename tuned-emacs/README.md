@@ -18,11 +18,11 @@ Measured on a MacBook Air M1:
 - Blocking operations are found with Perfetto trace analysis and fixed with
   asynchronous rewrites and configurations; see
   [reports/org-perf-tuning.md](reports/org-perf-tuning.md).
-- **Background native compilation (`tuned-eln-opt`), opt-in.** A child Emacs
+- **Background native compilation (`tuned-eln-opt`).** A child Emacs
   native-compiles the `.el` files used by the user's commands, modes and
   recent files, and builds the advice trampolines there, without blocking
-  the editor. It is off by default; enable it with `(tuned-eln-opt-arm)` in
-  `config.el`. See [Background compilation](#background-compilation) and
+  the editor. It runs once per session after an idle delay. See
+  [Background compilation](#background-compilation) and
   [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 - **Perfetto trace profiling.** `tuned-perf-trace` records commands, timers,
   process callbacks, GC, font-lock and redisplay frames (with jank and
@@ -97,9 +97,7 @@ folder of the dotfiles repository.
 ## Background compilation
 
 `tuned-eln-opt` native-compiles, in a child Emacs, the source files used by
-the user's history. It is not loaded at startup: enable it with
-`(tuned-eln-opt-arm)` in `config.el`. The commands below also load it on
-demand. The sources are the commands in savehist, the minor
+the user's history. The sources are the commands in savehist, the minor
 modes that were enabled, the major modes of the user's recent files, and
 the recent Emacs Lisp files. Each file is native-compiled only if it lies
 under a trusted folder (Emacs's library, the package folder, the profile,
@@ -107,9 +105,13 @@ or this distribution), and only if it does not opt out with
 `no-native-compile` or `no-byte-compile`. Files over 1 MB are skipped. A
 failed file is not retried until its source changes.
 
-- Once enabled, the child starts once per session, after five seconds of
-  idle time; it compiles only what is left, and exits at once when nothing
-  is. `tuned-eln-opt-mode` and `tuned-eln-opt-idle` change this.
+- The child starts once per session, after five seconds of idle time;
+  it compiles only what is left, and exits at once when nothing is.
+  `tuned-eln-opt-mode` and `tuned-eln-opt-idle` change this.
+- The child also builds the cached trampolines of advised C primitives. It
+  remembers primitives advised in earlier sessions in
+  `tuned-eln-opt/advised.eld`, so a feature that advises one after startup
+  does not make the next start compile its trampoline on the main thread.
 - `tuned-eln-opt-scope` chooses what is compiled by itself: commands,
   minor modes and recent files from the user's history, and the code from
   packages or from the distribution. All are on by default.
@@ -196,7 +198,7 @@ tuned-emacs/
 │   ├── tuned-package-fetch.el      Parallel download and signature check of packages
 │   ├── tuned-native-compile.el     Native-compile queue and its monitor
 │   ├── tuned-package-install.el    Asynchronous package installation
-│   ├── tuned-eln-opt.el            Background native compilation of what the user uses (opt-in)
+│   ├── tuned-eln-opt.el            Background native compilation of what the user uses
 │   ├── tuned-doctor.el             Health checks behind M-x tuned-doctor
 │   └── tuned-autoloads.el          Generated autoloads (do not edit)
 ├── bin/

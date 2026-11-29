@@ -157,7 +157,7 @@ penultimate step during initialization.
 
 (autoload 'tuned-eln-opt-arm "tuned-eln-opt"
 "Start the once-per-session background compile after an idle delay.
-Call this from `config.el' to enable the module; `init.el' does not.
+`init.el' calls this for the profile; calling it again is harmless.
 When `tuned-eln-opt-mode' is 1: once per session, after
 `tuned-eln-opt-idle' seconds of idle time, start a child that compiles
 what the history needs.  Does nothing in batch, or when the mode is 0.")

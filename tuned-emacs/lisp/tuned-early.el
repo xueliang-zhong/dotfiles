@@ -51,6 +51,29 @@ Returns the file written, or nil."
                            (when (< age 86400)
                              (insert (format "  %7.0f s  %s\n" age (file-name-nondirectory f)))))))
                      comp-loaded-comp-units-h))
+          ;; A trampoline compiled on the main thread is the block this log
+          ;; exists to find: list the ones written after this start began.
+          (let ((version (and (boundp 'comp-native-version-dir)
+                              comp-native-version-dir))
+                built)
+            (when (and version (boundp 'native-comp-eln-load-path))
+              (dolist (dir native-comp-eln-load-path)
+                (let ((d (expand-file-name version
+                                           (file-name-as-directory
+                                            (expand-file-name dir)))))
+                  (when (file-directory-p d)
+                    (dolist (f (directory-files d t "\\`subr--trampoline-.*\\.eln\\'"))
+                      (let ((mtime (float-time
+                                    (file-attribute-modification-time
+                                     (file-attributes f)))))
+                        (when (>= mtime (float-time before-init-time))
+                          (push (cons (file-name-nondirectory f) mtime) built))))))))
+            (when built
+              (insert "\nTrampolines built during this start (age):\n")
+              (dolist (b (sort built (lambda (a b) (< (cdr a) (cdr b)))))
+                (insert (format "  %7.0f s  %s\n"
+                                (float-time (time-subtract nil (cdr b)))
+                                (car b))))))
           (insert "\nOur files loaded from source:\n")
           (dolist (e events)
             (when (and (string-prefix-p (expand-file-name "tuned-emacs/" tuned-dotfiles) (cdr e))
@@ -93,7 +116,10 @@ Returns the file written, or nil."
 ;; own Lisp stays native (it ships compiled).  Advising a C primitive still
 ;; needs a "trampoline", compiled once on the main thread and cached in
 ;; eln-cache; `just emacs-check' builds them in batch, before a GUI start.
-(setq load-prefer-newer t)
+;; Crafted sets `load-prefer-newer' to t while its modules load, so an edited
+;; .el wins over an older .elc.  The effective setting is made in init.el,
+;; after Crafted: normal starts prefer compiled files, and TUNED_DEV=1 keeps
+;; the source-preferring behaviour while developing.
 (setq native-comp-jit-compilation nil  ; no on-the-fly compiles: they block the main thread
       package-native-compile nil          ; do not pre-compile packages nobody uses
       native-comp-async-report-warnings-errors 'silent)
