@@ -74,8 +74,47 @@
 (xueliang-idle-require 'org    0.5)
 (xueliang-idle-require 'eshell 1.0)
 
-;; Other useful things to do when idle
-(run-with-idle-timer 1800 t 'garbage-collect)
+;; Garbage collection: keep the allocation budget high while working and
+;; collect when idle.  tuned-early.el sets 128 MiB after startup; raise it
+;; here so a burst of typing does not collect in the middle of a redisplay.
+;; A regular timer checks whether Emacs has been idle for a second; a
+;; repeating idle timer is not enough, because it fires only once per idle
+;; stretch, so the five-second guard would postpone a collection forever.
+(defvar xueliang-gc-last-collection (float-time)
+  "Wall-clock time of the last garbage collection.")
+
+(defvar xueliang-gc-timer nil
+  "The repeating timer that collects garbage when Emacs is idle, or nil.")
+
+(defconst xueliang-gc-cons-threshold (* 256 1024 1024)
+  "Allocation budget while working, in bytes.")
+
+(defun xueliang-gc-note-collection ()
+  "Remember when the last collection finished."
+  (setq xueliang-gc-last-collection (float-time)))
+
+(defun xueliang-gc-raise-threshold ()
+  "Raise the allocation budget after startup."
+  (setq gc-cons-threshold xueliang-gc-cons-threshold))
+
+(defun xueliang-gc-collect-when-idle ()
+  "Collect garbage after a second of idle time, at most every five seconds.
+The timer that calls this runs every second; it does nothing while the user
+is typing, so a collection never interrupts a redisplay.  The minibuffer is
+left alone because a collection there would stall completion."
+  (let ((idle (current-idle-time)))
+    (when (and idle
+               (> (float-time idle) 1)
+               (not (active-minibuffer-window))
+               (> (- (float-time) xueliang-gc-last-collection) 5))
+      (garbage-collect))))
+
+(add-hook 'post-gc-hook #'xueliang-gc-note-collection)
+;; Append: tuned-early.el also sets the threshold from `emacs-startup-hook',
+;; and `add-hook' puts a new function at the front, so ours must come after.
+(add-hook 'emacs-startup-hook #'xueliang-gc-raise-threshold t)
+(setq xueliang-gc-timer
+      (run-with-timer 1 1 #'xueliang-gc-collect-when-idle))
 
 ;; ============================================================
 ;; Global Settings - Preserving your existing habits

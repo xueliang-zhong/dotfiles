@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Garbage collection no longer interrupts redisplay: after startup the
+  allocation budget is 256 MiB, and a one-second timer collects after a
+  second of idle time, at most every five seconds.  A repeating idle timer
+  fires only once per idle stretch, so the first attempt could skip a
+  collection forever; the old 30-minute timer almost never ran before a
+  natural collection.  See `reports/gc-perf-tuning.md`.
 - Window switches schedule a redraw of the newly selected window, so the
   cursor is painted without waiting for the next `j`/`k`.  The redraw runs
   from a zero-delay timer: `window-selection-change-functions` runs during
