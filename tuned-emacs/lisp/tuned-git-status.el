@@ -18,7 +18,8 @@
 ;; uses the same faces.  `p' opens a push menu like Magit's `Push <branch>
 ;; to': the labelled keymap is shown at once, without which-key's idle
 ;; delay, with `p' for the push remote, `u' for the upstream and `e' for
-;; anywhere else.
+;; anywhere else.  `C-c C-k' stops the running push, pull, fetch or other
+;; write (`C-u' also drops the waiting ones).
 ;;
 ;; The Git processes, the parsing and the write queue live in
 ;; tuned-git-core.el; the faces, the diff insertion and the commit view live in
@@ -664,6 +665,21 @@ background process cannot show, or creating a merge commit unasked."
            :action (format "Pulled %s" upstream)
            :progress (format "Pulling from %s" upstream)))))
 
+;;;###autoload
+(defun tuned-git-status-cancel (&optional all)
+  "Stop the Git operation running in the current repository.
+This is `C-c C-k' in the status buffer, and works from any file of the
+repository.  A push or fetch that hangs on a dead network is stopped,
+and the next queued operation starts.  With a prefix argument ALL, the
+waiting operations are dropped too."
+  (interactive "P")
+  (let ((root (or (and (derived-mode-p 'tuned-git-status-mode) default-directory)
+                  (locate-dominating-file default-directory ".git"))))
+    (unless root
+      (user-error "Not inside a Git repository"))
+    (unless (tuned-git-core-cancel root all)
+      (user-error "No Git operation is running"))))
+
 (defun tuned-git-status--push-menu (push upstream)
   "Return a push destination keymap.
 PUSH and UPSTREAM are the refs the menu shows next to `p' and `u'."
@@ -877,6 +893,7 @@ starts four processes instead of over fifty."
   "p" #'tuned-git-status-push
   "f" #'tuned-git-status-fetch
   "F" #'tuned-git-status-pull
+  "C-c C-k" #'tuned-git-status-cancel
   "RET" #'tuned-git-status-visit
   "<return>" #'tuned-git-status-visit)
 

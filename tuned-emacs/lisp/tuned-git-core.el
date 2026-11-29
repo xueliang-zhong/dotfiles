@@ -164,6 +164,28 @@ through `tuned-git-core-refresh'.  See `tuned-async-enqueue' for the queue."
                         (message "%s failed: %s" action (string-trim output)))))
      (or on-drain (lambda () (tuned-git-core-refresh root))))))
 
+(defun tuned-git-core-cancel (root &optional all)
+  "Stop the Git write running in ROOT's repository; return non-nil if one was.
+The next queued write then starts.  With ALL non-nil, the waiting writes
+are dropped too.  Stopping is polite: git and its helpers (ssh) get
+SIGTERM, and are killed only if they ignore it.  The status is refreshed
+once the process has gone, since a stopped pull may have changed files."
+  (let* ((key (tuned-git-core-queue-key root))
+         (running (tuned-async-queue-running key)))
+    (when running
+      (let ((waiting (tuned-async-queue-length key)))
+        (when all
+          ;; Keep the running job in the table so that its end drains the
+          ;; queue, which refreshes the status and ends the loader.
+          (let ((entry (assoc key tuned-async--queue-table)))
+            (setf (nth 1 entry) nil)))
+        (tuned-async-interrupt running)
+        (message "Git operation cancelled%s"
+                 (cond ((zerop waiting) "")
+                       (all (format "; dropped %d waiting" waiting))
+                       (t (format "; %d waiting will run" waiting)))))
+      t)))
+
 (defun tuned-git-core-write (job)
   "Queue JOB and refresh the repository's status when the queue drains."
   (tuned-git-core-enqueue job))

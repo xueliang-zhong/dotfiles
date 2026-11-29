@@ -125,6 +125,24 @@ it is done, as before.
 | status visible when `Gwrite` ends | one extra refresh | one refresh, from the drain |
 | two worktrees of one repository | separate indexes | separate queues |
 
+## Cancelling
+
+A push, pull or fetch on a dead network can block the queue for minutes.
+`tuned-git-core-cancel` stops the running job of a repository's queue
+(`tuned-git-status-cancel`, `C-c C-k`):
+
+- `tuned-async-interrupt` marks the task cancelled, so its `on-done` never
+  runs, then sends SIGTERM to its process group. Git removes its lock files
+  and `ssh` goes with it. A process that ignores SIGTERM is killed after
+  `tuned-async-interrupt-grace` seconds.
+- The queue advances only when the process has gone, so the next write cannot
+  meet a leftover lock.
+- The waiting jobs run next, or are dropped with `C-u`. The drain refreshes
+  the status, because a stopped pull may have changed files.
+
+The queue records the process of every attempt, not only the first, so a
+retry can be cancelled too.
+
 ## What does not join the queue
 
 - Reads: `status`, `diff`, `log`, `blame`, `show`. They take no write

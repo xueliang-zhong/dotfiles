@@ -33,6 +33,8 @@ Return the warning and error lines the compile printed, or nil."
   (let ((program (expand-file-name invocation-name invocation-directory))
         (form
          `(progn
+            ;; A stale .elc in lisp/ must not stand in for newer source.
+            (setq load-prefer-newer t)
             (setq package-user-dir ,package-user-dir)
             (package-activate-all)
             (add-to-list 'load-path ,tuned-compile-tests--lisp-dir)

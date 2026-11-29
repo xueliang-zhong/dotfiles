@@ -463,5 +463,56 @@
     (should (tuned-async-test--wait
              (lambda () (not (tuned-async-live-p proc)))))))
 
+;;; Interrupting
+
+(ert-deftest tuned-async-interrupt-stops-a-task-and-its-children ()
+  "The task is cancelled, its on-exit never runs, and its children die too."
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (let* ((pidfile (make-temp-file "tuned-interrupt-"))
+         (exits 0)
+         (finals 0)
+         (proc (tuned-async-start
+                (list "sh" "-c" (format "sleep 30 & echo $! > %s; wait" pidfile)))))
+    (unwind-protect
+        (progn
+          (tuned-async-on-exit proc (lambda (_p) (cl-incf exits)))
+          (tuned-async-finally proc (lambda (_p) (cl-incf finals)))
+          (should (tuned-async-test--wait
+                   (lambda () (> (file-attribute-size (file-attributes pidfile)) 0))))
+          (tuned-async-interrupt proc)
+          (should (eq (tuned-async-status proc) 'cancelled))
+          (should (tuned-async-test--wait-settled proc))
+          (let ((child (string-to-number
+                        (with-temp-buffer (insert-file-contents pidfile)
+                                          (buffer-string)))))
+            (should (tuned-async-test--wait
+                     (lambda () (not (eql 0 (signal-process child 0)))))))
+          (should (tuned-async-test--late-p (lambda () (= finals 1))))
+          (should (= exits 0)))
+      (delete-file pidfile))))
+
+(ert-deftest tuned-async-interrupt-kills-a-task-that-ignores-sigterm ()
+  "After the grace period a stubborn task is killed outright."
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (let* ((tuned-async-interrupt-grace 0.3)
+         (proc (tuned-async-start '("sh" "-c" "trap '' TERM; sleep 30"))))
+    (accept-process-output nil 0.2)
+    (tuned-async-interrupt proc)
+    (should (tuned-async-test--wait (lambda () (not (process-live-p proc)))))))
+
+(ert-deftest tuned-async-queue-knows-the-process-of-a-retry ()
+  "The running process of a queue is the attempt that runs now, not the first."
+  (let* ((key (cons (current-buffer) 'retry))
+         (first nil))
+    (tuned-async-enqueue
+     key (list :attempts '(("false") ("sleep" "30"))))
+    (setq first (tuned-async-queue-running key))
+    (should first)
+    (should (tuned-async-test--wait
+             (lambda () (let ((now (tuned-async-queue-running key)))
+                          (and now (not (eq now first)))))))
+    (tuned-async-queue-clear key)
+    (should-not (tuned-async-queue-busy-p key))))
+
 (provide 'tuned-async-tests)
 ;;; tuned-async-tests.el ends here

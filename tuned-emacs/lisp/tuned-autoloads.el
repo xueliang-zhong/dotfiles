@@ -200,6 +200,14 @@ The child loads this profile, so the trampolines of advice are built too." t)
 
 ;;; Generated autoloads from tuned-git-status.el
 
+(autoload 'tuned-git-status-cancel "tuned-git-status"
+"Stop the Git operation running in the current repository.
+This is `C-c C-k' in the status buffer, and works from any file of the
+repository.  A push or fetch that hangs on a dead network is stopped,
+and the next queued operation starts.  With a prefix argument ALL, the
+waiting operations are dropped too.
+
+(fn &optional ALL)" t)
 (autoload 'tuned-git-status "tuned-git-status"
 "Show the Git status and recent log of the current repository.
 With NO-DISPLAY, update the status buffer without showing it in a window.

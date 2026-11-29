@@ -276,6 +276,30 @@ task is left alone."
     (delete-process proc))
   proc)
 
+(defconst tuned-async-interrupt-grace 2
+  "Seconds `tuned-async-interrupt' waits before killing a task outright.")
+
+(defun tuned-async-interrupt (proc)
+  "Cancel PROC politely: ask it and its children to stop.  Return PROC.
+The status is `cancelled' at once, so no on-exit handler runs.  PROC's
+process group gets SIGTERM, which lets a program clean up after itself
+\(git removes its lock files); whatever is still alive after
+`tuned-async-interrupt-grace' seconds is killed.  The finally handlers
+run when the process has gone, so a queue starts its next job only then."
+  (when (tuned-async-live-p proc)
+    (process-put proc 'tuned-async-status 'cancelled)
+    (tuned-async--stop-timeout-timer proc)
+    ;; A negative pid names the process group, which holds the children
+    ;; (ssh under git push).  Windows has no groups: kill at once.
+    (if (and (not (eq system-type 'windows-nt))
+             (process-id proc)
+             (eql 0 (ignore-errors (signal-process (- (process-id proc)) 'TERM))))
+        (run-with-timer tuned-async-interrupt-grace nil
+                        (lambda ()
+                          (when (process-live-p proc) (delete-process proc))))
+      (delete-process proc)))
+  proc)
+
 (defun tuned-async-send (proc string)
   "Write STRING to PROC's standard input and return PROC."
   (when (process-live-p proc)
@@ -463,17 +487,20 @@ THUNK returns a process; the job returns that process too."
             proc)
         (funcall done)))))
 
-(defun tuned-async-attempts (thunks on-done)
+(defun tuned-async-attempts (thunks on-done &optional on-attempt)
   "Return a job trying THUNKS in order until one exits zero.
 Each thunk returns a process.  When the last attempt ends, call
 (ON-DONE PROC), then finish the job.  A cancelled task calls neither
-ON-DONE nor the next thunk."
+ON-DONE nor the next thunk.  ON-ATTEMPT, when given, is called with
+each process as it starts."
   (lambda (done)
     (let ((settled nil))
       (cl-labels
           ((attempt (rest)
              (let* ((last (null (cdr rest)))
                     (proc (funcall (car rest))))
+               (when (and on-attempt (processp proc))
+                 (funcall on-attempt proc))
                (if (not (processp proc))
                    (if (not last)
                        (attempt (cdr rest))
@@ -516,6 +543,13 @@ SLOT in BUFFER."
   (let ((buffer (or buffer (current-buffer))))
     (or (and (assoc key tuned-async--queue-table) t)
         (and (assoc (cons buffer key) tuned-async--queue-table) t))))
+
+(defun tuned-async-queue-running (key)
+  "Return the process of KEY's running job, or nil.
+KEY is an explicit queue key.  Nil also while the running job has no
+process."
+  (let ((running (nth 3 (assoc key tuned-async--queue-table))))
+    (and (processp running) running)))
 
 (defun tuned-async-queue-clear (key)
   "Drop KEY's waiting jobs and abort the running one when known."
@@ -654,7 +688,12 @@ command, and the queue moves on."
            (lambda (proc)
              (when on-done
                (funcall on-done (tuned-async-output proc)
-                        (tuned-async-exit-code proc)))))))
+                        (tuned-async-exit-code proc))))
+           ;; A retry is a new process: the queue must know which one runs,
+           ;; so that cancelling stops it.
+           (lambda (proc)
+             (let ((entry (assoc key tuned-async--queue-table)))
+               (when entry (setf (nth 3 entry) proc)))))))
     (tuned-async-queue-push
      key
      (lambda (done)

@@ -1289,3 +1289,83 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory repo t))))
 
+
+(ert-deftest tuned-git-cancel-stops-a-hanging-push-and-runs-the-next-job ()
+  "A push whose ssh never answers is stopped by cancel; the queue moves on."
+  (skip-unless (and (executable-find "git") (not (eq system-type 'windows-nt))))
+  (let* ((repo (tuned-test--git-repo))
+         (ssh (make-temp-file "tuned-hang-ssh-" nil ".sh" "#!/bin/sh\nexec sleep 30\n"))
+         (process-environment (cons (concat "GIT_SSH_COMMAND=" ssh) process-environment))
+         (messages nil)
+         (second-ran nil)
+         (key (tuned-git-core-queue-key repo)))
+    (set-file-modes ssh #o755)
+    (unwind-protect
+        (cl-letf (((symbol-function 'message)
+                   (lambda (fmt &rest args) (push (apply #'format fmt args) messages))))
+          (tuned-git-core-enqueue
+           (list :root repo :owner nil :action "Pushed"
+                 :attempts '(("push" "ssh://git@unreachable.invalid/repo.git" "HEAD")))
+           #'ignore)
+          (tuned-git-core-enqueue
+           (list :root repo :owner nil :action "Listed"
+                 :attempts '(("status" "--short"))
+                 :on-start (lambda () (setq second-ran t)))
+           #'ignore)
+          (let ((push (tuned-async-queue-running key))
+                (deadline (+ (float-time) 5)))
+            (should push)
+            (accept-process-output nil 0.5)
+            (should-not second-ran)
+            (should (tuned-git-core-cancel repo))
+            (while (and (tuned-async-queue-busy-p key) (< (float-time) deadline))
+              (accept-process-output nil 0.05))
+            (should-not (process-live-p push))
+            (should second-ran)
+            (should-not (tuned-async-queue-busy-p key))
+            (should (seq-some (lambda (m) (string-match-p "cancelled; 1 waiting will run" m))
+                              messages))
+            ;; A cancelled push reports no failure and no success.
+            (should-not (seq-some (lambda (m) (string-match-p "\\`Pushed" m)) messages))
+            (should-not (tuned-git-core-cancel repo))))
+      (tuned-async-queue-clear key)
+      (delete-file ssh)
+      (delete-directory repo t))))
+
+(ert-deftest tuned-git-cancel-with-all-drops-waiting-jobs ()
+  "With ALL, the waiting writes never start and the queue still drains once."
+  (skip-unless (and (executable-find "git") (not (eq system-type 'windows-nt))))
+  (let* ((repo (tuned-test--git-repo))
+         (ssh (make-temp-file "tuned-hang-ssh-" nil ".sh" "#!/bin/sh\nexec sleep 30\n"))
+         (process-environment (cons (concat "GIT_SSH_COMMAND=" ssh) process-environment))
+         (second-ran nil)
+         (drains 0)
+         (key (tuned-git-core-queue-key repo)))
+    (set-file-modes ssh #o755)
+    (unwind-protect
+        (progn
+          (dolist (job (list (list :attempts '(("fetch" "ssh://git@unreachable.invalid/r.git")))
+                             (list :attempts '(("status"))
+                                   :on-start (lambda () (setq second-ran t)))))
+            (tuned-git-core-enqueue
+             (append (list :root repo :owner nil :action "x") job)
+             (lambda () (cl-incf drains))))
+          (should (tuned-git-core-cancel repo t))
+          (let ((deadline (+ (float-time) 5)))
+            (while (and (tuned-async-queue-busy-p key) (< (float-time) deadline))
+              (accept-process-output nil 0.05)))
+          (should-not (tuned-async-queue-busy-p key))
+          (should-not second-ran)
+          (should (= drains 1)))
+      (tuned-async-queue-clear key)
+      (delete-file ssh)
+      (delete-directory repo t))))
+
+(ert-deftest tuned-git-status-cancel-is-bound-and-reports-an-idle-repository ()
+  "`C-c C-k' cancels; with nothing running it says so."
+  (should (eq (keymap-lookup tuned-git-status-mode-map "C-c C-k") #'tuned-git-status-cancel))
+  (let ((repo (tuned-test--git-repo)))
+    (unwind-protect
+        (let ((default-directory (file-name-as-directory repo)))
+          (should-error (tuned-git-status-cancel) :type 'user-error))
+      (delete-directory repo t))))

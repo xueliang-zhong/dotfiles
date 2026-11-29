@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `C-c C-k` in the Git status buffer (`M-x tuned-git-status-cancel` anywhere in
+  the repository) stops a running push, pull, fetch or other Git write, for
+  example when GitHub cannot be reached; `C-u` also drops the waiting ones.
+
 - Added `lisp/tuned-completion.el`: a Vim-like completion with a small
   menu. Evil's C-n/C-p insert and cycle; TAB cycles too while the menu is
   open, Up/Down work like C-p/C-n, and RET accepts the highlighted candidate
