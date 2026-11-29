@@ -378,19 +378,33 @@ source that has not changed is not opened again."
     (cond ((numberp e) (list e "earlier run" "?"))
           (e e))))
 
+(defun tuned-eln-opt--native-available-p ()
+  "Non-nil when this Emacs can native-compile.
+Some builds have `native-comp-available-p' but no `comp' helpers; the
+individual call sites still check the helper they use."
+  (and (fboundp 'native-comp-available-p)
+       (native-comp-available-p)))
+
+(defun tuned-eln-opt--eln-filename (src)
+  "The .eln file name for SRC, or nil when this Emacs has no such helper."
+  (and (fboundp 'comp-el-to-eln-filename)
+       (comp-el-to-eln-filename src)))
+
 (defun tuned-eln-opt--existing-eln (src)
   "The .eln Emacs would load for SRC, or nil.  Looks in the user's eln folder
 and in every folder of `native-comp-eln-load-path', where Emacs keeps its own
 preloaded elns under <version>/preloaded/."
-  (let* ((base (file-name-nondirectory (comp-el-to-eln-filename src)))
-         (version comp-native-version-dir))
-    (seq-some (lambda (dir)
-                (seq-find #'file-exists-p
-                          (list (expand-file-name base (expand-file-name version dir))
-                                (expand-file-name base
-                                                  (expand-file-name
-                                                   (concat version "/preloaded") dir)))))
-              native-comp-eln-load-path)))
+  (let ((name (tuned-eln-opt--eln-filename src)))
+    (when name
+      (let* ((base (file-name-nondirectory name))
+             (version comp-native-version-dir))
+        (seq-some (lambda (dir)
+                    (seq-find #'file-exists-p
+                              (list (expand-file-name base (expand-file-name version dir))
+                                    (expand-file-name base
+                                                      (expand-file-name
+                                                       (concat version "/preloaded") dir)))))
+                  native-comp-eln-load-path)))))
 
 (defun tuned-eln-opt--ensure-elc (src)
   "Byte-compile SRC to its .elc when that is missing or older than SRC.
@@ -408,13 +422,13 @@ made first, and the .eln after it."
   "Delete the .eln files of SRC made from earlier contents of SRC.  The name is
 a hash of the path plus a hash of the content, so an edited file leaves its old
 .eln behind under another name."
-  (let* ((new (comp-el-to-eln-filename src))
-         (prefix (replace-regexp-in-string "-[0-9a-f]+\\.eln\\'" "-"
-                                           (file-name-nondirectory new))))
-    (dolist (f (directory-files (file-name-directory new) t
-                                (concat "\\`" (regexp-quote prefix) "[0-9a-f]+\\.eln\\'")))
-      (unless (equal f new)
-        (ignore-errors (delete-file f))))))
+  (when-let* ((new (tuned-eln-opt--eln-filename src)))
+    (let ((prefix (replace-regexp-in-string "-[0-9a-f]+\\.eln\\'" "-"
+                                            (file-name-nondirectory new))))
+      (dolist (f (directory-files (file-name-directory new) t
+                                  (concat "\\`" (regexp-quote prefix) "[0-9a-f]+\\.eln\\'")))
+        (unless (equal f new)
+          (ignore-errors (delete-file f)))))))
 
 (defun tuned-eln-opt--native-current-p (src)
   "Non-nil when SRC is native and Emacs will use it: an .eln not older than
@@ -442,6 +456,9 @@ is checked first, so a missing file is skipped and never signals an error."
     (cons 'skip (format "source is %d KB, over the %d KB limit"
                         (/ (tuned-eln-opt--source-bytes src) 1024)
                         (/ tuned-eln-opt-max-source-bytes 1024))))
+   ((not (and (tuned-eln-opt--native-available-p)
+              (fboundp 'comp-el-to-eln-filename)))
+    (cons 'skip "native compilation is not available"))
    ((tuned-eln-opt--native-current-p src)
     (cons 'native "eln already"))
    ((let ((e (tuned-eln-opt--failed-entry src)))
@@ -496,10 +513,17 @@ the files on the failed list.  Returns the number of files compiled.
 While the main Emacs records with `tuned-perf-trace-start', the run is
 recorded too: it follows the marker between files (see
 `tuned-perf-follow-marker'), and each file is a span."
-  (require 'comp)
-  ;; Only the child runs this: load the follower here, not at init.
-  (require 'tuned-perf-trace)
-  (if (not (tuned-eln-opt--lock))
+  (catch 'tuned-eln-opt-unavailable
+    (unless (tuned-eln-opt--native-available-p)
+      (message "tuned-eln-opt: native compilation is not available")
+      (throw 'tuned-eln-opt-unavailable 0))
+    (require 'comp nil t)
+    (unless (fboundp 'comp-el-to-eln-filename)
+      (message "tuned-eln-opt: this Emacs has no comp-el-to-eln-filename")
+      (throw 'tuned-eln-opt-unavailable 0))
+    ;; Only the child runs this: load the follower here, not at init.
+    (require 'tuned-perf-trace)
+    (if (not (tuned-eln-opt--lock))
       (progn (message "tuned-eln-opt: another run is alive") 0)
     (unwind-protect
         ;; Start following before the run span: the span checks at entry
@@ -539,7 +563,7 @@ recorded too: it follows the marker between files (see
                        done (length todo) (length failed) trampolines))
             done)))
       (tuned-perf-follow-finish)
-      (tuned-eln-opt--unlock))))
+      (tuned-eln-opt--unlock)))))
 
 ;;; ---- Automatic: once per session, after Emacs has been idle ----
 
@@ -591,7 +615,8 @@ setting it to 0 in `config.el' after `tuned-eln-opt-arm' still stops the run."
   (setq tuned-eln-opt--timer nil)
   (when (and (> tuned-eln-opt-mode 0)
              (not tuned-eln-opt--checked)
-             (not (tuned-eln-opt--running-p)))
+             (not (tuned-eln-opt--running-p))
+             (tuned-eln-opt--native-available-p))
     (setq tuned-eln-opt--checked t)
     (tuned-eln-opt-start)))
 
@@ -603,7 +628,8 @@ When `tuned-eln-opt-mode' is 1: once per session, after
 `tuned-eln-opt-idle' seconds of idle time, start a child that compiles
 what the history needs.  Does nothing in batch, or when the mode is 0."
   (when (and (> tuned-eln-opt-mode 0) (not noninteractive)
-             (not tuned-eln-opt--checked) (not (timerp tuned-eln-opt--timer)))
+             (not tuned-eln-opt--checked) (not (timerp tuned-eln-opt--timer))
+             (tuned-eln-opt--native-available-p))
     (setq tuned-eln-opt--timer (run-with-idle-timer tuned-eln-opt-idle nil #'tuned-eln-opt--idle))))
 
 ;;; ---- Trampolines: remembered advised primitives, built in the child ----
@@ -910,25 +936,32 @@ it evaluates after init.el."
    :after-init tail))
 
 (defun tuned-eln-opt--spawn (files force)
-  "Start a child that compiles FILES (or the history when nil)."
-  (let* ((proc (tuned-async-start
-                (tuned-eln-opt--child-args
-                 "--eval" (format "(progn (require 'tuned-eln-opt) (tuned-eln-opt--quiet-child) (tuned-eln-opt-run '%S %s))"
-                                  files (if force "t" "nil")))
-                :name "tuned-eln-opt")))
-    (tuned-jobs-register
-     :kind 'maintenance
-     :resource 'child-emacs
-     :label "Background native compilation"
-     :process proc
-     :cancel (lambda () (tuned-async-interrupt proc)))
-    proc))
+  "Start a child that compiles FILES (or the history when nil).
+Do nothing when this Emacs cannot native-compile."
+  (if (not (tuned-eln-opt--native-available-p))
+      (progn
+        (message "tuned-eln-opt: native compilation is not available")
+        nil)
+    (let* ((proc (tuned-async-start
+                  (tuned-eln-opt--child-args
+                   "--eval" (format "(progn (require 'tuned-eln-opt) (tuned-eln-opt--quiet-child) (tuned-eln-opt-run '%S %s))"
+                                    files (if force "t" "nil")))
+                  :name "tuned-eln-opt")))
+      (tuned-jobs-register
+       :kind 'maintenance
+       :resource 'child-emacs
+       :label "Background native compilation"
+       :process proc
+       :cancel (lambda () (tuned-async-interrupt proc)))
+      proc)))
 
 ;;;###autoload
 (defun tuned-eln-opt-compile-file (file)
   "Native-compile FILE now, in the background, even if it is native already or
 failed before."
   (interactive (list (read-file-name "Compile file: " nil nil t)))
+  (unless (tuned-eln-opt--native-available-p)
+    (user-error "tuned-eln-opt: native compilation is not available"))
   (if (tuned-eln-opt--trusted-p file)
       (tuned-eln-opt--spawn (list (expand-file-name file)) t)
     (user-error "tuned-eln-opt: %s is not in a trusted folder" file)))
@@ -939,6 +972,8 @@ failed before."
 not loaded yet (an autoload is loaded first) and even if it failed before."
   (interactive (list (intern (completing-read "Compile the source of: " obarray
                                               #'fboundp t nil nil (thing-at-point 'symbol)))))
+  (unless (tuned-eln-opt--native-available-p)
+    (user-error "tuned-eln-opt: native compilation is not available"))
   (when (and (fboundp function) (autoloadp (symbol-function function)))
     (autoload-do-load (symbol-function function) function))
   (let ((src (tuned-eln-opt--source-of-symbol function)))
@@ -986,7 +1021,8 @@ running.  Interactive: asks first; the answer must be yes."
 ;;;###autoload
 (defun tuned-eln-opt-start ()
   "Compile the files of your history in a background child Emacs.
-The child loads this profile, so the trampolines of advice are built too."
+The child loads this profile, so the trampolines of advice are built too.
+Does nothing when this Emacs cannot native-compile."
   (interactive)
   (tuned-eln-opt--spawn nil nil))
 

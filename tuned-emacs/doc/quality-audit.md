@@ -32,7 +32,7 @@ limits plainly.
 
 | Dimension | Assessment | Evidence |
 | --- | --- | --- |
-| Stability | Good | 613 ERT tests; startup, Git, Dired, Org and package paths have failure tests; every suite passes in `emacs --batch` |
+| Stability | Good | 616 ERT tests; startup, Git, Dired, Org and package paths have failure tests; every suite passes in `emacs --batch` |
 | Robustness | Good after this audit | Malformed state, directories in place of files, broken queue jobs, failed child starts and CRLF lock files are now handled and tested |
 | Security | Reasonable, with explicit trust boundaries | Argv commands, no `sh -c` in the distribution layer, GPG verification, trusted-root checks, symlink refusal; package installation still executes upstream code |
 | Performance | Good, measured | UI work is asynchronous; parallel fetch is bounded; compile/trace overhead is off by default; no blocking reads in the tested views |
@@ -58,6 +58,7 @@ limits plainly.
 | `tuned-eln-opt` | Circular or dotted values in savehist/recentf could break the report | Accept only proper lists | `tuned-eln-opt-read-setq-rejects-circular-and-dotted-values` |
 | `tuned-eln-opt` | A corrupt `failed.eld` was passed straight to `assoc` | Normalise the failed list | `tuned-eln-opt-corrupt-failed-state-is-ignored` |
 | `tuned-package-install` | Emacs 30 has no `package--archive-contents` function, so the interactive command failed and byte-compilation warned | Use a helper that falls back to the `package-archive-contents` variable | `tuned-package-install-archive-contents-works-on-both-emacs-versions` |
+| `tuned-eln-opt` | On a build without native compilation, the idle task still started a child, which exited 255 with `comp-el-to-eln-filename` undefined | Arm, idle, spawn, run and verdict now check availability and the helper before doing anything | `tuned-eln-opt-no-native-compilation-means-no-child`, `...-run-without-native-compilation-returns-zero`, `...-build-without-the-eln-helper-skips` |
 | `bin/tuned test` | The first failing suite stopped all later suites | Run every suite, remember the failure, exit non-zero at the end | Test runner change |
 | `bin/tuned test` | The smoke suite loaded a stale `.elc` beside the source | Set `load-prefer-newer` for the smoke suite too | Test runner change |
 
@@ -78,9 +79,16 @@ This run found two real portability issues:
   or cleanup behaviour.  They now tolerate the Emacs 30 event order and do
   not kill buffers still referenced by a saved window configuration.
 
+A runtime screenshot from a machine without native compilation also caught
+a failure the batch suite had missed: the idle task started a child anyway
+and the child died with `comp-el-to-eln-filename` undefined.  The module now
+checks `native-comp-available-p` in `arm`, `idle`, `spawn` and `run`, and
+checks the `comp` helper before using it in `verdict`, `existing-eln` and
+`remove-stale`.
+
 ## Tests added
 
-The suite grew from 487 to 613 ERT tests.  New coverage is concentrated on
+The suite grew from 487 to 616 ERT tests.  New coverage is concentrated on
 the paths that only appear when something goes wrong:
 
 - **Bootstrap** (`tests/tuned-bootstrap-tests.el`, new): package presence

@@ -552,5 +552,46 @@ Without this check a recycled pid would stop the background compile for good."
       (tuned-eln-opt-test--write (tuned-eln-opt--state "advised.eld") text)
       (should-not (tuned-eln-opt--advised-saved)))))
 
+(ert-deftest tuned-eln-opt-no-native-compilation-means-no-child ()
+  "Without native compilation, arming, idling and starting do nothing."
+  (let ((tuned-eln-opt--timer nil)
+        (tuned-eln-opt--checked nil)
+        (noninteractive nil)
+        (tuned-eln-opt-mode 1))
+    (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
+      (tuned-eln-opt-arm)
+      (should-not tuned-eln-opt--timer)
+      (tuned-eln-opt--idle)
+      (should-not tuned-eln-opt--checked)
+      (should-not (tuned-eln-opt-start))
+      (should-not (tuned-eln-opt--spawn nil nil))
+      (should-error (tuned-eln-opt-compile-file "/tmp/x.el")
+                    :type 'user-error)
+      (should-error (tuned-eln-opt-compile 'car)
+                    :type 'user-error))))
+
+(ert-deftest tuned-eln-opt-run-without-native-compilation-returns-zero ()
+  "The child entry point is a safe no-op on a build without native compilation."
+  (tuned-eln-opt-test--with-root root
+    (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
+      (should (= 0 (tuned-eln-opt-run)))
+      (should-not (file-exists-p (tuned-eln-opt--state "pid")))
+      (should-not (file-exists-p (tuned-eln-opt--state "failed.eld"))))))
+
+(ert-deftest tuned-eln-opt-a-build-without-the-eln-helper-skips ()
+  "An Emacs with native-comp-available-p but no comp helper does not crash."
+  (tuned-eln-opt-test--with-root root
+    (let ((src (tuned-eln-opt-test--write (expand-file-name "a.el" root)
+                                          ";;; a\n")))
+      (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t))
+                ((symbol-function 'fboundp)
+                 (lambda (symbol)
+                   (not (eq symbol 'comp-el-to-eln-filename)))))
+        (should-not (tuned-eln-opt--eln-filename src))
+        (should-not (tuned-eln-opt--existing-eln src))
+        (should-not (tuned-eln-opt--remove-stale src))
+        (should (equal (tuned-eln-opt--verdict src)
+                       '(skip . "native compilation is not available")))))))
+
 (provide 'tuned-eln-opt-tests)
 ;;; tuned-eln-opt-tests.el ends here

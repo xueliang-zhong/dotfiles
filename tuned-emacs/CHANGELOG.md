@@ -14,11 +14,14 @@
   hyphen-leading topic as an option, and circular/corrupt history or failed
   state in `tuned-eln-opt`. There are new suites for the package bootstrap,
   asynchronous package install and the native-compile queue; the suite now
-  has 613 tests. `tuned test` runs every suite after a failure and the smoke
+  has 616 tests. `tuned test` runs every suite after a failure and the smoke
   suite no longer loads a stale `.elc`. The suite was also run on a
   Raspberry Pi with Emacs 30.1; that found and fixed the Emacs 31-only
   `package--archive-contents` call in `tuned-package-install` and two
-  test-portability assumptions.
+  test-portability assumptions.  A runtime report from a build without
+  native compilation also led to guarding `tuned-eln-opt` at arm, idle,
+  spawn, run and verdict time, so a missing `comp-el-to-eln-filename` can no
+  longer produce a failed child with exit 255.
 - The home screen's `Background` row labels its task-list link `Tuned Async
   Jobs`; the buffer it opens is still `*Tuned Jobs*`. The tests and the
   documents follow the new label.

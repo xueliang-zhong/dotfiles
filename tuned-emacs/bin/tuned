@@ -291,6 +291,15 @@ cmd_smoke() {
 TEST_STATE_FILES="history recentf.eld places.eld persistent-scratch.eld projects.eld bookmarks custom.el startup-slow.log tuned-restart-place.eld"
 TEST_PROFILE=""
 TEST_STATE_BEFORE=""
+TEST_EMACS_RUNNING=0
+
+# Is a real (non-test) Emacs running?  The suite starts child Emacsen too, so
+# call this before the tests and again after they have exited.
+other_emacs_running() {
+    command -v pgrep >/dev/null 2>&1 || return 1
+    pgrep -x Emacs >/dev/null 2>&1 ||
+        pgrep -f 'Emacs.app/Contents/MacOS|Emacs-arm64|bin/emacs' >/dev/null 2>&1
+}
 
 profile_state() {
     local f
@@ -321,8 +330,7 @@ finish_test_run() {
     local code=$?
     if [ -n "$TEST_PROFILE" ]; then rm -rf "$TEST_PROFILE"; fi
     if [ "$(profile_state)" != "$TEST_STATE_BEFORE" ]; then
-        if command -v pgrep >/dev/null 2>&1 &&
-            pgrep -f 'Emacs.app/Contents/MacOS|bin/emacs' >/dev/null 2>&1; then
+        if [ "$TEST_EMACS_RUNNING" = 1 ] || other_emacs_running; then
             printf 'tuned: warning: profile state in %s changed during the test run; a running Emacs may have saved it\n' \
                 "$PROFILE_DIR" >&2
         else
@@ -335,6 +343,8 @@ finish_test_run() {
 
 start_test_run() {
     TEST_STATE_BEFORE=$(profile_state)
+    TEST_EMACS_RUNNING=0
+    if other_emacs_running; then TEST_EMACS_RUNNING=1; fi
     TEST_PROFILE=$(make_test_profile)
     trap finish_test_run EXIT
 }
@@ -359,6 +369,8 @@ run_smoke_suite() {
     # Test the source, never a stale .elc left beside it by an old batch run.
     PROFILE_DIR=$TEST_PROFILE emacs_batch \
         --eval '(setq load-prefer-newer t)' \
+        -L "$DOTFILES/tuned-emacs/configs" \
+        --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-packages.el\" nil t)" \
         --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t)" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         -f ert-run-tests-batch-and-exit
