@@ -1275,7 +1275,8 @@ which Crafted still puts on `embark-collect-mode-hook'."
                                       (point-max)))))
       (should-not (string-match-p "Crafted" head)))
     (should (string-match-p
-             "Open Dotfiles\n\n\n\nEmacs loaded in [0-9]+\\.[0-9][0-9] seconds[ \t\n]*\\'"
+             "Open Dotfiles\n\nBackground      Tuned Jobs[^\n]*\n\n\n\n\
+Emacs loaded in [0-9]+\\.[0-9][0-9] seconds[ \t\n]*\\'"
              (buffer-string)))
     (should (<= (length tuned-home--files) 9))))
 

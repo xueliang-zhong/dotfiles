@@ -42,6 +42,19 @@ HEADER is added to the block's header line.  Point is in the block."
   (with-current-buffer buffer
     (buffer-substring-no-properties (point-min) (point-max))))
 
+(defmacro tuned-test-org-jobs-clean (&rest body)
+  "Run BODY, then stop and forget every `tuned-jobs' task it registered."
+  (declare (indent 0))
+  `(unwind-protect
+       (progn ,@body)
+     (dolist (task tuned-jobs--tasks)
+       (when (processp (tuned-jobs--task-process task))
+         (tuned-async-abort (tuned-jobs--task-process task)))
+       (let ((log (tuned-jobs--task-log task)))
+         (when (buffer-live-p log) (kill-buffer log))))
+     (setq tuned-jobs--tasks nil)
+     (tuned-jobs--update-indicator)))
+
 (ert-deftest tuned-org-babel-async-spinner-overlay-while-running ()
   "A running block shows a spinner on its #+RESULTS: line, not in the text."
   (skip-unless (executable-find "bash"))
@@ -175,6 +188,56 @@ HEADER is added to the block's header line.  Point is in the block."
             ;; The body mentions `never'; the output must not have it.
             (should-not (string-match-p "^: never$" text))))
       (kill-buffer buffer))))
+
+(ert-deftest tuned-org-babel-async-block-is-a-job ()
+  "An async block is an `operation' task whose log is its output buffer."
+  (skip-unless (executable-find "bash"))
+  (require 'tuned-jobs)
+  (tuned-test-org-jobs-clean
+    (let ((buffer (tuned-test-org-buffer "echo first; sleep 0.5; echo second")))
+      (unwind-protect
+          (with-current-buffer buffer
+            (org-babel-execute-src-block)
+            (let ((task (car (tuned-jobs-running))))
+              (should task)
+              (should (eq 'operation (tuned-jobs--task-kind task)))
+              (should (eq buffer (tuned-jobs--task-owner task)))
+              (should (string-match-p
+                       (format "Org block %s:3"
+                               (regexp-quote (buffer-name)))
+                       (tuned-jobs--task-label task))))
+            (tuned-test-org-wait buffer)
+            (let ((task (car (tuned-jobs-history))))
+              (should (eq 'done (tuned-jobs--task-result task)))
+              (should (buffer-live-p (tuned-jobs--task-log task)))
+              (with-current-buffer (tuned-jobs--task-log task)
+                (should (string-match-p "second" (buffer-string))))))
+        (kill-buffer buffer)))))
+
+(ert-deftest tuned-org-babel-async-job-cancel-stops-the-block ()
+  "`k' in the task list stops a block, as `C-c C-k' does in the buffer."
+  (skip-unless (executable-find "bash"))
+  (require 'tuned-jobs)
+  (tuned-test-org-jobs-clean
+    (let ((buffer (tuned-test-org-buffer "echo before; sleep 5; echo never")))
+      (unwind-protect
+          (with-current-buffer buffer
+            (org-babel-execute-src-block)
+            (sit-for 0.3)
+            (let* ((task (car (tuned-jobs-running)))
+                   (end (+ (float-time) 10)))
+              (should task)
+              (should (tuned-jobs-cancel task))
+              (while (and (not (tuned-jobs--finished-p task))
+                          (< (float-time) end))
+                (sit-for 0.02))
+              (should (eq 'cancelled (tuned-jobs--task-result task))))
+            (should-not tuned-org-babel--runs)
+            (let ((text (tuned-test-org-text buffer)))
+              (should (string-match-p "^: before$" text))
+              (should (string-match-p "cancelled" text))
+              (should-not (string-match-p "^: never$" text))))
+        (kill-buffer buffer)))))
 
 (ert-deftest tuned-org-babel-async-running-again-replaces-the-run ()
   "Running a block that is still going cancels that run."

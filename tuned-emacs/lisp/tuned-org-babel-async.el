@@ -25,6 +25,10 @@
 ;; arrives, the output stays in its buffer.  `C-c C-k' cancels the block at
 ;; point.  Running the same block again cancels the run that is still going.
 ;;
+;; Every async block is an `operation' task in `tuned-jobs': `M-x tuned-jobs'
+;; (or the mode line's `⟳N') lists it, its log is the output buffer, and `k'
+;; there stops it exactly as `C-c C-k' does.
+;;
 ;; Blocks with a `:session' cannot be asynchronous: they run as usual.
 ;; Blocks run in parallel, not in a queue: order them yourself if they
 ;; depend on each other.
@@ -36,6 +40,8 @@
 (require 'ansi-color)
 (require 'tuned-async)
 (require 'tuned-spinner)
+
+(autoload 'tuned-jobs-register "tuned-jobs")
 
 (declare-function org-babel-get-src-block-info "ob-core")
 (declare-function org-babel-where-is-src-block-head "ob-core")
@@ -197,6 +203,16 @@ The buffer's spinner stops with its last running block."
       (when (markerp end) (set-marker end nil)))
     (tuned-org-babel--forget run)))
 
+(defun tuned-org-babel--stop (run note)
+  "Cancel RUN's process and end RUN, writing NOTE into its results.
+`C-c C-k' and `k' in `M-x tuned-jobs' both come here, so a block stopped
+from the task list leaves the same note as one stopped at point."
+  (let* ((head (tuned-org-babel-run-head run))
+         (owner (and (markerp head) (marker-buffer head))))
+    (when (buffer-live-p owner)
+      (tuned-async-cancel (tuned-org-babel-run-slot run) owner)))
+  (tuned-org-babel--finish run note))
+
 (defun tuned-org-babel--render-live (run)
   "Show the last lines of RUN's output under the block, while it runs."
   (setf (tuned-org-babel-run-timer run) nil)
@@ -242,8 +258,7 @@ The buffer's spinner stops with its last running block."
          (line (line-number-at-pos head))
          (old (tuned-org-babel--run-at-head head)))
     (when old
-      (tuned-async-cancel (tuned-org-babel-run-slot old) (current-buffer))
-      (tuned-org-babel--finish old "[replaced by a new run]"))
+      (tuned-org-babel--stop old "[replaced by a new run]"))
     (let* ((region (tuned-org-babel--results-region))
            (out (get-buffer-create (format "*Org Babel Output: %s:%d*"
                                            (buffer-name) line)))
@@ -282,15 +297,28 @@ The buffer's spinner stops with its last running block."
       (if (tuned-spinner-running-p)
           (tuned-org-babel--spinner-frame (tuned-spinner-current-frame))
         (tuned-spinner-start #'tuned-org-babel--spinner-frame))
-      (tuned-async-run
-       :name "tuned-org-babel"
-       :owner (current-buffer)
-       :slot slot
-       :directory dir
-       :command (tuned-org-babel--command lang body)
-       :timeout timeout
-       :on-output (lambda (chunk) (tuned-org-babel--on-output run chunk))
-       :on-done (lambda (output code) (tuned-org-babel--on-done run output code))))))
+      (let ((process
+             (tuned-async-run
+              :name "tuned-org-babel"
+              :owner (current-buffer)
+              :slot slot
+              :directory dir
+              :command (tuned-org-babel--command lang body)
+              :timeout timeout
+              :on-output (lambda (chunk) (tuned-org-babel--on-output run chunk))
+              :on-done (lambda (output code) (tuned-org-babel--on-done run output code)))))
+        ;; The task list, not the registry's guess, says what this process
+        ;; is: a block the user started, stopped from `k' as from `C-c C-k'.
+        (tuned-jobs-register
+         :kind 'operation
+         :label (format "Org block %s:%d" (buffer-name) line)
+         :owner (current-buffer)
+         :log out
+         :process process
+         :cancel (lambda ()
+                   (tuned-org-babel--stop run "[cancelled]")
+                   t))
+        process))))
 
 ;; ============================================================
 ;; Entry points
@@ -336,8 +364,7 @@ ARG, INFO, PARAMS and EXECUTOR-TYPE are those of `org-babel-execute-src-block'."
                    (user-error "No source block at point")))
          (run (or (tuned-org-babel--run-at-head head)
                   (user-error "This block is not running"))))
-    (tuned-async-cancel (tuned-org-babel-run-slot run) (current-buffer))
-    (tuned-org-babel--finish run "[cancelled]")))
+    (tuned-org-babel--stop run "[cancelled]")))
 
 (with-eval-after-load 'ob-core
   (advice-add 'org-babel-execute-src-block :around

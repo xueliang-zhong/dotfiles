@@ -94,18 +94,25 @@ up, as `unknown`, with its command line as the label.
 
 ### `M-x tuned-jobs`
 
-A list of running, queued and recent tasks, newest first, one line each: kind,
-label, resource, age, state. On a line:
+A dashboard of the registry. Its head counts running, queued and stalled
+tasks, unseen failures and the history; it names each contended resource and
+the child Emacs pool. The tasks then follow in three groups, newest first: the
+running and queued ones, the failures, and the recent successes. A row is
+kind, label, resource, process id, time and state; a failure also keeps its
+exit code and the last line of its output. On a row:
 
 | Key | Does |
 | --- | --- |
 | `k` | Cancel (calls `:cancel`) |
 | `RET` | Show the log |
-| `r` | Run a failed or cancelled task again |
 | `g` | Refresh |
 
-`SPC a j` opens it. `C-c C-k` in the Git status buffer stays as a shortcut for
-the same cancel. This gives every task one place to be found and stopped.
+`SPC a j` opens it. `M-x tuned-jobs-clear-history` forgets the finished
+tasks and their logs, keeping the queued and running work. `C-c C-k` in the
+Git status buffer stays as a shortcut for the same cancel. This gives every
+task one place to be found and stopped. The home screen repeats the counts
+beside a link to the same buffer and redraws them as tasks start and end, so
+the registry is visible before it is opened.
 
 ### Policy table
 

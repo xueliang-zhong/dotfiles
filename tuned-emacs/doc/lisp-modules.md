@@ -10,7 +10,7 @@ Recreates the Spacemacs key habits that Crafted does not provide:
 - `SPC i s` lists the snippets for the current mode; `SPC i S` creates one. The keys match Spacemacs' auto-completion layer.
 - `,` and `SPC m` are the major-mode leaders. They work in Org and Emacs Lisp.
 - `fd` leaves insert state, evil-surround is on, and `SPC 1` to `SPC 9` select windows.
-- `SPC b h` shows the home screen (`lisp/tuned-home.el`), which replaces Crafted's splash screen. It shows the logo, the greeting, the recent files (keys `1` to `9` open them), quick links and the startup time; `g` redraws it. The logo, `assets/tuned-emacs-logo.svg`, is hexagram 35, Jin (晋): the sun (Li, fire) rising over broken lines drawn like a reflection (Kun, the earth). A terminal shows a text version.
+- `SPC b h` shows the home screen (`lisp/tuned-home.el`), which replaces Crafted's splash screen. It shows the logo, the greeting, the recent files (keys `1` to `9` open them), quick links, the background task counts with a link to `*Tuned Jobs*` (redrawn as tasks start and end) and the startup time; `g` redraws it. The logo, `assets/tuned-emacs-logo.svg`, is hexagram 35, Jin (晋): the sun (Li, fire) rising over broken lines drawn like a reflection (Kun, the earth). A terminal shows a text version.
 - `SPC q r` restarts Emacs. The restart returns to the current file and point, and a dired buffer returns to its directory. From a temporary buffer with no file, it returns to the home buffer. The state is kept in `tuned-restart-place.eld` under `user-emacs-directory` and is used once; cancelling a restart deletes it.
 - It creates `tuned-leader-map`, which the user's `config.el` extends.
 
@@ -136,10 +136,10 @@ Details: [tuned-windows.md](tuned-windows.md).
 
 `tuned-async` runs a process; `tuned-jobs` remembers what it is for. A task is registered with a kind (`view`, `operation`, `maintenance` or `speculative`), a resource, a label and a cancel function. `tuned-jobs-policy` decides the rest: no window for an operation, silent success, one message on failure, a log kept for the last `tuned-jobs-history-size` tasks, a stall mark after 30 seconds without output.
 
-- `SPC a j` opens `*Tuned Jobs*`: `k` cancels, `RET` shows the log, `g` refreshes. The mode line shows `⟳N` while tasks run and `!N` after unseen failures; clicking it opens the list, and a failure stays marked until the list shows it.
+- `SPC a j` opens `*Tuned Jobs*`: a dashboard with the counts, the queues and the child pool, then running and queued tasks apart from failures and recent successes. `k` cancels, `RET` shows the log, `g` refreshes; `M-x tuned-jobs-clear-history` forgets the finished tasks. The mode line shows `⟳N` while tasks run and `!N` after unseen failures; clicking it opens the dashboard, and a failure stays marked until the dashboard shows it. The home screen repeats the counts beside a link to the same buffer.
 - Git writes are registered as operations: success is silent, failures are messaged once and kept. A queued write can be cancelled before it starts.
 - Network Git commands get `http.lowSpeedLimit`, `http.lowSpeedTime` and, without a user `GIT_SSH_COMMAND`, ssh keepalives, so an unreachable remote fails without a cancel.
-- Lookup and Dired listings are views; native compile and package install are views with a `monitor` window role; tuned-eln-opt is maintenance and opens nothing. Unregistered `tuned-async-start` processes appear as speculative tasks.
+- Lookup and Dired listings are views; native compile and package install are views with a `monitor` window role; tuned-eln-opt is maintenance and opens nothing. Unregistered `tuned-async-start` processes appear as speculative tasks while they run and are dropped when they end.
 - The child Emacs pool API (`tuned-jobs-run-child`, `tuned-jobs-children`) exists; the three child producers do not use it yet, and retry is not bound.
 
 Details: [tuned-jobs.md](tuned-jobs.md).

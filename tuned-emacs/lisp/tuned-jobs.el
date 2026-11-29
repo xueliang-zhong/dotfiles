@@ -33,7 +33,12 @@
 ;; maintenance task is silent; a failure is messaged once and stays in
 ;; `M-x tuned-jobs' until it has been seen.  The mode line shows a small
 ;; `⟳N' while tasks run and `!N' after unseen failures; clicking it opens
-;; the list.
+;; the dashboard, which counts what is running, queued, stalled and unseen,
+;; shows the queues and the child pool, groups the failures apart from the
+;; recent successes, and keeps each failure's exit code and last output line.
+;; `M-x tuned-jobs-clear-history' forgets the finished tasks; a process no
+;; feature registered is listed while it runs and dropped when it ends, so
+;; it cannot fill the history.
 ;;
 ;; The module loads when the first task registers, not at startup.
 
@@ -255,6 +260,20 @@ is harmless: the first result wins."
     (seq-find (lambda (line) (not (string-empty-p (string-trim line))))
               (split-string text "\n"))))
 
+(defun tuned-jobs--last-line (text)
+  "Return the last non-empty line of TEXT, trimmed.
+A failure usually ends with the line that says why, after progress."
+  (when text
+    (car (last (seq-filter
+                (lambda (line) (not (string-empty-p (string-trim line))))
+                (split-string text "\n"))))))
+
+(defun tuned-jobs--truncate (text width)
+  "Return TEXT cut to WIDTH columns, with an ellipsis when it is cut."
+  (if (<= (string-width text) width)
+      text
+    (concat (truncate-string-to-width text (max 0 (1- width))) "…")))
+
 (defun tuned-jobs--notify (task)
   "Report TASK when its policy asks for a report."
   (let* ((policy (tuned-jobs-policy-for (tuned-jobs--task-kind task)))
@@ -373,6 +392,12 @@ process is marked cancelled here."
   "Return every registered task, newest first."
   tuned-jobs--tasks)
 
+(defun tuned-jobs-summary ()
+  "Return the one-line counts that open the dashboard.
+The home screen and any other caller can show the state of the registry
+without opening or drawing `*Tuned Jobs*'."
+  (string-trim (tuned-jobs--summary-line)))
+
 (defun tuned-jobs--unseen-failures ()
   "Return the number of failed tasks that have not been seen."
   (seq-count (lambda (task)
@@ -396,12 +421,26 @@ process is marked cancelled here."
           (t (format "%.1fh" (/ seconds 3600.0))))))
 
 (defun tuned-jobs--state-string (task)
-  "Return the state column for TASK."
-  (let ((state (symbol-name (or (tuned-jobs--task-status task) 'queued))))
-    (if (and (eq (tuned-jobs--task-status task) 'running)
-             (tuned-jobs--task-stalled task))
-        (concat state " (stalled)")
-      state)))
+  "Return the state column for TASK.
+A running task may be stalled; a finished one carries its exit code."
+  (if (tuned-jobs--running-p task)
+      (let ((state (symbol-name (or (tuned-jobs--task-status task) 'queued))))
+        (if (and (eq (tuned-jobs--task-status task) 'running)
+                 (tuned-jobs--task-stalled task))
+            (concat state " (stalled)")
+          state))
+    (let ((result (symbol-name (or (tuned-jobs--task-result task) 'done)))
+          (code (tuned-jobs--task-code task)))
+      (if (and (integerp code) (/= code 0))
+          (format "%s (exit %d)" result code)
+        result))))
+
+(defun tuned-jobs--pid-string (task)
+  "Return the process id column for TASK."
+  (let ((process (tuned-jobs--task-process task)))
+    (if (and (processp process) (process-live-p process))
+        (format "%d" (process-id process))
+      "-")))
 
 (defconst tuned-jobs--indicator-keymap
   (let ((map (make-sparse-keymap)))
@@ -427,7 +466,7 @@ process is marked cancelled here."
                   (and (> running 0) (> failed 0) " ")
                   (and (> failed 0) (format "!%d" failed)))
           'face (if (> failed 0) 'error 'mode-line-emphasis)
-          'help-echo (format "%d running, %d unseen failure%s%s"
+          'help-echo (format "%d running, %d unseen failure%s%s\nmouse-1: list tasks"
                              running failed
                              (if (= failed 1) "" "s")
                              (if (> stalled 0)
@@ -438,9 +477,15 @@ process is marked cancelled here."
           'keymap tuned-jobs--indicator-keymap)
          " "))))))
 
+(defvar tuned-jobs-change-hook nil
+  "Functions called after the registry changes.
+They run with no arguments whenever a task starts, ends, stalls or is
+acknowledged; `tuned-home' redraws its counts from this.")
+
 (defun tuned-jobs--update-indicator ()
-  "Redraw the mode line indicator."
-  (force-mode-line-update t))
+  "Redraw the mode line indicator and tell the interested buffers."
+  (force-mode-line-update t)
+  (run-hooks 'tuned-jobs-change-hook))
 
 (defun tuned-jobs--register-unknown (process)
   "Register PROCESS as a speculative task and return it.
@@ -496,16 +541,44 @@ record with its own kind and label."
       (tuned-jobs--update-indicator)
       (tuned-jobs--refresh-list))))
 
+(defun tuned-jobs--drop (task)
+  "Remove TASK from the registry, and kill its log unless it is on screen."
+  (setq tuned-jobs--tasks (delq task tuned-jobs--tasks))
+  (let ((log (tuned-jobs--task-log task)))
+    (when (and (buffer-live-p log)
+               (not (get-buffer-window log t)))
+      (kill-buffer log))))
+
 (defun tuned-jobs--trim ()
-  "Drop finished tasks beyond `tuned-jobs-history-size'."
-  (let* ((finished (seq-filter #'tuned-jobs--finished-p tuned-jobs--tasks))
-         (excess (nthcdr (max 0 tuned-jobs-history-size) finished)))
-    (dolist (task excess)
-      (setq tuned-jobs--tasks (delq task tuned-jobs--tasks))
-      (let ((log (tuned-jobs--task-log task)))
-        (when (and (buffer-live-p log)
-                   (not (get-buffer-window log t)))
-          (kill-buffer log))))))
+  "Drop finished tasks beyond `tuned-jobs-history-size'.
+A finished `speculative' task is dropped at once: an unregistered process
+is worth seeing while it runs, and its row afterwards only fills the
+history and pushes the tasks this module did start out of it."
+  (let ((finished (seq-filter #'tuned-jobs--finished-p tuned-jobs--tasks)))
+    (dolist (task (seq-filter (lambda (task)
+                                (eq (tuned-jobs--task-kind task) 'speculative))
+                              finished))
+      (tuned-jobs--drop task))
+    (setq finished (seq-filter #'tuned-jobs--finished-p tuned-jobs--tasks))
+    (dolist (task (nthcdr (max 0 tuned-jobs-history-size) finished))
+      (tuned-jobs--drop task))))
+
+;;;###autoload
+(defun tuned-jobs-clear-history ()
+  "Forget every finished task, keeping the queued and running ones.
+A log buffer that is not on screen is killed with its task.  This also
+clears `!N': the failures it counted are gone from the registry."
+  (interactive)
+  (let ((count 0))
+    (dolist (task (tuned-jobs-history))
+      (tuned-jobs--drop task)
+      (cl-incf count))
+    (tuned-jobs--update-indicator)
+    (tuned-jobs--refresh-list)
+    (when (called-interactively-p 'interactive)
+      (message "Cleared %d finished task%s"
+               count (if (= count 1) "" "s")))
+    count))
 
 ;;; ============================================================
 ;;; The list buffer
@@ -521,7 +594,7 @@ record with its own kind and label."
   "q" #'quit-window)
 
 (define-derived-mode tuned-jobs-mode special-mode "Tuned-Jobs"
-  "Major mode for the list of asynchronous tasks."
+  "Major mode for the dashboard of asynchronous tasks."
   (setq-local truncate-lines t))
 
 (defun tuned-jobs--task-at-point ()
@@ -530,38 +603,156 @@ record with its own kind and label."
                                      'tuned-jobs-task)))
     (tuned-jobs--task-by-id id)))
 
+;;; ------------------------------------------------------------
+;;; Dashboard
+;;; ------------------------------------------------------------
+
+(defconst tuned-jobs--row-format
+  "  %-11s %-38s %-18s %7s %5s  %s\n"
+  "Columns of one task row: kind, label, resource, pid, time and state.")
+
+(defconst tuned-jobs--detail-indent 14
+  "Columns the failure reason is indented under its task row.")
+
+(defun tuned-jobs--resource-string (resource)
+  "Return a short display name for RESOURCE.
+A Git queue key is a cons of the repository root and a tag, so only the
+repository's own name and the tag are shown."
+  (cond
+   ((null resource) "-")
+   ((bufferp resource) (buffer-name resource))
+   ((stringp resource) resource)
+   ((and (consp resource) (stringp (car resource)))
+    (let ((root (directory-file-name (car resource)))
+          (tag (cdr resource)))
+      (if tag
+          (format "%s (%s)" (file-name-nondirectory root) tag)
+        (file-name-nondirectory root))))
+   (t (format "%s" resource))))
+
+(defun tuned-jobs--summary-line ()
+  "Return the counts that open the dashboard."
+  (let ((running (seq-count (lambda (task)
+                              (eq (tuned-jobs--task-status task) 'running))
+                            tuned-jobs--tasks))
+        (queued (seq-count (lambda (task)
+                             (eq (tuned-jobs--task-status task) 'queued))
+                           tuned-jobs--tasks))
+        (failures (seq-count (lambda (task)
+                               (memq (tuned-jobs--task-result task)
+                                     '(failed timeout)))
+                             tuned-jobs--tasks))
+        (unseen (tuned-jobs--unseen-failures))
+        (stalled (tuned-jobs--stalled-count)))
+    (concat (format "%d running · %d queued" running queued)
+            (if (> stalled 0) (format " · %d stalled" stalled) "")
+            (format " · %d failure%s" failures (if (= failures 1) "" "s"))
+            (if (> unseen 0) (format " (%d unseen)" unseen) "")
+            "\n")))
+
+(defun tuned-jobs--queue-summary ()
+  "Return a line that counts running and queued tasks per resource.
+Only resources with queued or running work are named."
+  (let (entries)
+    (dolist (task tuned-jobs--tasks)
+      (when (and (tuned-jobs--running-p task)
+                 (tuned-jobs--task-resource task))
+        (let* ((resource (tuned-jobs--task-resource task))
+               (entry (or (assoc resource entries)
+                          (let ((new (list resource
+                                           (tuned-jobs--resource-string resource)
+                                           0 0)))
+                            (push new entries)
+                            new))))
+          (if (eq (tuned-jobs--task-status task) 'running)
+              (setcar (nthcdr 2 entry) (1+ (nth 2 entry)))
+            (setcar (nthcdr 3 entry) (1+ (nth 3 entry)))))))
+    (when entries
+      (format "Queues: %s\n"
+              (mapconcat
+               (lambda (entry)
+                 (format "%s (%d running, %d waiting)"
+                         (nth 1 entry) (nth 2 entry) (nth 3 entry)))
+               (sort entries (lambda (a b) (string< (nth 1 a) (nth 1 b))))
+               " · ")))))
+
+(defun tuned-jobs--task-detail (task)
+  "Return the one-line reason a finished TASK failed, or nil."
+  (when (memq (tuned-jobs--task-result task) '(failed timeout))
+    (let* ((output (tuned-jobs--task-output task))
+           (log (tuned-jobs--task-log task))
+           (text (or (and output (not (string-empty-p output)) output)
+                     (and (buffer-live-p log)
+                          (with-current-buffer log (buffer-string)))))
+           (line (or (tuned-jobs--last-line text)
+                     (tuned-jobs--first-line text))))
+      (when line
+        (tuned-jobs--truncate line 82)))))
+
 (defun tuned-jobs--insert-task (task)
-  "Insert one line for TASK into the current list buffer."
+  "Insert one row for TASK, and its reason when it failed."
   (let* ((result (tuned-jobs--task-result task))
          (face (pcase result
                  ((or 'failed 'timeout) 'error)
                  ('cancelled 'warning)
                  (_ nil)))
-         (line (format "%-11s %-38s %-18s %6s  %s\n"
+         (line (format tuned-jobs--row-format
                        (symbol-name (tuned-jobs--task-kind task))
-                       (tuned-jobs--task-label task)
+                       (tuned-jobs--truncate (tuned-jobs--task-label task) 38)
                        (let ((resource (tuned-jobs--task-resource task)))
-                         (if resource (format "%s" resource) "-"))
+                         (tuned-jobs--truncate
+                          (tuned-jobs--resource-string resource) 18))
+                       (tuned-jobs--pid-string task)
                        (tuned-jobs--age-string task)
                        (tuned-jobs--state-string task))))
     (insert (propertize line
                         'tuned-jobs-task (tuned-jobs--task-id task)
-                        'face face))))
+                        'face face))
+    (when-let* ((detail (tuned-jobs--task-detail task)))
+      (insert (propertize
+               (concat (make-string tuned-jobs--detail-indent ?\s)
+                       "└ " detail "\n")
+               'face 'shadow)))))
+
+(defun tuned-jobs--insert-section (title tasks)
+  "Insert TITLE and the rows of TASKS, unless TASKS is empty."
+  (when tasks
+    (insert "\n" (propertize (concat title "\n") 'face 'bold))
+    (insert (propertize (format tuned-jobs--row-format
+                                "KIND" "LABEL" "RESOURCE" "PID" "TIME" "STATE")
+                        'face 'bold))
+    (insert (propertize (make-string 96 ?-) 'face 'shadow) "\n")
+    (dolist (task tasks)
+      (tuned-jobs--insert-task task))))
 
 (defun tuned-jobs--render ()
-  "Fill the current buffer with the task table."
-  (let ((inhibit-read-only t)
-        (tasks tuned-jobs--tasks))
+  "Fill the current buffer with the task dashboard."
+  (let ((inhibit-read-only t))
     (erase-buffer)
-    (insert (propertize
-             (format "%-11s %-38s %-18s %6s  %s\n"
-                     "KIND" "LABEL" "RESOURCE" "AGE" "STATE")
-             'face 'bold))
-    (insert (make-string 88 ?-) "\n")
-    (if (null tasks)
-        (insert (propertize "No tasks yet\n" 'face 'font-lock-comment-face))
-      (dolist (task tasks)
-        (tuned-jobs--insert-task task)))
+    (insert (propertize "Tuned Jobs\n" 'face 'bold))
+    (insert (tuned-jobs--summary-line))
+    (when-let* ((queues (tuned-jobs--queue-summary)))
+      (insert queues))
+    (when-let* ((pool (tuned-jobs--pool-summary)))
+      (insert pool))
+    (insert (propertize "RET log · k cancel · g refresh · q quit"
+                        'face 'shadow)
+            "\n")
+    (let* ((running (tuned-jobs-running))
+           (finished (tuned-jobs-history))
+           (failures (seq-filter
+                      (lambda (task)
+                        (memq (tuned-jobs--task-result task) '(failed timeout)))
+                      finished))
+           (recent (seq-filter
+                    (lambda (task)
+                      (memq (tuned-jobs--task-result task) '(done cancelled)))
+                    finished)))
+      (if (and (null running) (null failures) (null recent))
+          (insert (propertize "\nNo tasks yet\n" 'face 'font-lock-comment-face))
+        (tuned-jobs--insert-section "Running and queued" running)
+        (tuned-jobs--insert-section "Failures" failures)
+        (tuned-jobs--insert-section "Recent" recent)))
     (goto-char (point-min))
     (set-buffer-modified-p nil)))
 
@@ -586,7 +777,10 @@ record with its own kind and label."
 ;;;###autoload
 (defun tuned-jobs ()
   "Show running, queued and recent asynchronous tasks.
-A failure stays marked in the mode line until this list has shown it."
+The buffer opens with the counts, the queues and the child pool, then
+groups the tasks into running and queued, failures and recent; a failure
+keeps its exit code and the last line of its output.
+A failure stays marked in the mode line until this buffer has shown it."
   (interactive)
   (let ((buffer (get-buffer-create "*Tuned Jobs*")))
     (with-current-buffer buffer
@@ -630,6 +824,13 @@ A failure stays marked in the mode line until this list has shown it."
 (defun tuned-jobs-child-slots ()
   "Return how many child Emacs processes may run at once."
   (or tuned-jobs-children 1))
+
+(defun tuned-jobs--pool-summary ()
+  "Return a line about the child Emacs pool, or nil when it is idle."
+  (when (or (> tuned-jobs--children 0) tuned-jobs--child-queue)
+    (format "Child Emacs: %d/%d running · %d waiting\n"
+            tuned-jobs--children (tuned-jobs-child-slots)
+            (length tuned-jobs--child-queue))))
 
 (defun tuned-jobs--child-pump ()
   "Start queued child thunks while a slot is free."

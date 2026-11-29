@@ -42,6 +42,26 @@
   dead remote fails by itself.  The module loads on the first task, not at
   startup.  Retry and wiring every child producer through the child pool are
   still open.  See `doc/tuned-jobs.md`.
+- `M-x tuned-jobs` is a dashboard now, not a flat table: it opens with the
+  counts of running, queued and stalled tasks and unseen failures, a line
+  per contended resource and for the child Emacs pool, and then three groups
+  (running and queued, failures, recent successes).  A row adds the process
+  id and the state with its exit code; a failure keeps the last line of its
+  output, indented under the row.  The mode-line `⟳N`/`!N` tooltip names the
+  click, and `tuned-jobs-summary` returns the counts for other buffers.
+- `M-x tuned-jobs-clear-history` forgets the finished tasks and their logs
+  while keeping the queued and running ones; the `!N` goes with the failures
+  it removes.  A finished `speculative` task is now dropped at once: the
+  `file`, `head` and `git` helpers Emacs starts stay visible while they run,
+  but no longer fill the history and push real tasks out of the last
+  `tuned-jobs-history-size' entries.
+- Org Babel blocks with `:async yes` are `operation` tasks in `tuned-jobs`:
+  `M-x tuned-jobs` lists them as `Org block FILE:LINE`, `RET` shows the block's
+  output buffer, and `k` stops the block exactly as `C-c C-k` does, writing
+  `[cancelled]` into its results.
+- The home screen gained a `Background` row: the job counts from
+  `tuned-jobs-summary`, beside a `Tuned Jobs` link that opens `*Tuned Jobs*`.
+  The row redraws as tasks start and end, through `tuned-jobs-change-hook`.
 - `C-c C-k` in the Git status buffer (`M-x tuned-git-status-cancel` anywhere in
   the repository) stops a running push, pull, fetch or other Git write, for
   example when GitHub cannot be reached; `C-u` also drops the waiting ones.

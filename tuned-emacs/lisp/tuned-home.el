@@ -7,9 +7,9 @@
 
 ;;; Commentary:
 ;; The buffer Emacs opens on: the logo, a greeting, the recent files (keys 1
-;; to 9 open them), a few links, and how long startup took.  It replaces
-;; Crafted's splash screen, keeping its look, so the distribution shows its
-;; own name.
+;; to 9 open them), a few links, the background task counts with a link to
+;; `*Tuned Jobs*', and how long startup took.  It replaces Crafted's splash
+;; screen, keeping its look, so the distribution shows its own name.
 ;;
 ;; The logo is hexagram 35, Jin (晋): Li, fire and the sun, over Kun, the
 ;; earth.  The sun stands for Li; the broken, narrowing lines below it, drawn
@@ -25,6 +25,9 @@
 (require 'seq)
 (require 'recentf)
 (require 'evil nil t) ; optional: digit keys in normal and motion state
+
+(autoload 'tuned-jobs "tuned-jobs")
+(autoload 'tuned-jobs-summary "tuned-jobs")
 
 ;; ============================================================
 ;; Options
@@ -125,8 +128,30 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
 
 (defvar tuned-dotfiles)
 
+(defun tuned-home--jobs-label ()
+  "Return the text of the home screen's link to `*Tuned Jobs*'.
+The registry loads on its first task, not at startup, so early on the
+link is the name alone; once it is loaded it carries its counts."
+  (if (featurep 'tuned-jobs)
+      (concat "Tuned Jobs — " (tuned-jobs-summary))
+    "Tuned Jobs"))
+
+(defun tuned-home--refresh-jobs ()
+  "Redraw the home screen in place when the task counts change.
+Keeps point, so a task ending does not move the user's cursor."
+  (let ((buffer (get-buffer tuned-home-buffer-name)))
+    (when (and (buffer-live-p buffer)
+               (get-buffer-window buffer t))
+      (with-current-buffer buffer
+        (when (derived-mode-p 'tuned-home-mode)
+          (let ((point (point)))
+            (tuned-home--draw)
+            (goto-char (min point (point-max)))))))))
+
+(add-hook 'tuned-jobs-change-hook #'tuned-home--refresh-jobs)
+
 (defun tuned-home--insert-tail ()
-  "Insert the quick links, then the startup time."
+  "Insert the quick links, the task link and the startup time."
   (fancy-splash-insert
    :face 'variable-pitch
    "\nTo start...     "
@@ -135,6 +160,13 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
    :link `("Open Home Directory" ,(lambda (_button) (dired "~")))
    "     "
    :link `("Open Dotfiles" ,(lambda (_button) (dired tuned-dotfiles)))
+   "\n")
+  (fancy-splash-insert
+   :face 'variable-pitch
+   "\nBackground      "
+   :link (list (tuned-home--jobs-label)
+               (lambda (_button) (tuned-jobs))
+               "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
    "\n")
   (fancy-splash-insert
    :face '(variable-pitch font-lock-comment-face italic)

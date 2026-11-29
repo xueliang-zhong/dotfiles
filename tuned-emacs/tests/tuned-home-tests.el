@@ -76,4 +76,22 @@
       (should (string-match-p "second.txt" (buffer-string)))
       (should-not (string-match-p "first.txt" (buffer-string))))))
 
+(ert-deftest tuned-home-links-to-the-task-list ()
+  "The home screen shows the task counts and a link that opens the list."
+  (require 'tuned-jobs)
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (should (string-match-p
+               "Tuned Jobs — [0-9]+ running · [0-9]+ queued · [0-9]+ failures?"
+               (buffer-string)))
+      (goto-char (point-min))
+      (search-forward "Tuned Jobs — ")
+      (let ((button (button-at (match-beginning 0)))
+            called)
+        (should button)
+        (cl-letf (((symbol-function 'tuned-jobs)
+                   (lambda (&rest _) (setq called t))))
+          (button-activate button))
+        (should called)))))
+
 ;;; tuned-home-tests.el ends here

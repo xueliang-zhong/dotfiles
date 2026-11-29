@@ -109,13 +109,43 @@
     (let ((tuned-jobs-history-size 2)
           tasks)
       (dotimes (i 4)
-        (let ((task (tuned-jobs-register :kind 'speculative
+        (let ((task (tuned-jobs-register :kind 'view
                                          :label (format "Task %d" i))))
           (tuned-jobs-finish task 'done)
           (push task tasks)))
       (should (= 2 (length (tuned-jobs-history))))
       (should (equal '("Task 3" "Task 2")
                      (mapcar #'tuned-jobs--task-label (tuned-jobs-history)))))))
+
+(ert-deftest tuned-jobs-forgets-a-finished-speculative-task ()
+  "An unregistered process is listed while it runs, never in the history."
+  (tuned-jobs-test--clean
+    (let ((task (tuned-jobs-register :kind 'speculative :label "helper")))
+      (tuned-jobs-finish task 'done)
+      (should-not (memq task tuned-jobs--tasks))
+      (should-not (tuned-jobs-history)))))
+
+(ert-deftest tuned-jobs-clear-history-keeps-running-tasks ()
+  "Clear the finished tasks and their logs, but not the queued or running."
+  (tuned-jobs-test--clean
+    (let* ((running (tuned-jobs-register :kind 'operation
+                                         :label "Still running"
+                                         :status 'running))
+           (queued (tuned-jobs-register :kind 'operation
+                                        :label "Still waiting"))
+           (failed (tuned-jobs-register :kind 'operation
+                                        :label "Broken")))
+      (tuned-jobs-test--messages
+       (lambda () (tuned-jobs-finish failed 'failed "boom" 1)))
+      (let ((log (tuned-jobs--task-log failed)))
+        (should (buffer-live-p log))
+        (should (= 1 (tuned-jobs--unseen-failures)))
+        (should (= 1 (tuned-jobs-clear-history)))
+        (should (equal (list queued running) (tuned-jobs-running)))
+        (should-not (tuned-jobs-history))
+        (should-not (buffer-live-p log))
+        (should (zerop (tuned-jobs--unseen-failures)))
+        (should-not (string-match-p "!" (tuned-jobs-indicator)))))))
 
 (ert-deftest tuned-jobs-indicator-counts-running-tasks ()
   "The mode-line indicator shows queued work and nothing when idle."
@@ -146,6 +176,55 @@
               (beginning-of-line)
               (should (eq task (tuned-jobs--task-at-point))))
           (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
+(ert-deftest tuned-jobs-dashboard-counts-and-explains ()
+  "The dashboard groups tasks, counts the queues and explains a failure."
+  (tuned-jobs-test--clean
+    (let ((running (tuned-jobs-register :kind 'operation
+                                        :resource 'origin/main
+                                        :label "Pushing main"
+                                        :status 'running))
+          (queued (tuned-jobs-register :kind 'operation
+                                       :resource 'origin/main
+                                       :label "Fetching origin"
+                                       :status 'queued))
+          (failed (tuned-jobs-register :kind 'operation
+                                       :resource 'origin/main
+                                       :label "Pulling main")))
+      (tuned-jobs-test--messages
+       (lambda ()
+         (tuned-jobs-finish failed 'failed
+                            "Counting objects\nfatal: no route to host\n" 1)))
+      (let ((done (tuned-jobs-register :kind 'view :label "Refreshing status")))
+        (tuned-jobs-finish done 'done)
+        (let ((buffer (get-buffer-create " *tuned-jobs-dashboard*")))
+          (unwind-protect
+              (with-current-buffer buffer
+                (tuned-jobs-mode)
+                (tuned-jobs--render)
+                (let ((text (buffer-string)))
+                  (should (string-match-p
+                           "1 running · 1 queued · 1 failure (1 unseen)" text))
+                  (should (string-match-p
+                           "Queues: origin/main (1 running, 1 waiting)" text))
+                  (should (string-match-p "Running and queued" text))
+                  (should (string-match-p "Failures" text))
+                  (should (string-match-p "Recent" text))
+                  (should (string-match-p "Pushing main" text))
+                  (should (string-match-p "failed (exit 1)" text))
+                  (should (string-match-p "fatal: no route to host" text))
+                  (should-not (string-match-p "Counting objects" text)))
+                (goto-char (point-min))
+                (search-forward "Pushing main")
+                (beginning-of-line)
+                (should (eq running (tuned-jobs--task-at-point)))
+                (search-forward "fatal: no route to host")
+                (beginning-of-line)
+                (should-not (tuned-jobs--task-at-point))
+                (tuned-jobs-acknowledge)
+                (tuned-jobs--render)
+                (should-not (string-match-p "unseen" (buffer-string))))
+            (kill-buffer buffer)))))))
 
 (ert-deftest tuned-jobs-registers-an-unknown-process-and-replaces-it ()
   "A process no feature claimed is speculative until a real task adopts it."

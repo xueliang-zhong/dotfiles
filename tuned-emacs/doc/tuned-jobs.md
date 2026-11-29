@@ -12,7 +12,7 @@ design is in [tuned-jobs-design.md](tuned-jobs-design.md).
 | `view` | Git status/show, lookup, Dired listing, the native-compile and package-install monitors | Its own `tuned-windows` role | The result is the report; a failure stays in the task list | A newer request may replace the old |
 | `operation` | Stage, commit, push, pull, fetch | None | Loader while running; silent on success; a failure is messaged once | One queue per resource; stall after 30 s without output |
 | `maintenance` | tuned-eln-opt | None | Silent on success; a failure is messaged once | One child Emacs at a time when the pool is used |
-| `speculative` | A process no feature registered | None | None | Trimmable history |
+| `speculative` | A process no feature registered | None | None | Listed while it runs, dropped when it ends |
 
 `tuned-jobs-policy` holds the table; `tuned-jobs-policy-for` reads one
 row. A user who wants pushes to be silent changes
@@ -44,27 +44,42 @@ record.
 
 ## `M-x tuned-jobs`
 
-`SPC a j` opens `*Tuned Jobs*`, newest first:
+`SPC a j` opens `*Tuned Jobs*`: the counts of running, queued and stalled
+tasks and unseen failures, a line per contended resource and for the child
+Emacs pool, then the tasks in three groups: running and queued, failures,
+and recent successes. A row carries kind, label, resource, process id, time
+and state; a failure keeps its exit code and the last line of its output.
+On a row:
 
 | Key | Does |
 | --- | --- |
-| `k` | Cancel the task (through its `:cancel` function, else SIGTERM) |
+| `k` | Cancel the task (through its `:cancel' function, else SIGTERM) |
 | `RET` | Show its log |
 | `g` | Refresh |
 | `q` | Quit |
 
+`M-x tuned-jobs-clear-history` forgets every finished task and its log; it
+leaves the queued and running tasks alone and takes the `!N` with the
+failures it removes. A process no feature registered is listed as
+`speculative` while it runs and dropped when it ends, so the `file`, `head`
+and `git` helpers Emacs starts do not fill the history and push the real
+tasks out of it.
+
+The same counts sit on the home screen, next to a `Tuned Jobs` link that
+opens this buffer; the home screen redraws them as tasks start and end.
+
 A queued Git operation can be cancelled too: its job is skipped when it
 reaches the front of the repository queue.
 
-A failure is messaged once and stays `!N` in the mode line until the list
+A failure is messaged once and stays `!N` in the mode line until the buffer
 has shown it. `tuned-jobs-acknowledge` clears the mark by hand.
 
 ## Mode-line indicator
 
 `tuned-jobs-indicator` returns `⟳N` while N tasks are queued or running and
 `!N` for N unseen failures. It is added to `global-mode-string` when the
-module loads. Clicking it opens the list; the tooltip also counts stalled
-tasks. It sits beside, not instead of, each buffer's own spinner.
+module loads. Clicking it opens the dashboard; the tooltip also counts
+stalled tasks. It sits beside, not instead of, each buffer's own spinner.
 
 ## Logs and stalls
 
@@ -101,6 +116,9 @@ status, Dired, tagbar or eshell window. See
   monitor as the log and the `monitor` window role.
 - **tuned-eln-opt** is a `maintenance` task; it opens no window and is
   silent on success.
+- **Org Babel** blocks with `:async yes` are `operation` tasks: the block's
+  output buffer is the log, `RET` shows it, and `k` stops the block exactly
+  as `C-c C-k` does.
 
 ## Not yet
 
@@ -115,8 +133,10 @@ status, Dired, tagbar or eshell window. See
 
 `tests/tuned-jobs-tests.el` covers the policy rows, silent success, a
 failure being messaged once and kept, cancel, history trimming, the
-indicator, the list, the child pool limit, unknown-process registration,
-the Git network limits and a silent Git operation. The Git suite covers
-the queue with the new task registration; the lookup, Dired and monitor
-suites cover their roles, and the smoke suite checks that startup does not
-load the registry.
+indicator, the dashboard and its failure reason, the child pool limit,
+unknown-process registration, the Git network limits and a silent Git
+operation. The Org Babel suite covers an async block as an `operation`
+task and its cancel from the dashboard; the home suite covers the link and
+its counts. The Git suite covers the queue with the new task registration;
+the lookup, Dired and monitor suites cover their roles, and the smoke suite
+checks that startup does not load the registry.

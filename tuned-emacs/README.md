@@ -99,7 +99,7 @@ tuned-emacs/
 │   ├── tuned-core.el               Version, paths and progress reporting
 │   ├── tuned-crafted.el            The only file that names Crafted
 │   ├── tuned-key-bindings.el       Spacemacs-style key bindings (SPC tree, M-m, ...)
-│   ├── tuned-home.el               The home screen: logo, recent files 1-9, links, startup time
+│   ├── tuned-home.el               The home screen: logo, recent files 1-9, links, jobs, startup time
 │   ├── tuned-bootstrap.el          Package installation: refresh, fetch, retry
 │   ├── tuned-async.el              Asynchronous processes: ownership, slots, queues
 │   ├── tuned-spinner.el            Shared loader: kernel and mode-line slot
@@ -235,7 +235,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-spinner-tests.el`, `tests/tuned-consult-spinner-tests.el` | Loader frames and mode-line slot, consult indicator |
 | `tests/tuned-git-status-tests.el`, `tests/tuned-git-commands-tests.el` | Git status, auto refresh, the write queue, GBlame |
 | `tests/tuned-org-babel-async-tests.el` | `:async yes' Org blocks |
-| `tests/tuned-home-tests.el` | Home screen branding, text logo, recent files and digit keys, redraw |
+| `tests/tuned-home-tests.el` | Home screen branding, text logo, recent files and digit keys, redraw, the jobs link |
 | `tests/tuned-dired-tests.el` | Asynchronous dired listings and previews |
 | `tests/tuned-windows-tests.el` | Window roles, source-window reuse and special-window isolation |
 | `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, indicator and child pool |
