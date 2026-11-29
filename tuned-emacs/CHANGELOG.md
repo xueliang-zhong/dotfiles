@@ -14,6 +14,10 @@
   motion signalled and logged `End of line` for every keypress there; the
   author config binds `x` to `xueliang-evil-delete-char`, which returns
   before calling the operator.  Visual state still deletes the selection.
+  `u` and `C-r` at the end of the undo/redo history are silent too: the
+  advice on `evil-undo` and `evil-redo` swallows only Emacs's
+  "No further undo/redo" user-errors and the informational messages, while
+  a real error still signals.
 - `tuned-perf-trace` now writes traces to `traces/` inside the tuned-emacs
   checkout by default, so a trace is easy to open from the repository and to
   attach to a report.  The recording marker stays at `traces/recording.eld`

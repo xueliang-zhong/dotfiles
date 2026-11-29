@@ -1546,6 +1546,28 @@ which Crafted still puts on `embark-collect-mode-hook'."
     (call-interactively #'xueliang-evil-delete-char)
     (should (equal "b" (buffer-string)))))
 
+(ert-deftest tuned-evil-undo-and-redo-at-their-edges-are-silent ()
+  "No further undo or redo is a no-op, not a repeated user-error."
+  (with-temp-buffer
+    (buffer-enable-undo)
+    (evil-local-mode 1)
+    (evil-normal-state)
+    (should-not (condition-case nil (progn (evil-undo 1) nil) (error t)))
+    (should-not (condition-case nil (progn (evil-redo 1) nil) (error t)))))
+
+(ert-deftest tuned-evil-undo-and-redo-still-work ()
+  "The advice does not stop a real undo or redo."
+  (with-temp-buffer
+    (buffer-enable-undo)
+    (insert "abc")
+    (undo-boundary)
+    (evil-local-mode 1)
+    (evil-normal-state)
+    (evil-undo 1)
+    (should (equal "" (buffer-string)))
+    (evil-redo 1)
+    (should (equal "abc" (buffer-string)))))
+
 (ert-deftest tuned-save-hooks-create-folders ()
   "The folder-creating save hook is installed globally, not only in some modes."
   (should (memq #'xueliang-create-missing-directories-h

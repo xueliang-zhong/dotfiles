@@ -96,6 +96,28 @@ Visual state keeps Evil's own command, which deletes the selection."
 (with-eval-after-load 'evil
   (keymap-set evil-normal-state-map "x" #'xueliang-evil-delete-char))
 
+;; Vim's `u' and `C-r' at the end of the undo history do nothing; Emacs's
+;; `undo-only' and `undo-redo' signal a user-error, and the command loop
+;; logs it as "No further undo information" for every keypress.  Swallow
+;; only those history-end errors; a real error is signalled as before.
+(defun xueliang-evil-undo--around (command &rest args)
+  "Call COMMAND; an exhausted undo or redo history is a silent no-op.
+The informational \"Undo\"/\"Redo\" messages are suppressed too."
+  (condition-case err
+      (let ((inhibit-message t)
+            (message-log-max nil))
+        (apply command args))
+    (user-error
+     (if (string-match-p
+          "\\`\\(No .*\\(undo\\|redo\\)\\|Nothing to \\(undo\\|redo\\)\\)"
+          (error-message-string err))
+         nil
+       (signal (car err) (cdr err))))))
+
+(with-eval-after-load 'evil
+  (dolist (command '(evil-undo evil-redo))
+    (advice-add command :around #'xueliang-evil-undo--around)))
+
 ;; TAB inserts two spaces, as in my vimrc.  In Org it also expands
 ;; structure templates: `<s' + TAB is a src block, which `org-cycle' does in
 ;; normal state but this command would hide.
