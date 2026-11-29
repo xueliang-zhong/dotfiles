@@ -5,19 +5,6 @@
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: convenience
 
-;;; Commentary:
-;; The buffer Emacs opens on: the logo, a greeting, the recent files (keys 1
-;; to 9 open them), a few links, a link to `*Tuned Jobs*', and how long
-;; startup took.  It replaces Crafted's splash screen, keeping its look, so
-;; the distribution shows its own name.
-;;
-;; The logo is hexagram 35, Jin (晋): Li, fire and the sun, over Kun, the
-;; earth.  The sun stands for Li; the broken, narrowing lines below it, drawn
-;; like a reflection on water, stand for Kun.  The image says "the light rises over the earth", which is the
-;; distribution's aim: steady, visible progress.  It is drawn from
-;; assets/tuned-emacs-logo.svg in a graphical frame, and as text in a
-;; terminal.
-;;
 ;; `tuned-home' draws and shows it; `SPC b h' and the start of Emacs call it.
 
 ;;; Code:
@@ -88,20 +75,12 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
           (insert-image image "Tuned Emacs")
           (insert "\n"))
       (dolist (line tuned-home-ascii-logo)
-        (tuned-home--insert-centered line 'fixed-pitch)))
-    (insert "\n")))
+        (tuned-home--insert-centered line 'fixed-pitch)))))
 
 (defun tuned-home--insert-head ()
   "Insert the logo, the greeting and the guide link."
   (tuned-home--insert-logo)
-  (tuned-home--insert-centered "Welcome to Tuned Emacs!" 'tuned-home-greeting)
-  (insert "\n\n")
-  (fancy-splash-insert
-   :face 'variable-pitch
-   :link `("View the Tuned Emacs guide"
-           ,(lambda (_button) (tuned-home--open-readme))
-           "Open README.md, the entry point to the documentation")
-   "\n"))
+  (tuned-home--insert-centered "Welcome to Tuned Emacs!" 'tuned-home-greeting))
 
 (defun tuned-home--open-readme ()
   "Open the distribution's README.md, read-only."
@@ -116,7 +95,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
   (setq tuned-home--files (seq-take recentf-list tuned-home-recent-count))
   (when tuned-home--files
     (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
-                         "\n\n\nRecent Files:\n")
+                         "\n\nRecent Files:\n")
     (seq-do-indexed
      (lambda (file i)
        (fancy-splash-insert
@@ -137,7 +116,7 @@ the home screen never has to redraw when a task starts or ends."
   "Insert the quick links, the task link and the startup time."
   (fancy-splash-insert
    :face 'variable-pitch
-   "\nTo start...     "
+   "To start...     "
    :link `("Open a File" ,(lambda (_button) (call-interactively #'find-file)))
    "     "
    :link `("Open Home Directory" ,(lambda (_button) (dired "~")))
@@ -153,7 +132,7 @@ the home screen never has to redraw when a task starts or ends."
    "\n")
   (fancy-splash-insert
    :face '(variable-pitch font-lock-comment-face italic)
-   (format "\n\n\nEmacs loaded in %.2f seconds\n"
+   (format "\nEmacs loaded in %.2f seconds\n"
            (float-time (time-subtract after-init-time before-init-time)))))
 
 ;; ============================================================
