@@ -55,7 +55,7 @@
 Preview only: the buffer is not changed until `C-n' or `C-p'."
   :type 'boolean)
 
-(defcustom tuned-completion-auto-delay 0.15
+(defcustom tuned-completion-auto-delay 0.10
   "Seconds of idle time before the automatic menu opens."
   :type 'number)
 
@@ -148,8 +148,8 @@ TAB itself, for example by expanding an Org structure template."
 
 (defvar tuned-completion--session nil
   "Active completion session, a plist, or nil.
-Keys: :buffer, :start (marker), :prefix, :all, :candidates, :index,
-:preview and :overlay.")
+Keys: :buffer, :window, :start (marker), :prefix, :all, :candidates,
+:index, :preview and :overlay.")
 
 (defvar tuned-completion--timer nil
   "Pending idle timer that opens the automatic menu.")
@@ -362,12 +362,16 @@ the current buffer.  DEADLINE bounds the whole scan."
         fallback
       value)))
 
-(defun tuned-completion--show-posframe (body position)
+(defun tuned-completion--show-posframe (body position window)
   "Show BODY in a posframe at buffer POSITION.
 POSITION is the first character of the word, not point, so the menu stays
-in place while more characters are typed.  A child frame floats over the
-text, so the lines below the cursor do not move: an inline overlay would
-push them down and leave a gap."
+in place while more characters are typed.  WINDOW is the editing window;
+select it first, because a child frame can otherwise become the selected
+window and the next posframe would be positioned relative to itself.  A
+child frame floats over the text, so the lines below the cursor do not
+move: an inline overlay would push them down and leave a gap."
+  (when (window-live-p window)
+    (select-window window))
   (posframe-show tuned-completion--posframe-buffer
                  :string body
                  :position position
@@ -441,7 +445,8 @@ push them down and leave a gap."
                body
                (if (marker-position start)
                    (marker-position start)
-                 (point)))
+                 (point))
+               (plist-get session :window))
             (let ((overlay (plist-get session :overlay)))
               (unless (and (overlayp overlay) (overlay-buffer overlay))
                 (setq overlay (make-overlay (line-end-position)
@@ -503,6 +508,7 @@ first candidate; nil inserts it at once."
         (when (> count 0)
           (setq tuned-completion--session
                 (list :buffer (current-buffer)
+                      :window (selected-window)
                       :start (copy-marker beg)
                       :prefix prefix
                       :all candidates

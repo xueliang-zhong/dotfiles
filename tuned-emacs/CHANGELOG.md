@@ -44,6 +44,8 @@
   graphical display the menu is a posframe child frame that floats over the
   text and stays anchored at the word's first character (an inline overlay
   would push the lines below it down); a terminal falls back to an overlay.
+  The menu reselects the editing window before it redraws, so the first TAB
+  keeps it anchored instead of moving it to the frame edge.
   `tuned-completion-mode` is off by default; the author config enables it and
   wires TAB to `tuned-completion-tab` with `xueliang-tab-indent` and
   `xueliang-org-tempo-expand`.

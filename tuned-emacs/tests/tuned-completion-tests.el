@@ -150,6 +150,32 @@ does not shift the menu."
         (tuned-completion--quit)
         (should hidden)))))
 
+(ert-deftest tuned-completion-menu-keeps-the-editing-window ()
+  "Showing the posframe reselects the editing window.
+A child frame that becomes selected would make the next posframe position
+itself relative to the menu instead of the buffer."
+  (require 'posframe)
+  (let ((tuned-completion-renderer 'posframe))
+    (cl-letf (((symbol-function 'posframe-show) (lambda (&rest _) nil))
+              ((symbol-function 'posframe-hide) (lambda (&rest _) nil)))
+      (with-temp-buffer
+        (insert "alpha alpine\n")
+        (goto-char (point-max))
+        (insert "al")
+        (let ((editing (selected-window)))
+          (unwind-protect
+              (progn
+                (tuned-completion--start 'next t)
+                (should (eq (plist-get tuned-completion--session :window)
+                            editing))
+                (select-window (split-window-below))
+                (tuned-completion--show)
+                (should (eq (selected-window) editing)))
+            (when (window-live-p editing)
+              (select-window editing))
+            (delete-other-windows)
+            (tuned-completion--quit)))))))
+
 (ert-deftest tuned-completion-next-inserts-and-cycles ()
   "C-n inserts the first candidate, then replaces it with the next."
   (with-temp-buffer
