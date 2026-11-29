@@ -618,7 +618,6 @@ FIELD values are compared with `equal'."
   (dolist (pair '((tuned-perf--process-filter-around . "process-filter")
                   (tuned-perf--process-sentinel-around . "process-sentinel")
                   (tuned-perf--vertico-around . "vertico--update")
-                  (tuned-perf--corfu-around . "corfu--update")
                   (tuned-perf--completion-scan-around . "tuned-completion--scan")
                   (tuned-perf--completion-show-around . "tuned-completion--show")
                   (tuned-perf--completion-input-around

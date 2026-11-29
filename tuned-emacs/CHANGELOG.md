@@ -8,17 +8,20 @@
   without adding a newline. An idle timer opens a preview after one character
   without changing the buffer, and typing filters the cached candidates.
   Scans are bounded to nearby text and a fixed count, so it needs no
-  Corfu/CAPF machinery and never scans the whole buffer per keystroke.
+  CAPF popup machinery and never scans the whole buffer per keystroke.
   Underscores belong to the word even where the syntax table calls them
-  punctuation, so `ARM_All_Applications` completes as one token. On a
+  punctuation, so `ARM_All_Applications` completes as one token.  Other
+  visible windows add up to 20 words from their visible regions, so a long
+  word in another split is available without reading that whole file. On a
   graphical display the menu is a posframe child frame that floats over the
   text and stays anchored at the word's first character (an inline overlay
   would push the lines below it down); a terminal falls back to an overlay.
   `tuned-completion-mode` is off by default; the author config enables it and
   wires TAB to `tuned-completion-tab` with `xueliang-tab-indent` and
   `xueliang-org-tempo-expand`.
-- Corfu's in-buffer popup is off. In-buffer completion is Emacs's
-  `completion-at-point` (C-M-i), whose candidates Crafted already shows in the
+- Corfu is no longer selected or installed: `tuned-completion` replaces it.
+  In-buffer completion also remains available through Emacs's
+  `completion-at-point` (C-M-i), whose candidates Crafted shows in the
   minibuffer through `consult-completion-in-region`. File names (C-x C-f,
   `cape-file`) and whole lines (C-x C-l, `xueliang-complete-line`) stay as
   on-demand minibuffer lists. `xueliang-tab-or-corfu-next` became

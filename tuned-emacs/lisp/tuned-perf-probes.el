@@ -6,7 +6,7 @@
 ;; Keywords: tools, profiling
 
 ;;; Commentary:
-;; Probes for packages outside Emacs core: tuned-async, vertico, corfu,
+;; Probes for packages outside Emacs core: tuned-async, vertico,
 ;; tuned-completion and pyim.  The recorder loads this file when a recording starts, so the core works
 ;; without it, and a package that loads during a recording installs its probe
 ;; at that moment.  The ring, JSON output and built-in probes stay in
@@ -81,22 +81,6 @@ Records its status, exit code and output size."
   (list :candidates (if (boundp 'vertico--total) vertico--total 0))
   nil "It includes the candidate count.")
 
-(tuned-perf-define-span-advice tuned-perf--corfu-around
-  corfu--update (&rest args) (apply original args)
-  "completion" 9 "corfu--update"
-  (append (list :candidates (if (boundp 'corfu--total) corfu--total 0))
-          (when tuned-perf-trace-record-names
-            (list :buffer (buffer-name))))
-  nil "The in-buffer popup computes its candidates here on every keystroke.")
-
-(defun tuned-perf--install-corfu ()
-  "Advise `corfu--update' when corfu is loaded."
-  (when (fboundp 'corfu--update)
-    (advice-add 'corfu--update :around #'tuned-perf--corfu-around)
-    (push (lambda ()
-            (advice-remove 'corfu--update #'tuned-perf--corfu-around))
-          tuned-perf--installed)))
-
 (defun tuned-perf--install-vertico ()
   "Advise `vertico--update' when vertico is loaded."
   (when (fboundp 'vertico--update)
@@ -113,7 +97,7 @@ Records its status, exit code and output size."
 ;; is bounded, but completion still touches input latency: the idle timer
 ;; opens the preview, `post-self-insert-hook' maintains it, posframe draws it,
 ;; and C-n/TAB rewrite the word.  These spans make each part visible on the
-;; same completion track as vertico and corfu.  No text is recorded, only
+;; same completion track as vertico.  No text is recorded, only
 ;; counts and lengths.
 
 (defvar tuned-completion--session)
@@ -316,7 +300,6 @@ Records its status, exit code and output size."
 
 (tuned-perf-define-probe tuned-async 'tuned-async #'tuned-perf--install-async)
 (tuned-perf-define-probe vertico 'completion #'tuned-perf--install-vertico)
-(tuned-perf-define-probe corfu 'completion #'tuned-perf--install-corfu)
 ;; The installer loads pyim itself, as before, so a recording made before pyim
 ;; was first used still covers typing Chinese.
 (tuned-perf-define-probe emacs 'input #'tuned-perf--install-input)

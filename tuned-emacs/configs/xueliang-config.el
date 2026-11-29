@@ -238,8 +238,8 @@
 ;; ============================================================
 ;; Completion in buffers - cape sources, no popup
 ;; ============================================================
-;; Corfu's automatic popup is off (`tuned-crafted-load-modules' switches it
-;; off); the entry point is `completion-at-point' (C-M-i).  Crafted points
+;; Corfu is not installed (`tuned-crafted-select-packages' drops it); the
+;; generic entry point is `completion-at-point' (C-M-i).  Crafted points
 ;; `completion-in-region-function' at `consult-completion-in-region', so the
 ;; candidates appear in the minibuffer and vertico, marginalia and orderless
 ;; work as they do for M-x.  File names (C-x C-f) and whole lines (C-x C-l)
@@ -280,7 +280,7 @@
 
 ;; Vim-like word completion: C-n/C-p insert and cycle through buffer words,
 ;; and a small menu shows the candidates.  The scan is bounded, so a pause
-;; costs about a millisecond; this does not use corfu or CAPF.
+;; costs about a millisecond; this does not use a CAPF popup.
 ;; See lisp/tuned-completion.el.
 (tuned-completion-mode 1)
 

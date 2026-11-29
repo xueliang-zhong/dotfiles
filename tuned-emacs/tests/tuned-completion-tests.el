@@ -44,6 +44,32 @@
     (should (equal (tuned-completion--scan "alp" 10 10000)
                    '("alphabet")))))
 
+(ert-deftest tuned-completion-scan-other-windows ()
+  "Words visible in another window join the candidate list."
+  (let ((other (get-buffer-create " *tuned-completion-other*"))
+        (tuned-completion-time-limit 1.0))
+    (unwind-protect
+        (progn
+          (with-current-buffer other
+            (erase-buffer)
+            (insert "alphabet_soup\n"))
+          (delete-other-windows)
+          (let ((window (split-window-below)))
+            (set-window-buffer window other)
+            (window-end window t)
+            (with-temp-buffer
+              (insert "alpha alpine\n")
+              (goto-char (point-max))
+              (insert "al")
+              (let ((candidates (tuned-completion--scan "al" 5 100000)))
+                (should (member "alpine" candidates))
+                (should (member "alphabet_soup" candidates)))
+              (let ((tuned-completion-other-windows nil))
+                (should-not (member "alphabet_soup"
+                                    (tuned-completion--scan "al" 5 100000)))))))
+      (delete-other-windows)
+      (kill-buffer other))))
+
 (ert-deftest tuned-completion-underscore-belongs-to-the-word ()
   "Underscores complete with the word, even where `_' is punctuation."
   (with-temp-buffer

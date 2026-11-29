@@ -735,7 +735,7 @@ switches modes, and that would bury the mode changes that matter."
 ;;; ============================================================
 
 ;; `completion-at-point' runs every function in `completion-at-point-functions':
-;; corfu, cape, ispell and the rest.  Timing that one call covers all of them.
+;; cape, ispell and the rest.  Timing that one call covers all of them.
 ;; Only the duration and the number of candidates are recorded, never the text.
 
 (defun tuned-perf--completion-around (original &rest args)

@@ -238,15 +238,19 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
     (should (package-installed-p pkg))))
 
 (ert-deftest tuned-completion-packages-come-from-crafted ()
-  "crafted-completion selects the completion stack; it stays selected and
-installed after the theme load, so `package-autoremove' keeps it."
+  "crafted-completion selects the completion stack, but not corfu.
+The profile uses `tuned-completion' instead, so corfu and its terminal
+front end are neither selected nor installed."
   (require 'package)
   (let ((removable (package--removable-packages)))
     (dolist (pkg '(vertico consult marginalia orderless embark embark-consult
-                   corfu cape))
+                   cape))
       (should (memq pkg package-selected-packages))
       (should (package-installed-p pkg))
-      (should-not (memq pkg removable)))))
+      (should-not (memq pkg removable)))
+    (dolist (pkg '(corfu corfu-terminal popon))
+      (should-not (memq pkg package-selected-packages))
+      (should-not (package-installed-p pkg)))))
 
 (ert-deftest tuned-package-install-refreshes-a-stale-cache ()
   "The install path refreshes the archives before installing.
@@ -1002,7 +1006,8 @@ The TAB command would otherwise insert two spaces, so it delegates to
     (xueliang-vertico-golden-count)
     (should (integerp vertico-count))
     (should (>= vertico-count 5)))
-  ;; Corfu's popup is off; C-M-i goes to consult's minibuffer list.
+  ;; Corfu is gone; C-M-i goes to consult's minibuffer list.
+  (should-not (featurep 'corfu))
   (should-not (bound-and-true-p global-corfu-mode))
   (with-temp-buffer
     (should (memq 'xueliang-cape-dabbrev completion-at-point-functions))

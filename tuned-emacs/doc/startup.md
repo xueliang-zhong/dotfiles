@@ -9,12 +9,12 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | `early-init.el` | 11 | Put `lisp/` on `load-path`, load `tuned-early` |
 | `lisp/tuned-early.el` | 129 | Early startup settings, package archives |
 | `lisp/tuned-core.el` | 122 | Version, paths and progress reporting |
-| `lisp/tuned-crafted.el` | 64 | Crafted's base, package sets and modules |
+| `lisp/tuned-crafted.el` | 60 | Crafted's base, package sets and modules |
 | `init.el` | 86 | The manifest: packages and load order |
 | `configs/config.el` | 37 | Starting point for a user folder |
 | `configs/xueliang-config.el` | 551 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 376 | Spacemacs-style key bindings |
-| `lisp/tuned-completion.el` | 667 | Vim-like completion menu, no Corfu |
+| `lisp/tuned-completion.el` | 737 | Vim-like completion menu |
 | `lisp/tuned-bootstrap.el` | 181 | Package installation: refresh, fetch, retry |
 
 Counts are from `wc -l`.
@@ -39,7 +39,7 @@ Emacs starts from `~/.emacs-profiles/tuned-emacs`, which holds two stub files wr
 5. `init.el` checks the Emacs version, loads `tuned-core` (version, paths and progress reporting), resolves the user folder, and loads its `local.el` if there is one. Then it loads `custom.el` (where Customize writes).
 6. The user folder's `packages.el` loads before selection and can add `tuned-user-packages` and `tuned-user-vc-packages`. `tuned-crafted-select-packages` loads `crafted-init-config`, which puts the Crafted module folder on the load path, and the Crafted package sets. `init.el` adds `tuned-packages`, activates the installed packages, adds `lisp/` to the load path, then calls `tuned-bootstrap` (see "Package installation").
 7. `lisp/tuned-autoloads.el`, generated from the `;;;###autoload` cookies, is loaded. Commands such as `tuned-dired`, `tuned-tagbar-toggle` and `tuned-perf-trace-start` stay undefined until first use.
-8. `tuned-crafted-load-modules` loads Crafted's defaults, completion, evil and Org modules. Completion covers vertico, consult, marginalia, orderless, embark, corfu and cape; corfu's popup is switched off immediately afterwards, leaving `completion-at-point` (C-M-i) as the in-buffer entry point with its candidates in the minibuffer.
+8. `tuned-crafted-load-modules` loads Crafted's defaults, completion, evil and Org modules. Completion covers vertico, consult, marginalia, orderless, embark and cape; `tuned-completion` is required next and adds the in-buffer menu. Corfu is not selected.
 9. `tuned-crafted-load-modules` restores a few Crafted defaults that conflict with this setup: `C-h` stays the help prefix in insert state, spell checking is off globally, and `consult-preview-at-point-mode` is removed from `embark-collect-mode-hook`, where Consult 3.4 no longer defines it.
 10. `tuned-key-bindings`, `tuned-completion`, `tuned-git-status`, `tuned-git-commands` and the other modules load with `require`.
 11. The user folder's `config.el` loads last, so its bindings win over the defaults. No user folder is not an error: Emacs starts with the distribution defaults and `tuned doctor` says how to create one.

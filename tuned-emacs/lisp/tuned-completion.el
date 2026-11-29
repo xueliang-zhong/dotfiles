@@ -8,7 +8,11 @@
 ;; Commentary:
 ;; C-n / C-p in Evil insert state complete the word at point like Vim: the
 ;; first press picks a candidate and later presses cycle through the rest.
-;; A small menu shows the candidates around the selection.
+;; A small menu shows the candidates around the selection.  Candidates come
+;; from a bounded region of the current buffer and, when
+;; `tuned-completion-other-windows' is on, from the visible regions of the
+;; other visible windows, so a word you can see in another split
+;; is available without reading that whole file.
 ;;
 ;; On a graphical display the menu is a posframe child frame, so it floats
 ;; over the text and the lines below the cursor do not move.  A terminal uses
@@ -20,9 +24,10 @@
 ;; Any other key closes the menu.  In manual mode the inserted candidate
 ;; stays when the menu closes, as in Vim.
 ;;
-;; This deliberately does not use corfu, cape or completion-at-point: a
-;; candidate scan is bounded to `tuned-completion-auto-window' characters
-;; and `tuned-completion-auto-limit' candidates, so a pause costs about a
+;; This deliberately does not use a CAPF popup or
+;; completion-at-point: a candidate scan is bounded to
+;; `tuned-completion-auto-window' characters and
+;; `tuned-completion-auto-limit' candidates, so a pause costs about a
 ;; millisecond instead of scanning the whole buffer on every character.
 ;; Fast typing runs no completion at all, because the timer keeps moving.
 ;;
@@ -63,7 +68,7 @@ buffers of any size, it just sees nearby words rather than the whole file."
   :type 'integer)
 
 (defcustom tuned-completion-auto-limit 50
-  "Maximum candidates the automatic scan collects."
+  "Maximum candidates the automatic scan collects from this buffer."
   :type 'integer)
 
 (defcustom tuned-completion-manual-window nil
@@ -73,7 +78,20 @@ keypress; set it to a number to bound manual completion too."
   :type '(choice (const :tag "Whole buffer" nil) integer))
 
 (defcustom tuned-completion-manual-limit 200
-  "Maximum candidates a manual C-n/C-p scan collects."
+  "Maximum candidates a manual C-n/C-p scan collects from this buffer."
+  :type 'integer)
+
+(defcustom tuned-completion-other-windows t
+  "Also complete from words visible in other windows.
+Each other visible window contributes its visible region, not its whole
+buffer, so a word you can see in another split is available without
+reading that file."
+  :type 'boolean)
+
+(defcustom tuned-completion-other-windows-limit 20
+  "Maximum candidates added from other windows.
+They come on top of `tuned-completion-auto-limit' or
+`tuned-completion-manual-limit'."
   :type 'integer)
 
 (defcustom tuned-completion-time-limit 0.02
@@ -180,7 +198,9 @@ the word, even where the syntax table calls it punctuation."
   "Return up to LIMIT expansions of PREFIX, nearest first.
 Search backward from the word being typed, then forward.  WINDOW limits
 the search to that many characters around point; nil searches the whole
-accessible buffer.  The scan stops at `tuned-completion-time-limit'."
+accessible buffer.  Other visible windows then add up to
+`tuned-completion-other-windows-limit' words from their visible regions.
+The scan stops at `tuned-completion-time-limit'."
   (let* ((case-fold-search t)
          (re (concat "\\(?:^\\|[^[:alnum:]_]\\)"
                      "\\(" (regexp-quote prefix)
@@ -216,6 +236,52 @@ accessible buffer.  The scan stops at `tuned-completion-time-limit'."
                         (gethash word seen))
               (puthash word t seen)
               (push word found))))))
+    (setq found (nreverse found))
+    (when (and tuned-completion-other-windows
+               (> tuned-completion-other-windows-limit 0)
+               (< (float-time) deadline))
+      (setq found
+            (append found
+                    (tuned-completion--scan-other-windows
+                     prefix re tuned-completion-other-windows-limit
+                     seen deadline))))
+    found))
+
+(defun tuned-completion--scan-other-windows (prefix re limit seen deadline)
+  "Return up to LIMIT words starting with PREFIX visible in other windows.
+RE is the scan regexp.  SEEN deduplicates candidates and is shared with
+the current buffer.  DEADLINE bounds the whole scan."
+  (let ((visited (make-hash-table :test #'equal))
+        (count 0)
+        found)
+    (dolist (frame (frame-list))
+      (when (and (eq (frame-visible-p frame) t)
+                 (not (frame-parameter frame 'parent-frame)))
+        (dolist (window (window-list frame 'no-minibuffer))
+          (unless (eq window (selected-window))
+            (let* ((buffer (window-buffer window))
+                   (start (window-start window))
+                   (end (or (window-end window) (window-end window t)))
+                   (key (and buffer start (cons buffer start))))
+              (when (and key
+                         (not (gethash key visited))
+                         (buffer-live-p buffer)
+                         end
+                         (> end start))
+                (puthash key t visited)
+                (with-current-buffer buffer
+                  (save-match-data
+                    (save-excursion
+                      (goto-char (max (point-min) (1- start)))
+                      (while (and (< count limit)
+                                  (< (float-time) deadline)
+                                  (re-search-forward re end t))
+                        (let ((word (match-string-no-properties 1)))
+                          (unless (or (equal word prefix)
+                                      (gethash word seen))
+                            (puthash word t seen)
+                            (push word found)
+                            (setq count (1+ count))))))))))))))
     (nreverse found)))
 
 ;; ============================================================

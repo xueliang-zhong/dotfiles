@@ -22,7 +22,12 @@
   (setq crafted-init-auto-save-customized nil
         crafted-init-auto-save-selected-packages nil)
   (load (expand-file-name "modules/crafted-init-config" tuned-crafted-home))
-  (require 'crafted-completion-packages) ; vertico, consult, orderless, corfu, cape
+  (require 'crafted-completion-packages) ; vertico, consult, orderless, cape
+  ;; This profile has its own completion menu (`tuned-completion').  Crafted
+  ;; still selects corfu and corfu-terminal; drop them here so the install
+  ;; path does not put them back and `package-autoremove' can remove them.
+  (setq package-selected-packages
+        (delq 'corfu (delq 'corfu-terminal package-selected-packages)))
   (require 'crafted-evil-packages)
   (require 'crafted-org-packages))
 
@@ -32,18 +37,9 @@
   ;; so both leaders work everywhere.  Must be set before the evil module.
   (setq evil-collection-key-blacklist '("SPC" ","))
   (require 'crafted-defaults-config)   ; sane built-in defaults
-  (require 'crafted-completion-config) ; vertico, consult, corfu, cape
-  ;; Corfu's in-buffer popup stays off: `completion-at-point' (C-M-i) is the
-  ;; only entry point, and Crafted's `consult-completion-in-region' shows the
-  ;; candidates in the minibuffer, where vertico and orderless already run.
-  ;; Crafted enabled the modes above, so switch them off here, and drop its
-  ;; eshell hook, which would turn corfu back on in every eshell buffer.
-  (when (bound-and-true-p global-corfu-mode)
-    (global-corfu-mode -1))
-  (when (bound-and-true-p corfu-popupinfo-mode)
-    (corfu-popupinfo-mode -1))
-  (when (bound-and-true-p corfu-terminal-mode)
-    (corfu-terminal-mode -1))
+  (require 'crafted-completion-config) ; vertico, consult, cape
+  ;; Crafted's Cape block puts this on `eshell-mode-hook' even when corfu is
+  ;; absent; it calls `corfu-mode', which would be a void function here.
   (remove-hook 'eshell-mode-hook #'crafted-completion-corfu-eshell)
   (require 'crafted-evil-config)       ; evil + evil-collection
   (require 'crafted-org-config)        ; Org basics

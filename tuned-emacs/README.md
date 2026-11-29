@@ -103,7 +103,7 @@ tuned-emacs/
 │   ├── tuned-org-babel-async.el    `:async yes' for Org source blocks
 │   ├── tuned-dired.el              Asynchronous dired listings and previews
 │   ├── tuned-perf-trace.el         Chrome JSON timelines of Lisp work
-│   ├── tuned-perf-probes.el        Its probes for tuned-async, vertico, corfu, pyim
+│   ├── tuned-perf-probes.el        Its probes for tuned-async, vertico, tuned-completion, pyim
 │   ├── tuned-package-fetch.el      Parallel download and signature check of packages
 │   ├── tuned-native-compile.el     Native-compile queue and its monitor
 │   ├── tuned-package-install.el    Asynchronous package install
