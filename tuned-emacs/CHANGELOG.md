@@ -2,11 +2,23 @@
 
 ## Unreleased
 
+- Window switches force a redraw of the newly selected window, so the
+  cursor is painted without waiting for the next `j`/`k`.  Set
+  `tuned-windows-refresh-on-selection` to nil to turn it off.
+  `M-x tuned-windows-cursor-state` reports `cursor-type`, point visibility,
+  Evil state and blink state when a cursor is still missing.
 - `tuned-perf-trace` now writes traces to `traces/` inside the tuned-emacs
   checkout by default, so a trace is easy to open from the repository and to
   attach to a report.  The recording marker stays at `traces/recording.eld`
   under `user-emacs-directory`; set `tuned-perf-trace-directory` to a path
   outside the checkout to keep `git status` clean.
+- `tuned-lookup` now sends both symbol help and man pages through the same
+  window action: a source-code window is preferred (including `*scratch*`),
+  then a Help, Lookup or `*Messages*` window, and only then a new split.
+  `tuned-windows` gained `help` and `messages` roles,
+  `tuned-windows-reusable-roles` (Help, Lookup and Messages by default), and
+  a `tuned-windows-roles` action entry, so a caller can force which roles a
+  buffer may reuse.
 - Added `lisp/tuned-jobs.el`: one registry and policy for asynchronous tasks.
   Tasks have a kind (`view`, `operation`, `maintenance` or `speculative`), a
   resource, a label and a cancel function; success is silent, a failure is

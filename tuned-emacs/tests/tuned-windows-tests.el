@@ -34,6 +34,7 @@
         (tagbar (tuned-windows-test--buffer "*Tagbar*"))
         (eshell (tuned-windows-test--buffer "*eshell*"))
         (lookup (tuned-windows-test--buffer "*lookup: git*"))
+        (messages (tuned-windows-test--buffer "*Messages*"))
         (jobs (tuned-windows-test--buffer "*Tuned Jobs*"))
         (log (tuned-windows-test--buffer "*tuned-jobs: test*"))
         (native (tuned-windows-test--buffer "*tuned-native-compile*"))
@@ -53,6 +54,7 @@
                           (,tagbar . tagbar)
                           (,eshell . eshell)
                           (,lookup . lookup)
+                          (,messages . messages)
                           (,jobs . jobs)
                           (,log . jobs)
                           (,native . monitor)
@@ -60,8 +62,8 @@
             (should (eq (tuned-windows-buffer-role (car case)) (cdr case)))
             (should-not (tuned-windows-source-buffer-p (car case)))))
       (tuned-windows-test--kill
-       (list source git show dired preview tagbar eshell lookup jobs log
-             native package help)))))
+       (list source git show dired preview tagbar eshell lookup messages
+             jobs log native package help)))))
 
 (ert-deftest tuned-windows-reuses-a-source-window ()
   "A file is shown in the other source window, not in a new one."
@@ -150,6 +152,71 @@ A second page reuses the lookup window instead of adding another."
         (tuned-windows-test--kill
          (list source eshell dired lookup other))))))
 
+(ert-deftest tuned-windows-lookup-reuses-a-source-window ()
+  "A page with forced source roles uses the other source window.
+Scratch is a source window too."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (tuned-windows-test--source "tuned-windows-test-page.el"))
+          (scratch (tuned-windows-test--buffer "*scratch*"
+                                               #'lisp-interaction-mode))
+          (page (tuned-windows-test--buffer "*lookup: git*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) source)
+            (let ((other (split-window (selected-window) nil 'right)))
+              (set-window-buffer other scratch)
+              (let ((target (tuned-windows-display-buffer-action page nil)))
+                (should (eq target other))
+                (should (eq (window-buffer other) page))
+                (should (= (length (window-list)) 2)))))
+        (tuned-windows-test--kill (list source scratch page))))))
+
+(ert-deftest tuned-windows-reusable-views-share-a-window ()
+  "Help, lookup and Messages reuse each other's window."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (tuned-windows-test--source "tuned-windows-test-view.el"))
+          (help (tuned-windows-test--buffer "*Help*" #'help-mode))
+          (lookup (tuned-windows-test--buffer "*lookup: git*"))
+          (messages (tuned-windows-test--buffer "*Messages*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) source)
+            (let ((other (split-window (selected-window) nil 'right)))
+              (set-window-buffer other help)
+              (should (eq (tuned-windows-display-buffer-action lookup nil)
+                          other))
+              (should (eq (window-buffer other) lookup))
+              (should (eq (tuned-windows-display-buffer-action help nil)
+                          other))
+              (should (eq (window-buffer other) help))
+              (should (eq (tuned-windows-display-buffer-action messages nil)
+                          other))
+              (should (eq (window-buffer other) messages))
+              (should (= (length (window-list)) 2))))
+        (tuned-windows-test--kill (list source help lookup messages))))))
+
+(ert-deftest tuned-windows-messages-does-not-take-a-source-window ()
+  "Messages reuses a view window, not a source window."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (tuned-windows-test--source "tuned-windows-test-msg.el"))
+          (other (tuned-windows-test--source "tuned-windows-test-msg2.el"))
+          (messages (tuned-windows-test--buffer "*Messages*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) source)
+            (let ((source-window (selected-window))
+                  (other-window (split-window (selected-window) nil 'right)))
+              (set-window-buffer other-window other)
+              (let ((target (tuned-windows-display-buffer-action messages nil)))
+                (should-not (eq target other-window))
+                (should (eq (window-buffer other-window) other))
+                (should (eq (window-buffer source-window) source))
+                (should (= (length (window-list)) 3)))))
+        (tuned-windows-test--kill (list source other messages))))))
+
 (ert-deftest tuned-windows-file-never-replaces-a-special-window ()
   "With no source window, a file gets a new window, not a special one."
   (save-window-excursion
@@ -228,6 +295,21 @@ override that request."
                 (should (eq (window-buffer other) second))
                 (should (= (length (window-list)) 2)))))
         (tuned-windows-test--kill (list first second third))))))
+
+(ert-deftest tuned-windows-refresh-selection-forces-a-redraw ()
+  "A selected window is marked for redisplay after a switch."
+  (let (updated)
+    (cl-letf (((symbol-function 'force-window-update)
+               (lambda (window) (setq updated window))))
+      (tuned-windows--refresh-selected-window nil))
+    (should (eq updated (selected-window)))))
+
+(ert-deftest tuned-windows-cursor-state-reports-the-important-fields ()
+  "The cursor report names the fields that explain a missing cursor."
+  (let ((report (tuned-windows-cursor-state)))
+    (should (string-match-p "cursor-type" report))
+    (should (string-match-p "point-visible" report))
+    (should (string-match-p "evil-state" report))))
 
 (ert-deftest tuned-windows-mode-routes-display-buffer ()
   "The global mode makes plain `display-buffer' follow the policy."

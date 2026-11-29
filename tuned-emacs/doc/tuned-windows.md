@@ -19,6 +19,8 @@ Every buffer gets a role:
 | `tagbar` | The `*Tagbar*` sidebar |
 | `eshell` | An eshell buffer |
 | `lookup` | A `tuned-lookup-mode` man page (`*lookup: topic*`) |
+| `help` | A `help-mode` buffer such as `*Help*` |
+| `messages` | The `*Messages*` buffer |
 | `jobs` | The `*Tuned Jobs*` list and a task log |
 | `monitor` | A native-compile or package-install monitor |
 | `special` / major mode | Any other special buffer |
@@ -44,14 +46,47 @@ The selected window, side windows (`window-side`) and dedicated windows are
 never reused for another buffer.  That is what keeps the tagbar sidebar in
 place.
 
+## Reusable view windows
+
+`tuned-windows-reusable-roles` lists the roles whose windows any task may
+reuse.  The default is `(help lookup messages)`: `*Help*`, a
+`*lookup: topic*` page and `*Messages*` are views the user can afford to
+lose.  A buffer tries its own role first, then these; a help or lookup buffer
+tries a source-code window before them, while `*Messages*` reuses a view
+window and never takes a source window on its own.  Removing a role from
+the list protects its windows again.
+
+This is what makes symbol help and man pages share a window: both prefer a
+source window, then whichever of Help, Lookup or Messages is most recent,
+instead of each opening a window of its own.  Scratch is a source window,
+so it is in the same pool.
+
 The split direction comes from `tuned-windows-directions`: Git status,
-Git show, Dired, the preview, lookup, jobs and the monitors split to the
-right, and eshell below.  A role that is absent from the alist uses
-`split-window-sensibly`.
+Git show, Dired, the preview, lookup, help, messages, jobs and the
+monitors split to the right, and eshell below.  A role that is absent
+from the alist uses `split-window-sensibly`.
 
 A special window is never replaced by another special buffer.  If the frame
 has no free window, a new window is created; the other special buffers keep
 their buffers.
+
+## Cursor after a window switch
+
+On some GUI builds the cursor is not repainted immediately after a
+window switch; it looks missing until the next `j`/`k` or other command
+causes a redraw.  While `tuned-windows-refresh-on-selection` is non-nil
+(the default), a function on `window-selection-change-functions` marks
+the newly selected window with `force-window-update` and refreshes Evil's
+cursor type.  This is a redraw, not a delay: it does not wait for input.
+
+If the cursor still disappears, `M-x tuned-windows-cursor-state` prints
+one line with the buffer, `cursor-type`,
+`cursor-in-non-selected-windows`, whether point is visible in the window,
+the Evil state and the blink state.  Run it while the cursor is missing:
+a nil `cursor-type` means it is not drawn, a nil `point-visible` means it
+is outside the window, and neither means the redisplay is late.  Set
+`tuned-windows-refresh-on-selection` to nil to test whether the extra
+redraw is involved.
 
 ## `tuned-windows-mode`
 
@@ -101,12 +136,13 @@ area and marks it with the `tuned-windows--created` window parameter.
 - `eshell` and `find-file-other-window` go through `display-buffer`, so the
   global mode already places them.  `xueliang-eshell-popup` (F5) no longer
   splits by hand.
-- `tuned-lookup` shows its man page with
-  `pop-to-buffer` and an explicit
-  `(tuned-windows-display-buffer-action)` action, so a page opens in a
-  `lookup` window even when the global mode is off.  A second page reuses
-  that window; a page never takes the Git status, Dired, tagbar or eshell
-  window.
+- `tuned-lookup` passes one explicit action to both `describe-symbol` (as
+  `display-buffer-overriding-action`) and `pop-to-buffer`.  The default
+  policy already treats help, lookup and `*Messages*` as reusable and
+  prefers a source window, so symbol help and man pages share the user's
+  source-code window (scratch included) and never take the Git status,
+  Dired, tagbar or eshell window.  The action works even when the global
+  mode is off.
 - `tuned-jobs` opens its list and logs in the `jobs` role.  The native
   compile and package install monitors open in the `monitor` role at once
   when the user starts them, and never replace another special window.
@@ -115,8 +151,10 @@ area and marks it with the `tuned-windows--created` window parameter.
 ## Tests
 
 `tests/tuned-windows-tests.el` covers the roles, source-window reuse, the
-isolation of Git status, eshell, Dired, lookup, jobs and monitor windows,
-dedicated windows, the same-window request of a source buffer, the eshell
-split direction, and the `display-buffer` entry installed by the mode.
+isolation of Git status, eshell, Dired, lookup, help, messages, jobs and
+monitor windows, a lookup reusing a source window, Help/Lookup/Messages
+sharing a window, dedicated windows, the same-window request of a source
+buffer, the eshell split direction, the selection redraw and cursor
+report, and the `display-buffer` entry installed by the mode.
 `tests/tuned-dired-tests.el` covers the Dired paths that use the policy;
 `tests/tuned-lookup-tests.el` checks that a page asks for the action.

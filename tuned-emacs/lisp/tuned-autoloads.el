@@ -434,10 +434,10 @@ or call the function `tuned-windows-mode'.")
 
 While the mode is on, `display-buffer' follows `tuned-windows':
 a source buffer is shown in an existing source window when there
-is one, and Git status, dired, the tagbar, eshell, lookup, jobs and
-the monitors reuse only a window of their own role, never the
-window of another special buffer.  A new window is split off the
-source area.
+is one, and Git status, dired, the tagbar, eshell, lookup, help,
+jobs and the monitors reuse only a window of their own role (or the
+roles a caller gives), never the window of another special buffer.
+A new window is split off the source area.
 
 This is a global minor mode.  If called interactively, toggle the
 `Tuned-Windows mode' mode.  If the prefix argument is positive, enable

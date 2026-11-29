@@ -22,16 +22,20 @@
 ;;   tagbar      the `*Tagbar*' sidebar
 ;;   eshell      an eshell buffer
 ;;   lookup      a `tuned-lookup-mode' man page
+;;   help        a `help-mode' buffer such as `*Help*'
+;;   messages    the `*Messages*' buffer
 ;;   jobs        the `tuned-jobs' task list and a task log
 ;;   monitor     a native-compile or package-install monitor
 ;;   other       a special buffer without a role of its own, named by its
 ;;               major mode
 ;;
 ;; A source buffer is shown in a source window when one exists, and a special
-;; buffer reuses only a window of its own role.  A special buffer never takes
-;; the window of another special buffer; a new window is split off the source
-;; area instead.  Side windows and dedicated windows are never reused, so the
-;; tagbar sidebar keeps its place.
+;; buffer reuses a window of its own role.  A special buffer never takes the
+;; window of another special buffer; a new window is split off the source
+;; area instead.  Help, lookup pages and `*Messages*' are the exception: their
+;; windows are a reusable pool, so symbol help and man pages share one window
+;; instead of each opening its own.  Side windows and dedicated windows are
+;; never reused, so the tagbar sidebar keeps its place.
 ;;
 ;; A source buffer keeps a same-window request from `switch-to-buffer', so
 ;; `C-x b' and `find-file' still replace the selected window when
@@ -66,6 +70,25 @@
   :group 'windows
   :prefix "tuned-windows-")
 
+(defcustom tuned-windows-reusable-roles '(help lookup messages)
+  "Window roles whose windows any task may reuse.
+These are the views whose contents are easy to lose: `*Help*`, a
+`*lookup: topic*` man page and `*Messages*`.  A buffer tries its own
+role first, then these; a help or lookup buffer tries a source window
+before them.  Remove a role here to protect its windows again."
+  :type '(repeat symbol)
+  :group 'tuned-windows)
+
+(defcustom tuned-windows-refresh-on-selection t
+  "Non-nil forces a redisplay of the selected window after a switch.
+On some GUI builds the cursor is not repainted until the next input
+event, so it looks missing for a moment after `C-x o', `SPC w j' or a
+mouse click.  `force-window-update' marks the newly selected window for
+a full redraw.  Set this to nil if the extra redraw costs more than it
+is worth."
+  :type 'boolean
+  :group 'tuned-windows)
+
 (defcustom tuned-windows-directions
   '((git-status . right)
     (git-show . right)
@@ -73,6 +96,8 @@
     (preview . right)
     (eshell . below)
     (lookup . right)
+    (help . right)
+    (messages . right)
     (jobs . right)
     (monitor . right))
   "How a new window for each role is split.
@@ -97,13 +122,14 @@ default."
 A buffer is a source buffer when it visits a file, is an Emacs Lisp
 interaction buffer such as *scratch*, or derives from `prog-mode',
 `text-mode' or `conf-mode'.  Dired, Git status, the tagbar, eshell,
-the Dired preview, lookup, the task list and the monitors are not
-source buffers."
+the Dired preview, lookup, help, `*Messages*`, the task list and the
+monitors are not source buffers."
   (with-current-buffer (or buffer (current-buffer))
     (and (not (derived-mode-p 'tuned-dired-mode 'dired-mode
                               'tuned-git-status-mode 'tuned-git-show-mode
                               'tuned-tagbar-mode 'tuned-dired-preview-mode
-                              'tuned-lookup-mode 'tuned-jobs-mode
+                              'tuned-lookup-mode 'help-mode
+                              'messages-buffer-mode 'tuned-jobs-mode
                               'tuned-jobs-log-mode
                               'tuned-native-compile-mode
                               'tuned-package-install-mode 'eshell-mode))
@@ -141,6 +167,12 @@ The named roles are `source', `git-status', `git-show', `dired',
        ((or (derived-mode-p 'tuned-lookup-mode)
             (string-prefix-p "*lookup: " name))
         'lookup)
+       ((or (derived-mode-p 'help-mode)
+            (string= name "*Help*"))
+        'help)
+       ((or (derived-mode-p 'messages-buffer-mode)
+            (string= name "*Messages*"))
+        'messages)
        ((or (derived-mode-p 'tuned-jobs-mode 'tuned-jobs-log-mode)
             (string-prefix-p "*Tuned Jobs*" name)
             (string-prefix-p "*tuned-jobs:" name))
@@ -191,19 +223,43 @@ reused."
        (not (window-dedicated-p window))
        (memq (tuned-windows-window-role window) roles)))
 
+(defun tuned-windows--role-window (roles)
+  "Return the most recently used window whose role is in ROLES, or nil.
+The selected window, side windows and dedicated windows are skipped."
+  (car (sort (seq-filter (lambda (window)
+                           (tuned-windows--reusable-p window roles))
+                         (window-list nil 'nomini))
+             (lambda (a b) (> (window-use-time a) (window-use-time b))))))
+
+(defun tuned-windows--default-window (buffer)
+  "Return a window for BUFFER using the default role strategy, or nil.
+A source buffer reuses a source window.  A help or lookup buffer tries a
+source window first, then the windows in `tuned-windows-reusable-roles'.
+`*Messages*' reuses a view window and does not take a source window.  Any
+other buffer tries its own role, then the reusable roles."
+  (let* ((role (tuned-windows-buffer-role buffer))
+         (reusable tuned-windows-reusable-roles))
+    (or (tuned-windows--window-showing buffer)
+        (pcase role
+          ('source (tuned-windows--role-window '(source)))
+          ((or 'help 'lookup)
+           (or (tuned-windows--role-window '(source))
+               (tuned-windows--role-window reusable)))
+          ;; Messages is a reusable view, not a reason to take a source
+          ;; window: it waits for one of the view roles, or gets a new one.
+          ('messages (tuned-windows--role-window reusable))
+          (_ (or (tuned-windows--role-window (list role))
+                 (tuned-windows--role-window reusable)))))))
+
 (defun tuned-windows-reusable-window (buffer &optional roles)
   "Return a window already suitable for BUFFER, or nil.
-A window showing BUFFER is reused first.  Otherwise the most
-recently used window whose role is in ROLES is returned.  ROLES
-defaults to `source' for a source buffer and to the buffer's own
-role for a special buffer."
-  (let* ((role (tuned-windows-buffer-role buffer))
-         (roles (or roles (list (if (eq role 'source) 'source role)))))
-    (or (tuned-windows--window-showing buffer)
-        (car (sort (seq-filter (lambda (window)
-                                 (tuned-windows--reusable-p window roles))
-                               (window-list nil 'nomini))
-                   (lambda (a b) (> (window-use-time a) (window-use-time b))))))))
+A window showing BUFFER is reused first.  With ROLES, the most
+recently used window whose role is in ROLES is returned; without
+ROLES, `tuned-windows--default-window' applies the default strategy."
+  (if roles
+      (or (tuned-windows--window-showing buffer)
+          (tuned-windows--role-window roles))
+    (tuned-windows--default-window buffer)))
 
 (defun tuned-windows--split-parent ()
   "Return the window to split for a new window.
@@ -288,6 +344,55 @@ where it is.  ROLES overrides the reusable window roles."
     window))
 
 ;;; ============================================================
+;;; Cursor after a window switch
+;;; ============================================================
+
+(defun tuned-windows--refresh-selected-window (&optional frame)
+  "Mark the selected window for redisplay after a selection change.
+FRAME is the frame whose selected window changed.  Some GUI builds leave
+the cursor unpainted after a switch until the next command; this makes
+the redraw explicit.  The cursor type is refreshed too when Evil is
+loaded, in case the switch happened outside `select-window'."
+  (when (and tuned-windows-refresh-on-selection
+             (window-live-p (selected-window))
+             (or (null frame) (eq frame (selected-frame))))
+    (when (fboundp 'evil-refresh-cursor)
+      (ignore-errors (evil-refresh-cursor)))
+    (force-window-update (selected-window))))
+
+(add-hook 'window-selection-change-functions
+          #'tuned-windows--refresh-selected-window)
+
+(defun tuned-windows-cursor-state (&optional window)
+  "Return a one-line report on WINDOW's cursor, for a missing cursor.
+WINDOW defaults to the selected window.  The report names the cursor
+type, whether point is visible, the Evil state and whether the cursor
+blinks.  Run it while the cursor is missing: `cursor-type' nil means it
+is not drawn, a nil `point-visible' means it is off screen, and neither
+means the redisplay is late."
+  (interactive)
+  (let* ((window (or window (selected-window)))
+         (buffer (window-buffer window))
+         (point (window-point window))
+         (visible (pos-visible-in-window-p point window))
+         (cursor (buffer-local-value 'cursor-type buffer))
+         (non-selected (buffer-local-value 'cursor-in-non-selected-windows
+                                           buffer))
+         (evil (and (boundp 'evil-state)
+                    (buffer-local-value 'evil-state buffer)))
+         (blink (and (boundp 'blink-cursor-mode) blink-cursor-mode))
+         (selected (eq window (selected-window)))
+         (text
+          (format
+           (concat "cursor: buffer=%s selected=%s cursor-type=%S"
+                   " non-selected=%S point-visible=%S evil-state=%S blink=%S")
+           (buffer-name buffer) selected cursor non-selected visible evil
+           blink)))
+    (when (called-interactively-p 'interactive)
+      (message "%s" text))
+    text))
+
+;;; ============================================================
 ;;; display-buffer integration
 ;;; ============================================================
 
@@ -299,7 +404,7 @@ recognises as special roles."
     (let ((role (tuned-windows-buffer-role buffer)))
       (or (eq role 'source)
           (memq role '(git-status git-show dired preview tagbar eshell
-                       lookup jobs monitor))))))
+                       lookup help messages jobs monitor))))))
 
 (defconst tuned-windows--display-entry
   '(tuned-windows--coordinated-buffer-p . (tuned-windows-display-buffer-action))
@@ -315,21 +420,33 @@ recognises as special roles."
 (defun tuned-windows-display-buffer-action (buffer alist)
   "`display-buffer' action that applies the tuned window policy.
 BUFFER is the buffer to display.  An entry `direction' in ALIST
-overrides `tuned-windows-directions'.
+overrides `tuned-windows-directions'.  An entry `tuned-windows-roles'
+with a list of roles overrides the roles that may be reused, so a
+caller can ask a help or lookup buffer to use a source window:
+
+  (tuned-windows-display-buffer-action
+   (tuned-windows-roles . (source help lookup messages)))
+
+Without it, help, lookup and `*Messages*' try a source window first,
+then `tuned-windows-reusable-roles'; other buffers try their own role,
+then the reusable roles.
 
 A source buffer keeps a same-window request: switching to a file
 with `switch-to-buffer' still uses the selected window.  A special
 buffer never keeps it, because that would put it in another
 buffer's window."
   (let* ((role (tuned-windows-buffer-role buffer))
+         (forced (cdr (assq 'tuned-windows-roles alist)))
          (same-window (and (eq role 'source)
                            (tuned-windows--same-window-requested-p alist)
                            (not (window-minibuffer-p))
                            (not (window-dedicated-p))))
-         (roles (if (eq role 'source) '(source) (list role)))
          (window (if same-window
                      (selected-window)
-                   (or (tuned-windows-reusable-window buffer roles)
+                   (or (if forced
+                           (tuned-windows-reusable-window
+                            buffer (if (listp forced) forced (list forced)))
+                         (tuned-windows--default-window buffer))
                        (tuned-windows-new-window
                         (or (cdr (assq 'direction alist))
                             (cdr (assq role tuned-windows-directions))))))))
@@ -340,10 +457,10 @@ buffer's window."
   "Keep source files and special buffers in their own windows.
 While the mode is on, `display-buffer' follows `tuned-windows':
 a source buffer is shown in an existing source window when there
-is one, and Git status, dired, the tagbar, eshell, lookup, jobs and
-the monitors reuse only a window of their own role, never the
-window of another special buffer.  A new window is split off the
-source area."
+is one, and Git status, dired, the tagbar, eshell, lookup, help,
+jobs and the monitors reuse only a window of their own role (or the
+roles a caller gives), never the window of another special buffer.
+A new window is split off the source area."
   :global t
   :group 'tuned-windows
   (if tuned-windows-mode

@@ -156,13 +156,16 @@ It must be nil: the module loads the library only when a page arrives.")
     (transient-mark-mode 1)
     (set-mark (point-min))
     (activate-mark)
-    (let (described)
+    (let (described action)
       (cl-letf (((symbol-function 'describe-symbol)
-                 (lambda (symbol) (setq described symbol)))
+                 (lambda (symbol)
+                   (setq described symbol
+                         action display-buffer-overriding-action)))
                 ((symbol-function 'tuned-lookup-man)
                  (lambda (&rest _) (ert-fail "no man page expected"))))
         (tuned-lookup))
-      (should (eq 'tuned-lookup-test-function described)))))
+      (should (eq 'tuned-lookup-test-function described))
+      (should (equal tuned-lookup--window-action action)))))
 
 (ert-deftest tuned-lookup-signals-with-no-word ()
   "K on nothing is a user-error, not an empty man lookup."
@@ -261,7 +264,7 @@ The page asks the window coordinator for its window."
                  (setq buffer value
                        action action-arg))))
       (tuned-lookup--show "git" "N\bNA\bAM\bME\bE\n    git - manual\n"))
-    (should (equal '(tuned-windows-display-buffer-action) action))
+    (should (equal tuned-lookup--window-action action))
     (unwind-protect
         (with-current-buffer buffer
           (should (eq major-mode 'tuned-lookup-mode))

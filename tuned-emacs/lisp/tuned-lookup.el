@@ -79,6 +79,13 @@ When nil, `tuned-lookup' always searches a man page, as WoMan does.
   :type 'boolean
   :group 'tuned-lookup)
 
+(defconst tuned-lookup--window-action
+  '(tuned-windows-display-buffer-action)
+  "Display action shared by help and man pages.
+The default strategy already treats help, lookup and `*Messages*' as
+reusable: both prefer a source-code window, including scratch, then a
+result window, and only then split a new one.")
+
 ;; ============================================================
 ;; The topic
 ;; ============================================================
@@ -198,9 +205,9 @@ Lock would ignore; the lookup buffer is a plain `special-mode' buffer."
         (setq tuned-lookup--topic topic)
         (goto-char (point-min))))
     ;; Ask for the coordinator's action explicitly, so the page keeps its
-    ;; place even if `tuned-windows-mode' is off.  With the mode on, the
-    ;; `lookup' role in `display-buffer-alist' chooses the same window.
-    (pop-to-buffer buffer '(tuned-windows-display-buffer-action))
+    ;; place even if `tuned-windows-mode' is off.  The forced roles make it
+    ;; use a source-code window, as the help buffer does.
+    (pop-to-buffer buffer tuned-lookup--window-action)
     buffer))
 
 (defun tuned-lookup--finish (topic output code)
@@ -274,7 +281,10 @@ prefix argument, always look for a man page."
                        (not force-man)
                        (tuned-lookup-documented-symbol topic))))
       (if symbol
-          (describe-symbol symbol)
+          ;; Put help through the same policy as a man page: a source-code
+          ;; window is preferred, and scratch counts as one.
+          (let ((display-buffer-overriding-action tuned-lookup--window-action))
+            (describe-symbol symbol))
         (tuned-lookup-man topic)))))
 
 ;; ============================================================
