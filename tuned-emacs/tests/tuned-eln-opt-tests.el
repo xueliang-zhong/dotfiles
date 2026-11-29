@@ -1,0 +1,322 @@
+;;; tuned-eln-opt-tests.el --- ERT tests for tuned-eln-opt.el -*- lexical-binding: t; -*-
+;;
+;; Run without the profile (bin/tuned test eln-opt):
+;;   emacs --batch -Q -L tuned-emacs/lisp -l tuned-emacs/tests/tuned-eln-opt-tests.el \
+;;         -f ert-run-tests-batch-and-exit
+;;
+;; tuned-eln-opt starts a child Emacs in every interactive session and writes
+;; state files, so these tests cover the decisions it takes on its own: which
+;; files it trusts, how it reads savehist without evaluating it, when a file is
+;; skipped or retried, and how it knows a child is still running.  Every test
+;; works in temporary folders and never touches the real profile or eln cache.
+
+(require 'ert)
+(require 'cl-lib)
+(require 'tuned-eln-opt)
+
+(defmacro tuned-eln-opt-test--with-root (var &rest body)
+  "Run BODY with VAR a fresh folder that is the only trusted root.
+The state folder and the facts cache are fresh too."
+  (declare (indent 1))
+  `(let* ((,var (file-name-as-directory (file-truename (make-temp-file "tuned-eln-root-" t))))
+          (tuned-eln-opt-state-dir (expand-file-name "state/" ,var))
+          (tuned-eln-opt--facts-table nil)
+          (tuned-eln-opt--facts-used nil))
+     (unwind-protect
+         (cl-letf (((symbol-function 'tuned-eln-opt--roots) (lambda () (list ,var))))
+           ,@body)
+       (delete-directory ,var t))))
+
+(defun tuned-eln-opt-test--write (file text)
+  "Write TEXT to FILE, making its folder, and return FILE."
+  (make-directory (file-name-directory file) t)
+  (with-temp-file file (insert text))
+  file)
+
+;;; Reading savehist and recentf files
+
+(ert-deftest tuned-eln-opt-read-setq-finds-and-unquotes-the-value ()
+  "The value of a variable in a file of setq forms, unquoted."
+  (tuned-eln-opt-test--with-root root
+    (let ((file (tuned-eln-opt-test--write
+                 (expand-file-name "history" root)
+                 ";; -*- mode: emacs-lisp -*-\n(setq savehist-minibuffer-history-variables '(a))\n(setq extended-command-history '(\"find-file\" \"magit-status\"))\n")))
+      (should (equal (tuned-eln-opt--read-setq file 'extended-command-history)
+                     '("find-file" "magit-status")))
+      (should (equal (tuned-eln-opt--read-setq file 'savehist-minibuffer-history-variables) '(a)))
+      (should-not (tuned-eln-opt--read-setq file 'no-such-variable)))))
+
+(ert-deftest tuned-eln-opt-read-setq-never-evaluates ()
+  "A form in the file is read as data: nothing in it runs."
+  (tuned-eln-opt-test--with-root root
+    (let ((file (tuned-eln-opt-test--write
+                 (expand-file-name "history" root)
+                 "(setq extended-command-history (progn (setq tuned-eln-opt-test--ran t) nil))\n"))
+          (tuned-eln-opt-test--ran nil))
+      (ignore tuned-eln-opt-test--ran)
+      (should (equal (tuned-eln-opt--read-setq file 'extended-command-history)
+                     '(progn (setq tuned-eln-opt-test--ran t) nil)))
+      (should-not (boundp 'tuned-eln-opt-test--ran-globally)))))
+
+(ert-deftest tuned-eln-opt-read-setq-survives-missing-and-broken-files ()
+  "A missing file, a folder or a truncated file gives nil, never an error."
+  (tuned-eln-opt-test--with-root root
+    (should-not (tuned-eln-opt--read-setq (expand-file-name "absent" root) 'x))
+    (should-not (tuned-eln-opt--read-setq root 'x))
+    (let ((file (tuned-eln-opt-test--write (expand-file-name "broken" root)
+                                           "(setq x '(1 2 \"unterminated")))
+      (should-not (tuned-eln-opt--read-setq file 'x)))))
+
+(ert-deftest tuned-eln-opt-history-names-become-symbols ()
+  "savehist keeps command and mode names as strings; both are turned into symbols."
+  (should (equal (tuned-eln-opt--commands '("find-file" magit-status)) '(find-file magit-status)))
+  (should (equal (tuned-eln-opt--minor-modes '("eldoc-mode")) '(eldoc-mode)))
+  ;; Anything but a list (a corrupt history) gives no commands.
+  (should-not (tuned-eln-opt--commands "find-file"))
+  (should-not (tuned-eln-opt--minor-modes 42)))
+
+;;; Which files may be compiled
+
+(ert-deftest tuned-eln-opt-trusts-only-lisp-files-under-a-root ()
+  "A .el or .el.gz under a root is trusted; anything else is not."
+  (tuned-eln-opt-test--with-root root
+    (let ((inside (tuned-eln-opt-test--write (expand-file-name "pkg/a.el" root) "(ignore)"))
+          (gz (tuned-eln-opt-test--write (expand-file-name "pkg/b.el.gz" root) "x"))
+          (text (tuned-eln-opt-test--write (expand-file-name "pkg/notes.txt" root) "x"))
+          (outside (make-temp-file "tuned-eln-outside-" nil ".el")))
+      (unwind-protect
+          (progn
+            (should (tuned-eln-opt--trusted-p inside))
+            (should (tuned-eln-opt--trusted-p gz))
+            (should-not (tuned-eln-opt--trusted-p text))
+            (should-not (tuned-eln-opt--trusted-p outside))
+            (should-not (tuned-eln-opt--trusted-p (expand-file-name "pkg/" root)))
+            (should-not (tuned-eln-opt--trusted-p (expand-file-name "pkg/absent.el" root))))
+        (delete-file outside)))))
+
+(ert-deftest tuned-eln-opt-does-not-trust-a-link-or-a-lookalike-root ()
+  "A link into a root is refused, and /root-other is not inside /root."
+  (tuned-eln-opt-test--with-root root
+    (let* ((real (tuned-eln-opt-test--write (expand-file-name "a.el" root) "(ignore)"))
+           (link (expand-file-name "link.el" root))
+           (sibling (concat (directory-file-name root) "-other/"))
+           (lookalike (tuned-eln-opt-test--write (expand-file-name "c.el" sibling) "(ignore)")))
+      (unwind-protect
+          (progn
+            (make-symbolic-link real link)
+            (should (tuned-eln-opt--trusted-p real))
+            (should-not (tuned-eln-opt--trusted-p link))
+            (should-not (tuned-eln-opt--trusted-p lookalike)))
+        (delete-directory sibling t)))))
+
+(ert-deftest tuned-eln-opt-reads-the-opt-out-cookies ()
+  "no-native-compile and no-byte-compile opt out, on the first line or in local variables."
+  (tuned-eln-opt-test--with-root root
+    (cl-flet ((file (name text) (tuned-eln-opt-test--write (expand-file-name name root) text)))
+      (should (equal (tuned-eln-opt--opted-out-compute
+                      (file "a.el" ";;; a.el --- x -*- lexical-binding: t; no-byte-compile: t; -*-\n"))
+                     "no-byte-compile"))
+      (should (equal (tuned-eln-opt--opted-out-compute
+                      (file "b.el" ";;; b.el\n(ignore)\n;; Local Variables:\n;; no-native-compile: t\n;; End:\n"))
+                     "no-native-compile"))
+      (should-not (tuned-eln-opt--opted-out-compute
+                   (file "c.el" ";;; c.el --- x -*- lexical-binding: t -*-\n(ignore)\n")))
+      (should-not (tuned-eln-opt--opted-out-compute (expand-file-name "absent.el" root))))))
+
+(ert-deftest tuned-eln-opt-measures-compressed-sources-uncompressed ()
+  "The size limit applies to what is compiled: an .el.gz counts uncompressed."
+  (tuned-eln-opt-test--with-root root
+    (let* ((text (make-string 5000 ?a))
+           (el (tuned-eln-opt-test--write (expand-file-name "big.el" root) text))
+           (gz (concat el ".gz")))
+      (should (= (tuned-eln-opt--source-bytes-compute el) 5000))
+      (when (executable-find "gzip")
+        (call-process "gzip" nil nil nil "-k" el)
+        (should (< (file-attribute-size (file-attributes gz)) 5000))
+        (should (= (tuned-eln-opt--source-bytes-compute gz) 5000)))
+      (should (= (tuned-eln-opt--source-bytes-compute (expand-file-name "absent.gz" root)) 0)))))
+
+(ert-deftest tuned-eln-opt-reads-a-file-again-only-when-it-changes ()
+  "The facts of a file are cached by modification time and size."
+  (tuned-eln-opt-test--with-root root
+    (let ((file (tuned-eln-opt-test--write (expand-file-name "a.el" root) ";;; a.el\n"))
+          (reads 0))
+      (cl-letf* ((real (symbol-function 'tuned-eln-opt--opted-out-compute))
+                 ((symbol-function 'tuned-eln-opt--opted-out-compute)
+                  (lambda (src) (cl-incf reads) (funcall real src))))
+        (tuned-eln-opt--facts file)
+        (tuned-eln-opt--facts file)
+        (should (= reads 1))
+        (tuned-eln-opt-test--write file ";;; a.el --- x -*- no-byte-compile: t -*-\n(ignore)\n")
+        (should (equal (car (tuned-eln-opt--facts file)) "no-byte-compile"))
+        (should (= reads 2))))))
+
+(ert-deftest tuned-eln-opt-facts-survive-a-save-and-reload ()
+  "Saved facts are read back by a later process, and only used files are saved."
+  (tuned-eln-opt-test--with-root root
+    (let ((used (tuned-eln-opt-test--write (expand-file-name "used.el" root) ";;; used\n")))
+      (tuned-eln-opt--facts used)
+      (puthash "/elsewhere/unused.el" '(1.0 1 nil 1) tuned-eln-opt--facts-table)
+      (tuned-eln-opt--facts-save)
+      (let ((rows (tuned-eln-opt--read-setq (tuned-eln-opt--facts-file) 'tuned-eln-opt-facts)))
+        (should (assoc used rows))
+        (should-not (assoc "/elsewhere/unused.el" rows))))))
+
+;;; Verdicts: what happens to a file
+
+(ert-deftest tuned-eln-opt-verdict-skips-untrusted-opted-out-and-big-files ()
+  "Each skip names its reason, and a missing file never signals."
+  (tuned-eln-opt-test--with-root root
+    (let ((opted (tuned-eln-opt-test--write (expand-file-name "o.el" root)
+                                            ";;; o -*- no-native-compile: t -*-\n"))
+          (big (tuned-eln-opt-test--write (expand-file-name "big.el" root) (make-string 3000 ?x)))
+          (tuned-eln-opt-max-source-bytes 2048))
+      (should (equal (tuned-eln-opt--verdict "/no/such/file.el")
+                     '(skip . "outside the trusted roots")))
+      (should (eq (car (tuned-eln-opt--verdict opted)) 'skip))
+      (should (string-match-p "no-native-compile" (cdr (tuned-eln-opt--verdict opted))))
+      (should (string-match-p "over the 2 KB limit" (cdr (tuned-eln-opt--verdict big))))
+      (should (tuned-eln-opt--hard-skip-p opted))
+      ;; The size limit is not a hard skip: a forced compile overrides it.
+      (should-not (tuned-eln-opt--hard-skip-p big)))))
+
+(ert-deftest tuned-eln-opt-retries-a-failed-file-only-after-it-changes ()
+  "A failure is remembered against the file's mtime; editing the file clears it."
+  (skip-unless (and (fboundp 'native-comp-available-p) (native-comp-available-p)))
+  (tuned-eln-opt-test--with-root root
+    (let ((src (tuned-eln-opt-test--write (expand-file-name "f.el" root) ";;; f.el\n")))
+      (cl-letf (((symbol-function 'tuned-eln-opt--native-current-p) #'ignore))
+        (should (eq (car (tuned-eln-opt--verdict src)) 'todo))
+        (tuned-eln-opt--save-failed
+         (list (list src (tuned-eln-opt--mtime src) "void-function x" "12:00")))
+        (should (equal (tuned-eln-opt--verdict src) '(failed . "failed at 12:00: void-function x")))
+        (should-not (tuned-eln-opt--todo (list src)))
+        ;; A later edit gives the file another chance.
+        (set-file-times src (time-add nil 5))
+        (should (eq (car (tuned-eln-opt--verdict src)) 'todo))
+        (should (equal (tuned-eln-opt--todo (list src)) (list src)))))))
+
+(ert-deftest tuned-eln-opt-reads-old-failed-records ()
+  "A failed list from an earlier version (a bare mtime) still reads."
+  (tuned-eln-opt-test--with-root root
+    (tuned-eln-opt--save-failed '(("/a.el" . 12.0) ("/b.el" 13.0 "boom" "09:30")))
+    (should (equal (tuned-eln-opt--failed-entry "/a.el") '(12.0 "earlier run" "?")))
+    (should (equal (tuned-eln-opt--failed-entry "/b.el") '(13.0 "boom" "09:30")))
+    (should-not (tuned-eln-opt--failed-entry "/c.el"))))
+
+;;; One child at a time
+
+(ert-deftest tuned-eln-opt-alive-p-knows-live-and-dead-pids ()
+  "This Emacs is alive; nil, 0, negative and finished pids are not."
+  (should (tuned-eln-opt--alive-p (emacs-pid)))
+  (dolist (pid '(nil 0 -1 "123"))
+    (should-not (tuned-eln-opt--alive-p pid)))
+  (let ((proc (make-process :name "tuned-eln-dead" :command '("true") :sentinel #'ignore)))
+    (while (process-live-p proc) (accept-process-output proc 0.05))
+    (should-not (tuned-eln-opt--alive-p (process-id proc)))))
+
+(ert-deftest tuned-eln-opt-lock-is-taken-once ()
+  "The first lock writes this pid; a second is refused while that pid lives."
+  (tuned-eln-opt-test--with-root root
+    (should (tuned-eln-opt--lock))
+    (should (equal (with-temp-buffer
+                     (insert-file-contents (tuned-eln-opt--state "pid"))
+                     (buffer-string))
+                   (number-to-string (emacs-pid))))
+    (should (tuned-eln-opt--running-p))
+    (should-not (tuned-eln-opt--lock))
+    (tuned-eln-opt--unlock)
+    (should-not (tuned-eln-opt--running-p))
+    (should (tuned-eln-opt--lock))))
+
+(ert-deftest tuned-eln-opt-a-stale-or-garbled-pid-file-does-not-block ()
+  "A pid file left by a crashed child, or one with junk in it, is taken over."
+  (tuned-eln-opt-test--with-root root
+    (let ((proc (make-process :name "tuned-eln-gone" :command '("true") :sentinel #'ignore)))
+      (while (process-live-p proc) (accept-process-output proc 0.05))
+      (tuned-eln-opt-test--write (tuned-eln-opt--state "pid") (number-to-string (process-id proc)))
+      (should-not (tuned-eln-opt--running-p))
+      (should (tuned-eln-opt--lock)))
+    (tuned-eln-opt-test--write (tuned-eln-opt--state "pid") "not a pid\n")
+    (should-not (tuned-eln-opt--running-p))
+    (should (tuned-eln-opt--lock))))
+
+(ert-deftest tuned-eln-opt-a-reused-pid-is-not-a-running-child ()
+  "A stale pid file whose pid now belongs to another program does not block.
+Without this check a recycled pid would stop the background compile for good."
+  (skip-unless (executable-find "sleep"))
+  (tuned-eln-opt-test--with-root root
+    (let ((proc (make-process :name "tuned-eln-other" :command '("sleep" "30")
+                              :sentinel #'ignore)))
+      (unwind-protect
+          (progn
+            (tuned-eln-opt-test--write (tuned-eln-opt--state "pid")
+                                       (number-to-string (process-id proc)))
+            (should-not (tuned-eln-opt--running-p))
+            (should (tuned-eln-opt--lock)))
+        (delete-process proc)))))
+
+;;; Starting by itself
+
+(ert-deftest tuned-eln-opt-arm-does-nothing-in-batch-or-when-off ()
+  "No idle timer in batch, or when the mode is 0."
+  (let ((tuned-eln-opt--timer nil)
+        (tuned-eln-opt--checked nil))
+    (tuned-eln-opt-arm)
+    (should-not tuned-eln-opt--timer)
+    (let ((noninteractive nil)
+          (tuned-eln-opt-mode 0))
+      (tuned-eln-opt-arm)
+      (should-not tuned-eln-opt--timer))))
+
+(ert-deftest tuned-eln-opt-arm-sets-one-timer-and-idle-runs-once ()
+  "Arming twice keeps one timer; the idle run starts one child per session."
+  (let ((tuned-eln-opt--timer nil)
+        (tuned-eln-opt--checked nil)
+        (noninteractive nil)
+        (tuned-eln-opt-mode 1)
+        (starts 0))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-eln-opt-start) (lambda () (cl-incf starts)))
+                  ((symbol-function 'tuned-eln-opt--running-p) #'ignore))
+          (tuned-eln-opt-arm)
+          (let ((timer tuned-eln-opt--timer))
+            (should (timerp timer))
+            (tuned-eln-opt-arm)
+            (should (eq tuned-eln-opt--timer timer)))
+          (tuned-eln-opt--idle)
+          (tuned-eln-opt--idle)
+          (should (= starts 1))
+          (should-not tuned-eln-opt--timer))
+      (when (timerp tuned-eln-opt--timer) (cancel-timer tuned-eln-opt--timer)))))
+
+(ert-deftest tuned-eln-opt-idle-waits-for-a-running-child ()
+  "The idle run does not start a second child while one is alive."
+  (let ((tuned-eln-opt--timer nil)
+        (tuned-eln-opt--checked nil)
+        (starts 0))
+    (cl-letf (((symbol-function 'tuned-eln-opt-start) (lambda () (cl-incf starts)))
+              ((symbol-function 'tuned-eln-opt--running-p) (lambda () t)))
+      (tuned-eln-opt--idle)
+      (should (= starts 0))
+      (should-not tuned-eln-opt--checked))))
+
+;;; Cleaning
+
+(ert-deftest tuned-eln-opt-clean-keeps-the-trampolines ()
+  "Clean lists every .eln but the subr trampolines, in subfolders too."
+  (tuned-eln-opt-test--with-root root
+    (let* ((cache (expand-file-name "eln-cache/" root))
+           (kept (tuned-eln-opt-test--write (expand-file-name "31.1/subr--trampoline-abc_x.eln" cache) ""))
+           (gone (tuned-eln-opt-test--write (expand-file-name "31.1/consult-1a2b.eln" cache) ""))
+           (native-comp-eln-load-path (list cache)))
+      (should (equal (tuned-eln-opt--clean-list) (list gone)))
+      (should-not (member kept (tuned-eln-opt--clean-list))))))
+
+(ert-deftest tuned-eln-opt-clean-refuses-while-a-child-runs ()
+  "Clean never deletes under a running child."
+  (cl-letf (((symbol-function 'tuned-eln-opt--running-p) (lambda () t))
+            ((symbol-function 'tuned-eln-opt--clean-list) (lambda () (error "must not list"))))
+    (should-error (tuned-eln-opt-clean) :type 'user-error)))
+
+;;; tuned-eln-opt-tests.el ends here

@@ -1,4 +1,4 @@
-;;; tuned-key-bindings.el --- Spacemacs key habits on top of Crafted  -*- lexical-binding: t; -*-
+;;; tuned-key-bindings.el --- Spacemacs key habits on top of Crafted  -*- lexical-binding: t; byte-compile-warnings: (not unresolved); -*-
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
@@ -19,6 +19,16 @@
 
 (require 'evil nil t) ; evil-define-key below is a macro: loaded now, or it is compiled as a call
 (require 'seq)
+;; tuned-root and tuned-user-file, for SPC f e d.
+(require 'tuned-core)
+;; The binding tables name commands from packages that load later (Org,
+;; winner, evil-nerd-commenter, the author's helpers), so the header turns off
+;; the byte compiler's "not known to be defined" warnings for this file.  The
+;; smoke test `tuned-leader-commands-exist' checks every bound command exists
+;; in a fully loaded profile instead.
+(defvar evil-escape-key-sequence)
+(defvar evil-escape-delay)
+(defvar winum-auto-setup-mode-line)
 (autoload 'flymake-show-buffer-diagnostics "flymake" nil t) ; SPC e l before flymake loads
 
 (defun tuned-sk-bind (map &rest specs)

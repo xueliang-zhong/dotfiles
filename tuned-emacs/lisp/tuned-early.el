@@ -7,6 +7,14 @@
 ;; files and our files loaded from source go to startup-slow.log, so a slow
 ;; start that cannot be reproduced on demand still leaves evidence.  Otherwise
 ;; the list is dropped.  Cost: one cons per loaded file.
+;; Set by the profile stub, or by package.el and comp.el later; declared so
+;; the byte compiler knows they are special.
+(defvar tuned-dotfiles)
+(defvar package-native-compile)
+(defvar package-pinned-packages)
+(defvar native-comp-async-report-warnings-errors)
+(defvar warning-suppress-log-types)
+
 (defvar tuned-slow-start-seconds 3)
 (defvar tuned--start-loads nil "(TIME . FILE) for each finished load, newest first.")
 (defun tuned--note-load (file) (push (cons (float-time) file) tuned--start-loads))

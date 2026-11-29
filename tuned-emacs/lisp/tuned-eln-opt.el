@@ -32,6 +32,10 @@
 ;; the profile, which autoloads them too.  Byte-compiling needs them defined.
 (eval-when-compile (require 'tuned-perf-trace))
 (declare-function tuned-perf-follow-marker "tuned-perf-trace" (prefix))
+;; Called by the expansion of `tuned-perf-with-span', which this file uses.
+(declare-function tuned-perf--record "tuned-perf-trace")
+(declare-function tuned-perf--elapsed "tuned-perf-trace" ())
+(defvar savehist-additional-variables)
 (declare-function tuned-perf-follow-finish "tuned-perf-trace" ())
 
 (defgroup tuned-eln-opt nil
@@ -51,7 +55,7 @@ recentf.  Read, never evaluated; nil when absent."
     (with-temp-buffer
       (insert-file-contents file)
       (goto-char (point-min))
-      (let ((read-eval nil) (found nil))
+      (let ((found nil))
         (condition-case nil
             (while (not found)
               (let ((form (read (current-buffer))))
@@ -94,10 +98,10 @@ folder, the profile folder, and the whole distro (tuned-emacs/)."
 (defun tuned-eln-opt--source-of-symbol (sym)
   "The .el file that defines the Lisp function SYM, or nil."
   ;; A C primitive has no Lisp source; a native Lisp function is a subr too,
-  ;; so ask `subr-native-elisp-p' to tell the two apart.
+  ;; so ask `native-comp-function-p' to tell the two apart.
   (when (and (symbolp sym) (fboundp sym)
              (let ((fn (indirect-function sym)))
-               (or (not (subrp fn)) (subr-native-elisp-p fn))))
+               (or (not (subrp fn)) (native-comp-function-p fn))))
     (let* ((file (symbol-file sym 'defun))
            (el (and file (replace-regexp-in-string "\\.elc\\'" ".el" file)))
            (src (and el (cond ((file-exists-p el) el)
@@ -527,11 +531,20 @@ recorded too: it follows the marker between files (see
 (defvar tuned-eln-opt--checked nil "Non-nil once this session has done its check.")
 
 (defun tuned-eln-opt--alive-p (pid)
-  "Non-nil if PID is a running process.  A zombie (exited, not yet reaped by
-its parent) is not running; `signal-process' alone cannot tell the two apart."
+  "Non-nil if PID is a running Emacs.  A zombie (exited, not yet reaped by
+its parent) is not running; `signal-process' alone cannot tell the two apart.
+Nor is a process of another program: a child killed hard leaves its pid file,
+and once the system hands that pid to some other program, trusting the file
+would stop the background compile until the next reboot."
   (and (integerp pid) (> pid 0)
        (zerop (or (ignore-errors (signal-process pid 0)) -1))
-       (not (equal (cdr (assq 'state (ignore-errors (process-attributes pid)))) "Z"))))
+       (let* ((attrs (ignore-errors (process-attributes pid)))
+              (comm (cdr (assq 'comm attrs))))
+         (and (not (equal (cdr (assq 'state attrs)) "Z"))
+              ;; Where the system does not say which program it is, keep the
+              ;; old answer: a live pid counts as a running child.
+              (or (not (stringp comm))
+                  (string-match-p "emacs" (downcase comm)))))))
 
 (defun tuned-eln-opt--running-p ()
   "Non-nil while a child of an earlier run is alive (its pid file names it)."
@@ -566,7 +579,7 @@ what the history needs.  Does nothing in batch, or when the mode is 0."
   "Why SYM has no source tuned-eln-opt can compile, as a string."
   (let ((fn (and (symbolp sym) (fboundp sym) (indirect-function sym))))
     (cond ((null fn) "not loaded in this Emacs (lazy, or not used yet)")
-          ((and (subrp fn) (not (subr-native-elisp-p fn))) "C primitive: no Lisp source")
+          ((and (subrp fn) (not (native-comp-function-p fn))) "C primitive: no Lisp source")
           (t (let* ((file (symbol-file sym 'defun))
                     (el (and file (replace-regexp-in-string "\\.elc\\'" ".el" file))))
                (cond ((null el) "no file")
@@ -835,9 +848,11 @@ costly to rebuild and are not compiled Lisp."
 except the subr trampolines), and the failed list.  Refuses while a child is
 running.  Interactive: asks first; the answer must be yes."
   (interactive)
+  ;; Refuse before scanning the eln folder: nothing is listed under a child.
+  (when (tuned-eln-opt--running-p)
+    (user-error "tuned-eln-opt: a child is running; try again later"))
   (let ((files (tuned-eln-opt--clean-list)))
     (cond
-     ((tuned-eln-opt--running-p) (user-error "tuned-eln-opt: a child is running; try again later"))
      ((and (not noninteractive)
            (not (yes-or-no-p (format "Delete %d eln file(s) (trampolines are kept)? "
                                      (length files)))))

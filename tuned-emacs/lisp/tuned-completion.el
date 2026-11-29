@@ -40,6 +40,10 @@
 (declare-function posframe-show "posframe")
 (declare-function posframe-hide "posframe")
 (declare-function posframe-poshandler-point-bottom-left-corner "posframe")
+;; Defined below by `define-minor-mode', and by Evil; read before then.
+(defvar tuned-completion-mode)
+(defvar evil-complete-next-func)
+(defvar evil-complete-previous-func)
 
 (defgroup tuned-completion nil
   "Vim-like in-buffer completion with a menu."

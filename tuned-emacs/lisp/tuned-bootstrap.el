@@ -19,6 +19,29 @@
 (require 'cl-lib)
 (require 'seq)
 
+;; package.el loads only on the install path, so tell the byte compiler which
+;; of its variables are special.  Without this, the `let' that turns off
+;; signature checks for the last retry binds a lexical variable that
+;; package.el never sees, and the retry checks signatures again.
+(defvar package-alist)
+(defvar package-archives)
+(defvar package-archive-contents)
+(defvar package-check-signature)
+(defvar package-gnupghome-dir)
+(defvar package-selected-packages)
+(defvar package--downloads-in-progress)
+(defvar package-user-dir)
+(defvar tuned-progress)
+(declare-function package-check-signature "package" ())
+(declare-function package-import-keyring "package" (&optional file))
+(declare-function package-install "package" (pkg &optional dont-select))
+(declare-function package-installed-p "package" (package &optional min-version))
+(declare-function package-refresh-contents "package" (&optional async))
+(declare-function package-vc-install "package-vc"
+                  (package &optional rev backend name))
+(declare-function tuned-fetch-packages "tuned-package-fetch" (packages))
+(declare-function tuned-report "tuned-core" (format-string &rest args))
+
 (defun tuned-package-present-p (pkg)
   "Non-nil when PKG is activated or built-in.
 Checks `package-alist' and `locate-library' first so a normal start

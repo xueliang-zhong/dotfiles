@@ -151,6 +151,12 @@ require_profile() {
 
 # Load the profile in batch exactly as a GUI start does: early-init, Crafted's
 # before-init-hook, then init.el.  Any init error fails the command.
+# A batch Emacs loads the full configuration, which turns on savehist, recentf,
+# save-place and persistent-scratch.  Their exit hooks and savehist's timer
+# would write this short session's state over the user's, so drop them once
+# init has run.  Nothing a batch command does depends on them.
+BATCH_KEEPS_NO_STATE='(progn (setq kill-emacs-hook nil) (cancel-function-timers (quote savehist-autosave)))'
+
 emacs_batch() {
     if [ "${TUNED_PROGRESS:-0}" = 1 ]; then
         # Setup asks init.el for compact progress lines; hide Emacs messages.
@@ -158,12 +164,14 @@ emacs_batch() {
             --eval '(setq inhibit-message t)' \
             -l "$PROFILE_DIR/early-init.el" \
             --eval '(run-hooks (quote before-init-hook))' \
-            -l "$PROFILE_DIR/init.el" "$@"
+            -l "$PROFILE_DIR/init.el" \
+            --eval "$BATCH_KEEPS_NO_STATE" "$@"
     else
         "$EMACS" --batch --init-directory "$PROFILE_DIR" \
             -l "$PROFILE_DIR/early-init.el" \
             --eval '(run-hooks (quote before-init-hook))' \
-            -l "$PROFILE_DIR/init.el" "$@"
+            -l "$PROFILE_DIR/init.el" \
+            --eval "$BATCH_KEEPS_NO_STATE" "$@"
     fi
 }
 
@@ -268,13 +276,78 @@ cmd_smoke() {
     emacs_batch --eval '(message "smoke ok: Emacs %s, %s" emacs-version user-emacs-directory)'
 }
 
+# ============================================================
+# Test isolation
+# ============================================================
+# A test Emacs loads the real configuration, which turns on savehist, recentf,
+# save-place and persistent-scratch; on exit each writes its file back.  Run
+# against the profile itself, the tests would overwrite the user's history
+# with the test session's.  So every run gets a throwaway profile: the same
+# stubs and custom.el (copied), the same packages and native code (linked),
+# and state files of its own.
+
+# The files a session writes into the profile.  A test run must leave each of
+# them as it found it.
+TEST_STATE_FILES="history recentf.eld places.eld persistent-scratch.eld projects.eld bookmarks custom.el startup-slow.log tuned-restart-place.eld"
+TEST_PROFILE=""
+TEST_STATE_BEFORE=""
+
+profile_state() {
+    local f
+    for f in $TEST_STATE_FILES; do
+        if [ -f "$PROFILE_DIR/$f" ]; then cksum "$PROFILE_DIR/$f"; fi
+    done
+    return 0
+}
+
+make_test_profile() {
+    local dir f
+    dir=$(mktemp -d "${TMPDIR:-/tmp}/tuned-test-profile.XXXXXX")
+    for f in early-init.el init.el custom.el; do
+        if [ -f "$PROFILE_DIR/$f" ]; then cp "$PROFILE_DIR/$f" "$dir/$f"; fi
+    done
+    # Linked, not copied: packages and native code are large, and tests only
+    # read them.  (Git Bash copies instead of linking; that is slower, not wrong.)
+    for f in "$PROFILE_DIR"/elpa-* "$PROFILE_DIR/eln-cache"; do
+        if [ -e "$f" ]; then ln -s "$f" "$dir/${f##*/}"; fi
+    done
+    printf '%s' "$dir"
+}
+
+# Run at exit: remove the throwaway profile, then prove the real one is
+# untouched.  A running interactive Emacs may save its own history meanwhile,
+# so a change is only an error when no other Emacs is running.
+finish_test_run() {
+    local code=$?
+    if [ -n "$TEST_PROFILE" ]; then rm -rf "$TEST_PROFILE"; fi
+    if [ "$(profile_state)" != "$TEST_STATE_BEFORE" ]; then
+        if command -v pgrep >/dev/null 2>&1 &&
+            pgrep -f 'Emacs.app/Contents/MacOS|bin/emacs' >/dev/null 2>&1; then
+            printf 'tuned: warning: profile state in %s changed during the test run; a running Emacs may have saved it\n' \
+                "$PROFILE_DIR" >&2
+        else
+            printf 'tuned: a test changed the state files in %s\n' "$PROFILE_DIR" >&2
+            code=1
+        fi
+    fi
+    exit "$code"
+}
+
+start_test_run() {
+    TEST_STATE_BEFORE=$(profile_state)
+    TEST_PROFILE=$(make_test_profile)
+    trap finish_test_run EXIT
+}
+
 run_module_suite() {
     local suite=$1
     # Activate the profile's installed packages, so a module suite can require
-    # the packages it integrates with (consult, evil, which-key).
+    # the packages it integrates with (consult, evil, which-key).  State that a
+    # module writes under `user-emacs-directory' goes to the throwaway profile.
     "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/lisp" \
         --eval '(setq load-prefer-newer t)' \
         --eval "(setq package-user-dir (expand-file-name (format \"elpa-%d.%d\" emacs-major-version emacs-minor-version) \"$PROFILE_DIR\"))" \
+        --eval "(setq user-emacs-directory (file-name-as-directory \"$(winpath "$TEST_PROFILE")\"))" \
         --eval '(package-activate-all)' \
         -l "$suite" \
         -f ert-run-tests-batch-and-exit
@@ -283,7 +356,8 @@ run_module_suite() {
 run_smoke_suite() {
     # Profile-level checks: keymaps, hooks and line counts.  The suite tests the
     # author's configuration in configs/, which a normal start does not load.
-    emacs_batch --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t)" \
+    PROFILE_DIR=$TEST_PROFILE emacs_batch \
+        --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t)" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         -f ert-run-tests-batch-and-exit
 }
@@ -291,6 +365,7 @@ run_smoke_suite() {
 cmd_test() {
     require_emacs
     require_profile
+    start_test_run
     local name=${1:-}
     if [ -n "$name" ]; then
         if [ "$name" = smoke ]; then

@@ -693,7 +693,7 @@ push runs in the background queue."
          (upstream tuned-git-status--head-upstream)
          (map (tuned-git-status--push-menu push upstream)))
     (set-transient-map map nil #'tuned-git-status--hide-push-menu)
-    (if (require 'which-key nil t)
+    (if (and (require 'which-key nil t) (fboundp 'which-key--show-keymap))
         (which-key--show-keymap (format "Push %s to" branch) map nil nil t)
       (message "Push %s to: p %s, u %s, e elsewhere"
                branch (or push "push remote") (or upstream "upstream")))))

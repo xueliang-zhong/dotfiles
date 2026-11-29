@@ -12,6 +12,16 @@
 
 ;;; Code:
 
+;; Crafted's and Evil's variables are set here before their packages load;
+;; declaring them keeps the byte compiler from treating them as free.
+(defvar tuned-crafted-home)
+(defvar crafted-init-auto-save-customized)
+(defvar crafted-init-auto-save-selected-packages)
+(defvar evil-collection-key-blacklist)
+(defvar package-selected-packages)
+(declare-function consult-preview-at-point-mode "consult" (&optional arg))
+(declare-function crafted-completion-corfu-eshell "crafted-completion-config" ())
+
 ;; Set before `crafted-init-config' loads, so Crafted skips its root lookup.
 (defvar crafted-emacs-home tuned-crafted-home)
 

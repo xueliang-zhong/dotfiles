@@ -17,7 +17,6 @@
 (require 'tuned-spinner)
 
 (declare-function tuned-async-evaluate-result "tuned-async-evaluate" (proc &optional id))
-(declare-function tuned-async-native-compile--start "tuned-native-compile" (file args callback))
 
 (defvar tuned-native-compile-buffer-name "*tuned-native-compile*"
   "Name of the buffer that shows the progress of native compilations.")
