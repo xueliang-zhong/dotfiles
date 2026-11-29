@@ -735,9 +735,6 @@ Only resources with queued or running work are named."
       (insert queues))
     (when-let* ((pool (tuned-jobs--pool-summary)))
       (insert pool))
-    (insert (propertize "RET log · k cancel · g refresh · q quit"
-                        'face 'shadow)
-            "\n")
     (let* ((running (tuned-jobs-running))
            (finished (tuned-jobs-history))
            (failures (seq-filter

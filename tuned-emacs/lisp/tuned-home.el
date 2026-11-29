@@ -128,13 +128,20 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
 
 (defvar tuned-dotfiles)
 
+(defconst tuned-home--jobs-idle-summary
+  "0 running · 0 queued · 0 failures"
+  "The counts the link shows before `tuned-jobs' has loaded.
+The registry loads on its first task, not at startup; the home screen
+still says what an empty registry would say instead of waiting.")
+
 (defun tuned-home--jobs-label ()
   "Return the text of the home screen's link to `*Tuned Jobs*'.
-The registry loads on its first task, not at startup, so early on the
-link is the name alone; once it is loaded it carries its counts."
-  (if (featurep 'tuned-jobs)
-      (concat "Tuned Jobs — " (tuned-jobs-summary))
-    "Tuned Jobs"))
+The counts come from `tuned-jobs' once it is loaded, and are the empty
+registry's counts before that, without loading it early."
+  (concat "Tuned Jobs — "
+          (if (featurep 'tuned-jobs)
+              (tuned-jobs-summary)
+            tuned-home--jobs-idle-summary)))
 
 (defun tuned-home--refresh-jobs ()
   "Redraw the home screen in place when the task counts change.
