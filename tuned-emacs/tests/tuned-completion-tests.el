@@ -324,6 +324,31 @@ itself relative to the menu instead of the buffer."
                        (line-end-position)))))
       (tuned-completion--quit))))
 
+(ert-deftest tuned-completion-typing-commands-keep-the-menu ()
+  "A remapped self-insert command keeps the menu open.
+Org binds `org-self-insert-command' to printable keys; treating it as an
+unrelated command closed the menu on every typed character."
+  (with-temp-buffer
+    (insert "alpha alpine\n")
+    (goto-char (point-max))
+    (insert "al")
+    (unwind-protect
+        (progn
+          (tuned-completion--start 'next t)
+          (let ((this-command 'self-insert-command)
+                (this-original-command 'self-insert-command))
+            (tuned-completion--post-command))
+          (should tuned-completion--session)
+          (let ((this-command 'org-self-insert-command)
+                (this-original-command 'self-insert-command))
+            (tuned-completion--post-command))
+          (should tuned-completion--session)
+          (let ((this-command 'next-line)
+                (this-original-command 'next-line))
+            (tuned-completion--post-command))
+          (should-not tuned-completion--session))
+      (tuned-completion--quit))))
+
 (ert-deftest tuned-completion-punctuation-closes-the-menu ()
   "Typing a space or punctuation closes a preview that no longer applies."
   (with-temp-buffer

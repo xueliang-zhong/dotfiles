@@ -702,16 +702,25 @@ candidate, like C-p and C-n).  Any other key keeps its normal binding."
      ((and tuned-completion-auto (tuned-completion--auto-p))
       (tuned-completion--schedule)))))
 
+(defun tuned-completion--typing-p ()
+  "Non-nil when the last command inserted text.
+Modes such as Org remap `self-insert-command' to a command of their own
+(`org-self-insert-command'), so the command before remapping counts as
+typing too.  Otherwise every typed character would close the menu and the
+next one would only reopen it after the idle delay."
+  (or (eq this-command 'self-insert-command)
+      (eq this-original-command 'self-insert-command)))
+
 (defun tuned-completion--post-command ()
   "Close the menu when a command other than completion or typing runs."
   (cond
    ((null tuned-completion--session)
     (remove-hook 'post-command-hook #'tuned-completion--post-command))
-   ((memq this-command
-          '(self-insert-command
-            evil-complete-next evil-complete-previous
-            tuned-completion-tab
-            tuned-completion-next tuned-completion-previous))
+   ((or (tuned-completion--typing-p)
+        (memq this-command
+              '(evil-complete-next evil-complete-previous
+                tuned-completion-tab
+                tuned-completion-next tuned-completion-previous)))
     nil)
    (t
     (tuned-completion--quit))))

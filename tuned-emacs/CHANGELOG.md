@@ -197,6 +197,11 @@
   `tuned-completion-mode` is off by default; the author config enables it and
   wires TAB to `tuned-completion-tab` with `xueliang-tab-indent` and
   `xueliang-org-tempo-expand`.
+- `tuned-completion` keeps its preview open while typing in modes that remap
+  `self-insert-command`, such as Org's `org-self-insert-command`. Before, the
+  command hook saw an unrelated command and closed the menu on every typed
+  character, so it reopened only after the next idle pause and visibly
+  flapped open and shut letter by letter.
 - Corfu is no longer selected or installed: `tuned-completion` replaces it.
   In-buffer completion also remains available through Emacs's
   `completion-at-point` (C-M-i), whose candidates Crafted shows in the
