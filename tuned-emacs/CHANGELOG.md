@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The home screen's `Background` row labels its task-list link `Tuned Async
+  Jobs`; the buffer it opens is still `*Tuned Jobs*`. The tests and the
+  documents follow the new label.
 - **Fault-isolated startup.** `init.el` no longer stops at the first failing
   `require`: `tuned-load-module`, `tuned-load-file` and `tuned-protect` (in
   `tuned-core.el`) record an error, keep going and let the rest of the

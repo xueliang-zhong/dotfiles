@@ -78,16 +78,16 @@
 
 (ert-deftest tuned-home-shows-the-job-link-without-counts ()
   "The link is the name alone, so the screen never redraws for a task."
-  (should (equal "Tuned Jobs" (tuned-home--jobs-label))))
+  (should (equal "Tuned Async Jobs" (tuned-home--jobs-label))))
 
 (ert-deftest tuned-home-links-to-the-task-list ()
-  "The home screen has a `Tuned Jobs' link that opens the list."
+  "The home screen has a `Tuned Async Jobs' link that opens the list."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "Background      Tuned Jobs\\([ \t]*\\)$"
+      (should (string-match-p "Background      Tuned Async Jobs\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Tuned Jobs")
+      (search-forward "Tuned Async Jobs")
       (let ((button (button-at (match-beginning 0)))
             called)
         (should button)

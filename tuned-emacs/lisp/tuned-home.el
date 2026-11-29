@@ -104,7 +104,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
   "Return the text of the home screen's link to `*Tuned Jobs*'.
 The name alone: the buffer, not the home screen, carries the counts, so
 the home screen never has to redraw when a task starts or ends."
-  "Tuned Jobs")
+  "Tuned Async Jobs")
 
 (defun tuned-home--insert-tail ()
   "Insert the quick links, the task link and the startup time."
