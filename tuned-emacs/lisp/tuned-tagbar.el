@@ -150,6 +150,7 @@ available, and the Unicode symbol is the fallback."
 (defvar-local tuned-tagbar--last-point nil
   "Source point at the last current-tag update.")
 
+(declare-function org-get-heading "org" (&optional no-tags no-todo no-priority no-comment))
 (declare-function consult-imenu--group "consult-imenu")
 (declare-function consult-imenu--items-safe "consult-imenu")
 (declare-function consult-imenu--jump "consult-imenu")
@@ -365,6 +366,36 @@ fallback.  An empty string means that icons are turned off."
 
 ;;; Rendering
 
+(defun tuned-tagbar--org-items ()
+  "Return the headings of the current Org buffer as imenu items.
+Org's imenu index goes through `imenu-default-create-index-function' here,
+which walks the buffer with `beginning-of-defun' (`org-backward-element'):
+that cost 330 to 580 ms per refresh on a 4,600-line file, and it returned
+the raw heading lines with their stars.  A heading scan costs about ten
+milliseconds and gives the titles without stars, TODO keywords, priorities
+or tags.  Each item is (NAME . MARKER) with `org-imenu' on NAME, which is
+what `tuned-tagbar--item-kind' looks at."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let (items)
+        (while (re-search-forward "^\\*+[ \t]" nil t)
+          (let* ((start (line-beginning-position))
+                 (name (copy-sequence
+                        (string-trim (org-get-heading t t t t)))))
+            (put-text-property 0 (length name) 'org-imenu t name)
+            (push (cons name (copy-marker start)) items)))
+        (nreverse items)))))
+
+(defun tuned-tagbar--items ()
+  "Return the tags of the current buffer, by the cheapest route.
+Other modes keep `consult-imenu', whose backends and cache fit them; Org
+needs only its headings, which are cheaper to find without it."
+  (if (derived-mode-p 'org-mode)
+      (tuned-tagbar--org-items)
+    (consult-imenu--items-safe)))
+
 (defun tuned-tagbar-refresh ()
   "Rebuild the tagbar from its source buffer."
   (interactive)
@@ -375,7 +406,7 @@ fallback.  An empty string means that icons are turned off."
   "Draw the tags of the attached source buffer in the tagbar."
   (let* ((source (window-buffer tuned-tagbar--source-window))
          (tagbar (window-buffer tuned-tagbar--window))
-         (items (with-current-buffer source (consult-imenu--items-safe)))
+         (items (with-current-buffer source (tuned-tagbar--items)))
          (group-function (with-current-buffer source (consult-imenu--group)))
          (groups (tuned-tagbar--grouped items group-function)))
     (with-current-buffer tagbar

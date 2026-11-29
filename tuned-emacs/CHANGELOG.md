@@ -112,6 +112,15 @@
   still arrive with the command they complete, and a key read inside a
   command's own read loop (an evil operator waiting for a motion) is not
   visible: Emacs has no hook per raw input event.
+- The tagbar no longer eats the key you type after a pause.  Its Org
+  refresh went through `imenu-default-create-index-function`, which walks
+  the buffer with `beginning-of-defun` (`org-backward-element`): 330 to
+  580 ms of blocking on a 4,600-line file, after every typing pause, 29
+  times in 51 s of one trace (9.8 s, 75% of the main thread's busy time).
+  Org headings are now scanned directly, which takes about 20 ms and also
+  returns clean titles instead of the raw `*`-prefixed lines.  Other modes
+  keep `consult-imenu`.  Measured in the author's profile with the tracer:
+  `tuned-tagbar--refresh-if-dirty` went from 330-344 ms to 20.2-20.7 ms.
 - A key instant now says what the key waited behind.  Emacs reads no input
   while a timer runs, so a key pressed during a refresh is only taken when
   the refresh ends, and the tick lands after the block: in one trace 30 of

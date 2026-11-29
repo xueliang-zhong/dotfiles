@@ -7,7 +7,12 @@ highlighted. `F8` toggles it (`tuned-tagbar-toggle`).
 The list is not a second imenu implementation. It reads the candidates of
 `consult-imenu` (`consult-imenu--items-safe`), so it inherits the sections,
 the faces and the mode-specific configuration from
-`consult-imenu-config`. Jumping uses `consult-imenu--jump`, which handles
+`consult-imenu-config`. Org is the exception: its imenu index in this
+profile runs through `imenu-default-create-index-function`, which walks the
+buffer with `beginning-of-defun` (`org-backward-element`) and cost 330 to
+580 ms per refresh on a 4,600-line file, besides returning the raw heading
+lines with their stars. `tuned-tagbar--org-items` scans the headings
+instead: about 20 ms for the same file, and clean titles. Jumping uses `consult-imenu--jump`, which handles
 both plain markers and the special targets of some backends. With Embark
 loaded, `C-.` on a line acts on the tag name: `embark-act` can describe the
 symbol, find its references, copy it, and so on.
@@ -70,7 +75,9 @@ not to whatever window is selected later. These events update it:
 
 - **Edits** are collected and rebuilt after `tuned-tagbar-refresh-delay`
   (0.3 s) of idle time, using the modified tick to skip a rebuild when
-  nothing changed.
+  nothing changed. A rebuild takes about 20 ms on a 4,600-line Org file,
+  which is what keeps a refresh from holding the keyboard: at 340 ms it
+  swallowed the next keystroke every time the user paused.
 - **Saves and reverts** rebuild at once.
 - **A buffer switch in the watched window** re-attaches the sidebar to the
   new buffer.

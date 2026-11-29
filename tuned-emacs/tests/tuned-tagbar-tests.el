@@ -22,6 +22,42 @@
        (when (buffer-live-p source)
          (kill-buffer source)))))
 
+(defconst tuned-tagbar-tests--org-content
+  "* Top heading
+** TODO Child :tag:
+*** Deep
+* Second
+")
+
+(ert-deftest tuned-tagbar-org-items-are-clean-headings ()
+  "Org tags come from a heading scan: clean titles, real positions.
+The old route went through `imenu-default-create-index-function', which
+walked the buffer with `beginning-of-defun' and returned the raw lines
+with their stars."
+  (let ((source (generate-new-buffer "tuned-tagbar-org")))
+    (unwind-protect
+        (with-current-buffer source
+          (org-mode)
+          (insert tuned-tagbar-tests--org-content)
+          ;; Displayed, so `consult-imenu--jump' can recenter.
+          (switch-to-buffer source)
+          (let ((items (tuned-tagbar--items)))
+            (should (equal '("Top heading" "Child" "Deep" "Second")
+                           (mapcar #'car items)))
+            ;; Each marker points at the star that starts the heading.
+            (dolist (item items)
+              (should (eq ?* (char-after (cdr item)))))
+            (should (= (point-min) (marker-position (cdr (nth 0 items)))))
+            ;; The tagbar reads this property to choose the heading icon.
+            (should (get-text-property 0 'org-imenu (car (nth 0 items))))
+            (should (eq 'heading
+                        (tuned-tagbar--item-kind (nth 0 items) "Tags")))
+            ;; Jumping goes through `consult-imenu--jump', which takes the
+            ;; marker in the cdr.
+            (consult-imenu--jump (nth 1 items))
+            (should (looking-at-p "\\*\\* "))))
+      (kill-buffer source))))
+
 (defconst tuned-tagbar-tests--two-definitions
   "(defvar my-var 1)\n\n(defun my-fun ()\n  \"Doc.\"\n  (interactive)\n  (message \"hi\"))\n")
 
