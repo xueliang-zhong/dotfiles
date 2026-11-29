@@ -6,6 +6,17 @@
   the repository) stops a running push, pull, fetch or other Git write, for
   example when GitHub cannot be reached; `C-u` also drops the waiting ones.
 
+- Added `lisp/tuned-windows.el`: one window policy for source and special
+  buffers. Git status, Git show, Dired, the Dired preview, the tagbar and
+  eshell never take each other's windows; a special buffer reuses a window of
+  its own role or gets a new one split off the source area, and a source file
+  reuses a source-code window. `tuned-windows-mode`, enabled by `init.el`,
+  installs one `display-buffer-alist` entry, so `pop-to-buffer` in eshell,
+  `find-file-other-window` and `switch-to-buffer` follow the same rules; a
+  source buffer keeps a same-window request. `tuned-dired` now opens files and
+  previews through the policy, `tuned-git-status-visit` opens the file in a
+  source window instead of the status window, and `xueliang-eshell-popup` no
+  longer splits by hand. See `doc/tuned-windows.md`.
 - Added `lisp/tuned-lookup.el`: `K` (Evil's `evil-lookup`) no longer uses
   `woman`, which formats a page synchronously and prompts for the topic. The
   word at point, or the active region, is the topic: a documented Emacs Lisp

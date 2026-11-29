@@ -2,7 +2,7 @@
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0"))
+;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0") (tuned-windows "0.1.0"))
 ;; Keywords: files, convenience
 
 ;;; Commentary:
@@ -45,6 +45,7 @@
 (require 'subr-x)        ; string-trim, string-empty-p
 (require 'tuned-async)   ; owned processes
 (require 'tuned-spinner) ; the loader
+(require 'tuned-windows) ; source and special windows do not mix
 (require 'evil nil t)    ; optional: extra normal-state bindings
 
 (defgroup tuned-dired nil
@@ -281,7 +282,16 @@ This is the `cd' of `tuned-dired': moving between directories never adds a
 window and does not leave a trail of buffers behind."
   (let ((directory (file-name-as-directory (expand-file-name directory))))
     (if (not (derived-mode-p 'tuned-dired-mode))
-        (switch-to-buffer (tuned-dired-noselect directory))
+        ;; `tuned-dired' is documented as visiting the directory in this
+        ;; window.  Keep that even though the global window policy would
+        ;; otherwise give Dired a window of its own role.  A dedicated or
+        ;; side window (the tagbar) must not be replaced at all.
+        (let ((buffer (tuned-dired-noselect directory)))
+          (if (or (window-dedicated-p)
+                  (window-parameter nil 'window-side))
+              (tuned-windows-display-buffer buffer t '(dired))
+            (let ((switch-to-buffer-obey-display-actions nil))
+              (switch-to-buffer buffer))))
       (let ((old (tuned-dired--directory)))
         (unless (equal old directory)
           (dired-unadvertise old)
@@ -319,22 +329,12 @@ window and does not leave a trail of buffers behind."
                  (directory-file-name (tuned-dired--directory)))))
 
 (defun tuned-dired--editing-window-p (window)
-  "Non-nil when WINDOW shows an editing buffer.
-Live, not the selected window, not a side window, not dedicated, and the
-buffer visits a file or derives from `prog-mode', `text-mode' or
-`conf-mode'.  The Dired buffer, the preview, and special buffers such as
-Git status, eshell or the tagbar never qualify, so a file or a preview
-cannot replace them."
-  (and (window-live-p window)
-       (not (eq window (selected-window)))
-       (not (window-parameter window 'window-side))
-       (not (window-dedicated-p window))
-       (with-current-buffer (window-buffer window)
-         (and (not (derived-mode-p 'tuned-dired-mode
-                                   'tuned-dired-preview-mode
-                                   'special-mode))
-              (or buffer-file-name
-                  (derived-mode-p 'prog-mode 'text-mode 'conf-mode))))))
+  "Non-nil when WINDOW shows a source buffer another window may replace.
+The selected window, side windows, dedicated windows and every special
+buffer such as Dired, the preview, Git status, eshell or the tagbar
+never qualify."
+  (and (not (eq window (selected-window)))
+       (tuned-windows-source-window-p window)))
 
 (defun tuned-dired--preview-window-p (window)
   "Non-nil when WINDOW shows a preview that a file may replace.
@@ -345,40 +345,25 @@ not qualify."
        (not (eq window (selected-window)))
        (not (window-parameter window 'window-side))
        (not (window-dedicated-p window))
-       (with-current-buffer (window-buffer window)
-         (derived-mode-p 'tuned-dired-preview-mode))))
+       (eq (tuned-windows-window-role window) 'preview)))
 
 (defun tuned-dired--new-window ()
-  "Create a window beside the special ones, without closing anything.
-Split the frame's main window on the right.  When that window is itself
-the Dired buffer (only the sidebar is left), split the frame root
-instead, so the new window is not squeezed into the sidebar's width."
-  (let* ((main (window-main-window))
-         (window (if (and (window-live-p main)
-                          (with-current-buffer (window-buffer main)
-                            (derived-mode-p 'tuned-dired-mode)))
-                     (split-window (frame-root-window) nil 'right)
-                   (split-window main nil 'right))))
+  "Create a window beside the source area, without closing anything.
+The split comes from `tuned-windows-new-window', so a Dired sidebar or
+another special window is never squeezed; the window is marked as one
+Dired opened for its own use."
+  (let ((window (tuned-windows-new-window 'right)))
     (set-window-parameter window 'tuned-dired--created t)
     window))
 
 (defun tuned-dired--target-window (buffer &optional allow-preview)
   "Return the window to show BUFFER in, creating one when none qualifies.
 A window already showing BUFFER wins; else the most recently used
-editing window, or a preview window when ALLOW-PREVIEW is non-nil; else a
+source window, or a preview window when ALLOW-PREVIEW is non-nil; else a
 new window.  The selected window, side windows, dedicated windows and
 special buffers are never used."
-  (or (seq-find (lambda (window)
-                  (and (not (eq window (selected-window)))
-                       (eq (window-buffer window) buffer)))
-                (window-list nil 'nomini))
-      (car (sort (seq-filter
-                  (lambda (window)
-                    (or (tuned-dired--editing-window-p window)
-                        (and allow-preview
-                             (tuned-dired--preview-window-p window))))
-                  (window-list nil 'nomini))
-                 (lambda (a b) (> (window-use-time a) (window-use-time b)))))
+  (or (tuned-windows-reusable-window
+       buffer (if allow-preview '(source preview) '(source)))
       (tuned-dired--new-window)))
 
 (defun tuned-dired--display-in (window buffer)

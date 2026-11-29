@@ -352,6 +352,45 @@ Drag the file from the Dired buffer into the page." t)
 
 ;;; End of scraped data
 
+;;; Generated autoloads from tuned-windows.el
+
+(defvar tuned-windows-mode nil
+"Non-nil if Tuned-Windows mode is enabled.
+See the `tuned-windows-mode' command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node `Easy Customization')
+or call the function `tuned-windows-mode'.")
+(custom-autoload 'tuned-windows-mode "tuned-windows" nil)
+(autoload 'tuned-windows-mode "tuned-windows"
+"Keep source files and special buffers in their own windows.
+
+While the mode is on, `display-buffer' follows `tuned-windows':
+a source buffer is shown in an existing source window when there
+is one, and Git status, dired, the tagbar, eshell and the dired
+preview reuse only a window of their own role, never the window of
+another special buffer.  A new window is split off the source
+area.
+
+This is a global minor mode.  If called interactively, toggle the
+`Tuned-Windows mode' mode.  If the prefix argument is positive, enable
+the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate `(default-value \\='tuned-windows-mode)'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(register-definition-prefixes "tuned-windows" '("tuned-windows-"))
+
+;;; End of scraped data
+
 (provide 'tuned-autoloads)
 
 ;; Local Variables:

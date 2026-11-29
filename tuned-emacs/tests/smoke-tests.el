@@ -1704,18 +1704,18 @@ Chinese."
       (should (equal opened "https://example.com/a")))))
 
 (ert-deftest tuned-eshell-popup-splits-then-opens-eshell ()
-  "`F5' cds to the file's folder, splits below and starts eshell there."
+  "`F5' cds to the file's folder and starts eshell in its own window.
+`tuned-windows-mode' places the window, so the command no longer splits
+by hand and never replaces Git status, Dired or the tagbar."
   (let (steps)
     (cl-letf (((symbol-function 'xueliang-cd-current-dir)
                (lambda () (push 'cd steps)))
-              ((symbol-function 'xueliang-split-below)
-               (lambda () (push 'split steps)))
               ((symbol-function 'eshell)
                (lambda (&rest _) (push 'eshell steps)))
               ((symbol-function 'evil-append-line)
                (lambda (&rest _) (push 'append steps))))
       (xueliang-eshell-popup))
-    (should (equal (nreverse steps) '(cd split eshell append)))))
+    (should (equal (nreverse steps) '(cd eshell append)))))
 
 (ert-deftest tuned-dired-jump-calls-tuned-dired ()
   "`xueliang-dired-jump' opens the file's folder with `tuned-dired'."

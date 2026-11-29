@@ -2,7 +2,7 @@
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0") (tuned-git-core "0.1.0") (tuned-git-show "0.1.0"))
+;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0") (tuned-git-core "0.1.0") (tuned-git-show "0.1.0") (tuned-windows "0.1.0"))
 ;; Keywords: tools, vc, convenience
 
 ;;; Commentary:
@@ -35,6 +35,7 @@
 (require 'tuned-spinner)
 (require 'tuned-git-core)
 (require 'tuned-git-show)
+(require 'tuned-windows) ; a visited file goes to a source window
 (autoload 'file-notify-add-watch "filenotify")
 (autoload 'file-notify-rm-watch "filenotify")
 
@@ -751,7 +752,15 @@ On a hunk, open its file at the line the hunk line belongs to."
                        1)))
           (unless (file-exists-p path)
             (user-error "File does not exist: %s" file))
-          (find-file path)
+          ;; Visit in a source window, not in the status window and not in
+          ;; eshell, Dired or the tagbar.  The overriding action makes the
+          ;; policy apply even when `switch-to-buffer-obey-display-actions'
+          ;; is off.
+          (let ((switch-to-buffer-obey-display-actions t)
+                (display-buffer-overriding-action
+                 '(tuned-windows-display-buffer-action
+                   (inhibit-same-window . t))))
+            (find-file path))
           (goto-char (point-min))
           (forward-line (1- line))
           (when (get-buffer-window (current-buffer) t)

@@ -10,6 +10,7 @@ A thin personal layer on top of a pinned [Crafted Emacs](https://github.com/Syst
 - **Async extras.** Asynchronous dired, Org babel with live output and cancellation, persistent scratch, a completion stack (vertico, consult, orderless, embark, cape) with a small Vim-style floating menu driven by Evil's `C-n`/`C-p`, `TAB`, `RET` and Up/Down, and a macOS UK keyboard fix for `#`. See the completion module in [doc/lisp-modules.md](doc/lisp-modules.md).
 - **Async spell checking (tuned-consult-spell).** Buffer and region scans behind a consult list, using the installed `aspell`, `hunspell` or `ispell`. See [doc/tuned-consult-spell.md](doc/tuned-consult-spell.md).
 - **Tagbar-style imenu sidebar (tuned-tagbar).** `F8` shows the tags of the current buffer in a narrow right side window, grouped, foldable, with type icons and following point. The candidates come from Consult's imenu and Embark acts on the tag at point. See [doc/tuned-tagbar.md](doc/tuned-tagbar.md).
+- **One window policy (tuned-windows).** Git status, dired, the tagbar, the dired preview and eshell never take each other's windows; a source file reuses an existing source-code window instead. The policy is a global minor mode over `display-buffer-alist`, and the modules can call it directly. See [doc/tuned-windows.md](doc/tuned-windows.md).
 - **Chinese input inside Emacs (pyim).** `F2` toggles a Lisp input method instead of the macOS IME, so no keypress waits for a system round trip; candidates appear at point through posframe.
 - **Shared asynchronous layer.** One composable process API (`tuned-async`) runs Git, dired listings and previews, Org `:async` source blocks, and background Lisp evaluation.
 - **Unified spinner animation UI for all async tasks.** One loader design (`tuned-spinner`) shows every asynchronous task: the mode-line spinner, the centre loader, and the progress lines of background work.
@@ -102,6 +103,7 @@ tuned-emacs/
 │   ├── tuned-tagbar.el             Tagbar-style imenu sidebar (F8)
 │   ├── tuned-org-babel-async.el    `:async yes' for Org source blocks
 │   ├── tuned-dired.el              Asynchronous dired listings and previews
+│   ├── tuned-windows.el            Roles and one display policy for windows
 │   ├── tuned-perf-trace.el         Chrome JSON timelines of Lisp work
 │   ├── tuned-perf-probes.el        Its probes for tuned-async, vertico, tuned-completion, pyim
 │   ├── tuned-package-fetch.el      Parallel download and signature check of packages
@@ -224,6 +226,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-org-babel-async-tests.el` | `:async yes' Org blocks |
 | `tests/tuned-home-tests.el` | Home screen branding, text logo, recent files and digit keys, redraw |
 | `tests/tuned-dired-tests.el` | Asynchronous dired listings and previews |
+| `tests/tuned-windows-tests.el` | Window roles, source-window reuse and special-window isolation |
 | `tests/tuned-tagbar-tests.el` | Tagbar sections, jumping, folding, refresh and the Embark target |
 | `tests/tuned-perf-trace-tests.el` | Trace recording and JSON output |
 | `tests/tuned-package-fetch-tests.el` | Parallel job runner, dependency plan, unsigned-archive policy, gpg check |
@@ -258,6 +261,7 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/lisp-modules.md](doc/lisp-modules.md) | The personal Lisp modules: Git status, G commands, key bindings, spinners, Org babel, dired, personal settings |
 | [doc/tuned-consult-spell.md](doc/tuned-consult-spell.md) | Async buffer and region spell checks in a consult list |
 | [doc/tuned-tagbar.md](doc/tuned-tagbar.md) | The Tagbar-style imenu sidebar: keys, refresh, folding, Embark |
+| [doc/tuned-windows.md](doc/tuned-windows.md) | Window roles and the display policy for source and special buffers |
 | [doc/tuned-git-write-queue.md](doc/tuned-git-write-queue.md) | One serial Git write queue per repository: Gwrite and Gcommit with pull |
 | [doc/windows.md](doc/windows.md) | Windows setup, platform differences, line endings |
 | [doc/tuned-async.md](doc/tuned-async.md) | The asynchronous process layer |

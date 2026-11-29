@@ -121,6 +121,17 @@ Asynchronous consult lists such as `consult-ripgrep` and `consult-find` show a s
 
 Details: [tuned-tagbar.md](tuned-tagbar.md).
 
+## Window coordinator: `lisp/tuned-windows.el`
+
+One display policy for the buffers that are not source files. `tuned-windows-mode` is a global minor mode, enabled by `init.el`, that installs one `display-buffer-alist` entry.
+
+- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar` or `eshell`. An editing buffer reuses a source-code window; a special buffer reuses only a window of its own role.
+- A special buffer never takes another special buffer's window. If no window of its role exists, a new window is split off the source area in the direction `tuned-windows-directions` gives. Side and dedicated windows are never reused, so the tagbar keeps its place.
+- A source buffer keeps a same-window request, so `switch-to-buffer` and `find-file` still replace the selected window. A special buffer ignores it: eshell does not land in the selected Git status.
+- The modules call the same policy directly: `tuned-dired` opens files and previews with `tuned-windows-reusable-window` and `tuned-windows-new-window`, and `tuned-git-status-visit` opens the file in a source window.
+
+Details: [tuned-windows.md](tuned-windows.md).
+
 ## Lookup: `lisp/tuned-lookup.el`
 
 Evil's `K` calls `evil-lookup-func`; Evil's default is `woman`, which formats a man page inside Emacs synchronously and prompts for the topic. `tuned-lookup` replaces it with a lookup that takes the word at point (or the active region), never prompts and never blocks.

@@ -1,0 +1,215 @@
+;;; tuned-windows-tests.el --- Tests for tuned-windows -*- lexical-binding: t; -*-
+;; Run: emacs --batch -Q -L tuned-emacs/lisp -l tuned-emacs/tests/tuned-windows-tests.el \
+;;        -f ert-run-tests-batch-and-exit
+;; The tests use the batch frame's real windows.  Every test restores the
+;; window configuration and kills the buffers it made.
+
+(require 'ert)
+(require 'tuned-windows)
+
+(defun tuned-windows-test--kill (buffers)
+  "Kill the live BUFFERS."
+  (dolist (buffer buffers)
+    (when (buffer-live-p buffer)
+      (kill-buffer buffer))))
+
+(defun tuned-windows-test--buffer (name &optional mode)
+  "Create a buffer called NAME and put it in MODE."
+  (let ((buffer (get-buffer-create name)))
+    (with-current-buffer buffer
+      (funcall (or mode #'fundamental-mode)))
+    buffer))
+
+(defun tuned-windows-test--source (name)
+  "Create an Emacs Lisp source buffer called NAME."
+  (tuned-windows-test--buffer name #'emacs-lisp-mode))
+
+(ert-deftest tuned-windows-roles ()
+  "Source files and each special family get their own role."
+  (let ((source (tuned-windows-test--source "tuned-windows-test-source.el"))
+        (git (tuned-windows-test--buffer "*git-status: repo*"))
+        (show (tuned-windows-test--buffer "*git-show: abc*"))
+        (dired (tuned-windows-test--buffer "*tuned-dired: /tmp/*"))
+        (preview (tuned-windows-test--buffer "*tuned-dired-preview*"))
+        (tagbar (tuned-windows-test--buffer "*Tagbar*"))
+        (eshell (tuned-windows-test--buffer "*eshell*"))
+        (help (tuned-windows-test--buffer "*tuned-windows-test-help*"
+                                         #'special-mode)))
+    (unwind-protect
+        (progn
+          (should (eq (tuned-windows-buffer-role source) 'source))
+          (should (tuned-windows-source-buffer-p source))
+          (should (eq (tuned-windows-buffer-role help) 'special))
+          (should-not (tuned-windows-source-buffer-p help))
+          (dolist (case `((,git . git-status)
+                          (,show . git-show)
+                          (,dired . dired)
+                          (,preview . preview)
+                          (,tagbar . tagbar)
+                          (,eshell . eshell)))
+            (should (eq (tuned-windows-buffer-role (car case)) (cdr case)))
+            (should-not (tuned-windows-source-buffer-p (car case)))))
+      (tuned-windows-test--kill
+       (list source git show dired preview tagbar eshell help)))))
+
+(ert-deftest tuned-windows-reuses-a-source-window ()
+  "A file is shown in the other source window, not in a new one."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((first (tuned-windows-test--source "tuned-windows-test-a.el"))
+          (second (tuned-windows-test--source "tuned-windows-test-b.el"))
+          (third (tuned-windows-test--source "tuned-windows-test-c.el")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) first)
+            (let ((other (split-window (selected-window) nil 'right)))
+              (set-window-buffer other second)
+              (let ((target (tuned-windows-display-buffer third)))
+                (should (eq target other))
+                (should (eq (window-buffer other) third))
+                (should (= (length (window-list)) 2)))))
+        (tuned-windows-test--kill (list first second third))))))
+
+(ert-deftest tuned-windows-special-buffers-keep-their-windows ()
+  "Git status, eshell and dired never take each other's window."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (tuned-windows-test--source "tuned-windows-test-main.el"))
+          (eshell (tuned-windows-test--buffer "*eshell*"))
+          (dired (tuned-windows-test--buffer "*tuned-dired: /tmp/*"))
+          (git (tuned-windows-test--buffer "*git-status: repo*"))
+          (other-git (tuned-windows-test--buffer "*git-status: other*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) source)
+            (let* ((source-window (selected-window))
+                   (eshell-window (split-window source-window nil 'right))
+                   (dired-window (split-window eshell-window nil 'right)))
+              (set-window-buffer eshell-window eshell)
+              (set-window-buffer dired-window dired)
+              (select-window source-window)
+              (let ((git-window (tuned-windows-display-buffer git)))
+                (should (eq (window-buffer git-window) git))
+                (should-not (memq git-window (list source-window eshell-window
+                                                   dired-window)))
+                (should (eq (window-buffer source-window) source))
+                (should (eq (window-buffer eshell-window) eshell))
+                (should (eq (window-buffer dired-window) dired))
+                (should (= (length (window-list)) 4))
+                ;; A status for another repository reuses the status window.
+                (should (eq (tuned-windows-display-buffer other-git) git-window))
+                (should (= (length (window-list)) 4))
+                ;; Eshell reuses its own window too.
+                (should (eq (tuned-windows-display-buffer eshell)
+                            eshell-window))
+                (should (eq (window-buffer dired-window) dired)))))
+        (tuned-windows-test--kill
+         (list source eshell dired git other-git))))))
+
+(ert-deftest tuned-windows-file-never-replaces-a-special-window ()
+  "With no source window, a file gets a new window, not a special one."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((eshell (tuned-windows-test--buffer "*eshell*"))
+          (dired (tuned-windows-test--buffer "*tuned-dired: /tmp/*"))
+          (source (tuned-windows-test--source "tuned-windows-test-file.el")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) eshell)
+            (let ((eshell-window (selected-window))
+                  (dired-window (split-window (selected-window) nil 'right)))
+              (set-window-buffer dired-window dired)
+              (select-window eshell-window)
+              (let ((target (tuned-windows-display-buffer source)))
+                (should-not (memq target (list eshell-window dired-window)))
+                (should (eq (window-buffer eshell-window) eshell))
+                (should (eq (window-buffer dired-window) dired))
+                (should (eq (window-buffer target) source))
+                (should (= (length (window-list)) 3)))))
+        (tuned-windows-test--kill (list eshell dired source))))))
+
+(ert-deftest tuned-windows-skips-dedicated-windows ()
+  "A dedicated source window is not reused for another file."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((first (tuned-windows-test--source "tuned-windows-test-one.el"))
+          (second (tuned-windows-test--source "tuned-windows-test-two.el"))
+          (third (tuned-windows-test--source "tuned-windows-test-three.el")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) first)
+            (let ((other (split-window (selected-window) nil 'right)))
+              (set-window-buffer other second)
+              (set-window-dedicated-p other t)
+              (let ((target (tuned-windows-display-buffer third)))
+                (should-not (eq target other))
+                (should (eq (window-buffer other) second)))))
+        (tuned-windows-test--kill (list first second third))))))
+
+(ert-deftest tuned-windows-eshell-opens-below ()
+  "The eshell role splits the source window below it.
+Eshell passes a same-window action to `pop-to-buffer'; a special buffer
+must ignore it rather than replace the selected source window."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (tuned-windows-test--source "tuned-windows-test-shell.el"))
+          (eshell (tuned-windows-test--buffer "*eshell*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) source)
+            (let ((target (tuned-windows-display-buffer-action
+                           eshell '((inhibit-same-window)))))
+              (should-not (eq target (selected-window)))
+              (should (eq (window-buffer target) eshell))
+              (should (eq (window-in-direction 'below) target))))
+        (tuned-windows-test--kill (list source eshell))))))
+
+(ert-deftest tuned-windows-source-keeps-a-same-window-request ()
+  "Switching to a source buffer still uses the selected window.
+`switch-to-buffer' asks for the selected window; only special buffers
+override that request."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((first (tuned-windows-test--source "tuned-windows-test-same-a.el"))
+          (second (tuned-windows-test--source "tuned-windows-test-same-b.el"))
+          (third (tuned-windows-test--source "tuned-windows-test-same-c.el")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) first)
+            (let ((other (split-window (selected-window) nil 'right)))
+              (set-window-buffer other second)
+              (let ((target (tuned-windows-display-buffer-action
+                             third '((inhibit-same-window)))))
+                (should (eq target (selected-window)))
+                (should (eq (window-buffer other) second))
+                (should (= (length (window-list)) 2)))))
+        (tuned-windows-test--kill (list first second third))))))
+
+(ert-deftest tuned-windows-mode-routes-display-buffer ()
+  "The global mode makes plain `display-buffer' follow the policy."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((display-buffer-alist nil)
+          (source (tuned-windows-test--source "tuned-windows-test-mode.el"))
+          (eshell (tuned-windows-test--buffer "*eshell*"))
+          (git (tuned-windows-test--buffer "*git-status: repo*")))
+      (unwind-protect
+          (progn
+            (tuned-windows-mode 1)
+            (should (member tuned-windows--display-entry display-buffer-alist))
+            (set-window-buffer (selected-window) source)
+            (let ((eshell-window (split-window (selected-window) nil 'right)))
+              (set-window-buffer eshell-window eshell)
+              (let ((window (display-buffer git)))
+                (should (window-live-p window))
+                (should (eq (window-buffer window) git))
+                (should-not (eq window eshell-window))
+                (should (eq (window-buffer eshell-window) eshell))))
+            (tuned-windows-mode -1)
+            (should-not (member tuned-windows--display-entry
+                                display-buffer-alist)))
+        (tuned-windows-mode -1)
+        (tuned-windows-test--kill (list source eshell git))))))
+
+(provide 'tuned-windows-tests)
+;;; tuned-windows-tests.el ends here

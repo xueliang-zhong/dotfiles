@@ -460,8 +460,13 @@
 (keymap-set tuned-leader-map "g h" '("show hunk" . diff-hl-show-hunk))
 
 (defun xueliang-eshell-popup ()
-  "Open eshell below, in the current file's directory, ready for input." (interactive)
-  (xueliang-cd-current-dir) (xueliang-split-below) (eshell) (evil-append-line 1))
+  "Open eshell below the source area, in the current file's directory.
+`tuned-windows-mode' splits the window: eshell reuses its own window when
+it has one and never replaces Git status, Dired or the tagbar."
+  (interactive)
+  (xueliang-cd-current-dir)
+  (eshell)
+  (evil-append-line 1))
 
 ;; ============================================================
 ;; Persistent scratch - like Doom's scratch notes
