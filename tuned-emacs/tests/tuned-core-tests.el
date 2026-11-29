@@ -41,6 +41,25 @@
             (should-not (tuned-user-folder))))
       (delete-directory root t))))
 
+(ert-deftest tuned-author-config-environment-is-a-fallback ()
+  "TUNED_AUTHOR_CONFIG=1 still selects configs/ when the stub lost the setting."
+  (let ((tuned-load-author-config nil)
+        (process-environment
+         (append (list "TUNED_AUTHOR_CONFIG=1" "TUNED_EXAMPLE=0")
+                 process-environment)))
+    (should (tuned-author-config-enabled-p))
+    (should (eq (car (tuned-user-folder)) 'author)))
+  (let ((tuned-load-author-config nil)
+        (process-environment
+         (append (list "TUNED_AUTHOR_CONFIG=0" "TUNED_EXAMPLE=1")
+                 process-environment)))
+    (should (tuned-author-config-enabled-p)))
+  (let ((tuned-load-author-config nil)
+        (process-environment
+         (append (list "TUNED_AUTHOR_CONFIG=0" "TUNED_EXAMPLE=0")
+                 process-environment)))
+    (should-not (tuned-author-config-enabled-p))))
+
 (ert-deftest tuned-author-config-stands-in-for-the-user-folder ()
   "With `tuned-load-author-config', configs/ stands in for the user folder."
   (let ((tuned-load-author-config t)

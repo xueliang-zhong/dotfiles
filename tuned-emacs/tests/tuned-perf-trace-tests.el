@@ -1187,5 +1187,20 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
       (when tuned-perf--recording (tuned-perf--stop))
       (delete-directory dir t))))
 
+(ert-deftest tuned-perf-trace-open-directory-creates-and-shows-it ()
+  "The command creates the trace folder and shows it in Dired."
+  (let* ((parent (file-name-as-directory (make-temp-file "xlpt-open-" t)))
+         (dir (expand-file-name "traces/" parent))
+         (tuned-perf-trace-directory dir)
+         shown)
+    (unwind-protect
+        (progn
+          (should-not (file-exists-p dir))
+          (cl-letf (((symbol-function 'dired) (lambda (d &rest _) (setq shown d))))
+            (tuned-perf-trace-open-directory))
+          (should (file-directory-p dir))
+          (should (equal shown dir)))
+      (delete-directory parent t))))
+
 (provide 'tuned-perf-trace-tests)
 ;;; tuned-perf-trace-tests.el ends here

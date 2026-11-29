@@ -65,8 +65,8 @@ failures it removes. A process no feature registered is listed as
 and `git` helpers Emacs starts do not fill the history and push the real
 tasks out of it.
 
-The home screen has a `Tuned Async Jobs` link that opens this buffer; the
-counts live here, not there.
+The home screen's `Background` row has a `Tuned Async Jobs` link that opens
+this buffer; the counts live here, not there.
 
 A queued Git operation can be cancelled too: its job is skipped when it
 reaches the front of the repository queue.

@@ -181,7 +181,8 @@ except the subr trampolines), and the failed list.  Refuses while a child is
 running.  Interactive: asks first; the answer must be yes." t)
 (autoload 'tuned-eln-opt-start "tuned-eln-opt"
 "Compile the files of your history in a background child Emacs.
-The child loads this profile, so the trampolines of advice are built too." t)
+The child loads this profile, so the trampolines of advice are built too.
+Does nothing when this Emacs cannot native-compile." t)
 (register-definition-prefixes "tuned-eln-opt" '("tuned-eln-opt-"))
 
 
@@ -404,6 +405,8 @@ unless native compilation is unavailable.
 This is always recorded, whatever `tuned-perf-trace-categories' says.
 
 (fn TEXT)" t)
+(autoload 'tuned-perf-trace-open-directory "tuned-perf-trace"
+"Open the trace output folder in Dired, creating it if it is missing." t)
 (autoload 'tuned-perf-trace-browse "tuned-perf-trace"
 "Open ui.perfetto.dev and show the trace files in a Dired buffer.
 Drag the newest file from Dired into the page.  This command does not

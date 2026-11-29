@@ -14,6 +14,8 @@
 (require 'evil nil t) ; optional: digit keys in normal and motion state
 
 (autoload 'tuned-jobs "tuned-jobs")
+(autoload 'tuned-perf-trace-open-directory "tuned-perf-trace")
+(autoload 'tuned-eln-opt-report "tuned-eln-opt")
 
 ;; ============================================================
 ;; Options
@@ -107,7 +109,7 @@ the home screen never has to redraw when a task starts or ends."
   "Tuned Async Jobs")
 
 (defun tuned-home--insert-tail ()
-  "Insert the quick links, the task link and the startup time."
+  "Insert the quick links, the distro links and the startup time."
   (fancy-splash-insert
    :face 'variable-pitch
    "To start...     "
@@ -123,6 +125,14 @@ the home screen never has to redraw when a task starts or ends."
    :link (list (tuned-home--jobs-label)
                (lambda (_button) (tuned-jobs))
                "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
+   "\nProfiling       "
+   :link (list "Perfetto Trace Folder"
+               (lambda (_button) (tuned-perf-trace-open-directory))
+               "Open the trace folder; drag a trace file into ui.perfetto.dev")
+   "\nNative          "
+   :link (list "Eln-opt Report"
+               (lambda (_button) (tuned-eln-opt-report))
+               "Show what tuned-eln-opt compiles: one row per source")
    "\n")
   (fancy-splash-insert
    :face '(variable-pitch font-lock-comment-face italic)

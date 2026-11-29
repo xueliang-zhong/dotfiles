@@ -14,7 +14,9 @@
   hyphen-leading topic as an option, and circular/corrupt history or failed
   state in `tuned-eln-opt`. There are new suites for the package bootstrap,
   asynchronous package install and the native-compile queue; the suite now
-  has 616 tests. `tuned test` runs every suite after a failure and the smoke
+  has 620 tests. `TUNED_AUTHOR_CONFIG=1` is also honoured as a startup
+  fallback, so a profile stub rewritten without the author setting no longer
+  silently loses the author's font and theme under the just recipes. `tuned test` runs every suite after a failure and the smoke
   suite no longer loads a stale `.elc`. The suite was also run on a
   Raspberry Pi with Emacs 30.1; that found and fixed the Emacs 31-only
   `package--archive-contents` call in `tuned-package-install` and two
@@ -22,9 +24,13 @@
   native compilation also led to guarding `tuned-eln-opt` at arm, idle,
   spawn, run and verdict time, so a missing `comp-el-to-eln-filename` can no
   longer produce a failed child with exit 255.
-- The home screen's `Background` row labels its task-list link `Tuned Async
-  Jobs`; the buffer it opens is still `*Tuned Jobs*`. The tests and the
-  documents follow the new label.
+- The home screen now links to three distribution tools: the `Background`
+  row's `Tuned Async Jobs` link (the buffer it opens is still `*Tuned
+  Jobs*`), a `Profiling` row that opens the Perfetto trace folder, and a
+  `Native` row that opens the `*tuned-eln-opt report*` buffer. The new
+  `tuned-perf-trace-open-directory` creates the folder when it does not
+  exist, so the link works before the first recording. The tests and the
+  documents follow the new labels.
 - **Fault-isolated startup.** `init.el` no longer stops at the first failing
   `require`: `tuned-load-module`, `tuned-load-file` and `tuned-protect` (in
   `tuned-core.el`) record an error, keep going and let the rest of the

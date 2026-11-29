@@ -370,8 +370,9 @@ run_smoke_suite() {
     PROFILE_DIR=$TEST_PROFILE emacs_batch \
         --eval '(setq load-prefer-newer t)' \
         -L "$DOTFILES/tuned-emacs/configs" \
-        --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-packages.el\" nil t)" \
-        --eval "(load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t)" \
+        --eval "(unless (featurep 'xueliang-utils) \
+                  (load \"$DOTFILES/tuned-emacs/configs/xueliang-packages.el\" nil t) \
+                  (load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t))" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         -f ert-run-tests-batch-and-exit
 }

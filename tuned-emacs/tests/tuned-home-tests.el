@@ -96,4 +96,36 @@
           (button-activate button))
         (should called)))))
 
+(ert-deftest tuned-home-links-to-the-perfetto-trace-folder ()
+  "The `Perfetto Trace Folder' link opens the trace folder."
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (should (string-match-p "Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
+                              (buffer-string)))
+      (goto-char (point-min))
+      (search-forward "Perfetto Trace Folder")
+      (let ((button (button-at (match-beginning 0)))
+            called)
+        (should button)
+        (cl-letf (((symbol-function 'tuned-perf-trace-open-directory)
+                   (lambda () (setq called t))))
+          (button-activate button))
+        (should called)))))
+
+(ert-deftest tuned-home-links-to-the-eln-opt-report ()
+  "The `Eln-opt Report' link opens the report buffer."
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (should (string-match-p "Native          Eln-opt Report\\([ \t]*\\)$"
+                              (buffer-string)))
+      (goto-char (point-min))
+      (search-forward "Eln-opt Report")
+      (let ((button (button-at (match-beginning 0)))
+            called)
+        (should button)
+        (cl-letf (((symbol-function 'tuned-eln-opt-report)
+                   (lambda () (setq called t))))
+          (button-activate button))
+        (should called)))))
+
 ;;; tuned-home-tests.el ends here

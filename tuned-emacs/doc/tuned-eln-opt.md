@@ -63,7 +63,7 @@ A forced compile ignores the failed list and the size limit. It does not ignore 
 
 ## The report
 
-`tuned-eln-opt-report` starts a child that prints the report, and the buffer `*tuned-eln-opt report*` shows a loader until the report arrives. Nothing is compiled.
+`tuned-eln-opt-report` starts a child that prints the report, and the buffer `*tuned-eln-opt report*` shows a loader until the report arrives. Nothing is compiled. The home screen's `Native` row opens the same buffer.
 
 - Status line: how many sources come from the history, how many entries have no source, and how many files the next run compiles.
 - A table with one row per source: its name without `.el` or `.el.gz`, its size in KB, its status (what Emacs runs for it: `eln` native, `elc` bytecode, `lisp` interpreted; or `failed`, `skipped`), the history entries that use it, and the force command with its full path.

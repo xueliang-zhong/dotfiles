@@ -61,6 +61,17 @@
 The profile stub sets it when the profile was installed with
 TUNED_AUTHOR_CONFIG=1.  `tuned install' rewrites an old stub.")
 
+(defun tuned-author-config-enabled-p ()
+  "Non-nil when configs/xueliang-*.el should stand in for a user folder.
+The profile stub is authoritative.  The environment is a fallback for
+`just emacs-try' and the other just recipes, which set
+TUNED_AUTHOR_CONFIG=1: a profile stub rewritten without the author setting
+must not silently fall back to the blank user-folder defaults (and lose the
+author's font and theme)."
+  (or tuned-load-author-config
+      (member (getenv "TUNED_AUTHOR_CONFIG") '("1" "true" "yes"))
+      (member (getenv "TUNED_EXAMPLE") '("1" "true" "yes"))))
+
 ;; configs/ holds the blank starting point (config.el, packages.el), which
 ;; `tuned install' copies into a new user folder, and the author's files with
 ;; the same names behind a prefix (xueliang-config.el, xueliang-packages.el).
@@ -75,7 +86,7 @@ configs/PREFIXNAME.")
   "Return (SOURCE . DIR) for the user folder in use, or nil.
 SOURCE is `author' when `tuned-load-author-config' is set, else the first
 of `stub', `environment', `xdg' or `home' whose folder exists."
-  (if tuned-load-author-config
+  (if (tuned-author-config-enabled-p)
       (cons 'author (expand-file-name "configs/" tuned-root))
     (tuned-user-folder--lookup)))
 

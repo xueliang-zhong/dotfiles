@@ -2207,6 +2207,14 @@ This is always recorded, whatever `tuned-perf-trace-categories' says."
                            (file-newer-than-file-p first second)))))))
 
 ;;;###autoload
+(defun tuned-perf-trace-open-directory ()
+  "Open the trace output folder in Dired, creating it if it is missing."
+  (interactive)
+  (let ((directory (tuned-perf--trace-directory)))
+    (make-directory directory t)
+    (dired directory)))
+
+;;;###autoload
 (defun tuned-perf-trace-browse ()
   "Open ui.perfetto.dev and show the trace files in a Dired buffer.
 Drag the newest file from Dired into the page.  This command does not

@@ -50,6 +50,7 @@ File: `tuned-emacs/lisp/tuned-perf-trace.el`. Feature `tuned-perf-trace`. Public
 | `tuned-perf-trace-function` (a Lisp function, not a command) | Trace one function during this recording (`:around` advice). It can be registered before recording starts; it takes effect when recording starts. It does not appear in the command palette. |
 | `tuned-perf-untrace-function` (a Lisp function) | Stop tracing a function. |
 | `tuned-perf-trace-mark` | Ask for some text and add an instant marker to the timeline, for example "start typing Chinese". |
+| `tuned-perf-trace-open-directory` | Open the trace output folder in Dired, creating it if it is missing. The home screen's `Profiling` row calls it. |
 | `tuned-perf-trace-browse` | Open ui.perfetto.dev in the browser and show the trace files in a Dired buffer, so the newest can be dragged into the page. It does not open a trace inside Emacs, and the file stays on the machine. |
 
 ### Macro for code
