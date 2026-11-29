@@ -10,8 +10,8 @@
 (defconst xueliang-font-weight (if xueliang-win-p 'medium 'semi-bold))
 (defvar xueliang-dotfiles-dir "~/workspace/dotfiles/")
 (defvar xueliang-links-file "~/workspace/xzhong-links.txt")
-(defvar xueliang-mindmap-dir "~/workspace/mindmap/")
-(defvar xueliang-yi-file "~/workspace/life-notes/YI/YI.el")
+(defvar xueliang-personal-el-pattern "~/workspace/life-notes/*.el"
+  "Wildcard for my personal Emacs Lisp files, loaded after this file.")
 (require 'xueliang-utils)           ; the logic behind these settings and bindings
 (require 'tuned-completion)         ; the Vim-like completion menu and its TAB
 ;; TAB's normal behaviour in my setup, and the Org template check that must
@@ -590,5 +590,11 @@ it has one and never replaces Git status, Dired or the tagbar."
 ;; ============================================================
 ;; Personal modules outside this repo
 ;; ============================================================
-(when (file-exists-p xueliang-yi-file)
-  (load xueliang-yi-file nil t))
+;; My notes folder also holds Emacs Lisp that builds on the settings above
+;; (YI.el today, more later).  `file-expand-wildcards' returns nothing when
+;; the folder or the files are missing, so a new machine still starts; the
+;; files load in name order, so one can rely on another loading first.
+;; Errors inside a personal file still surface: they are my own code, and a
+;; silent failure is harder to find than a broken start.
+(dolist (file (sort (file-expand-wildcards xueliang-personal-el-pattern) #'string<))
+  (load file nil 'nomessage))
