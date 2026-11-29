@@ -2,7 +2,7 @@
 
 A preformance and responsiveness focused distribution baesd on the excellent [Crafted Emacs](https://github.com/SystemCrafters/crafted-emacs).
 
-**Measured on MacBook Air M1 Laptop**
+**Measured on MacBook Air M1**
 | distro installation time                  | 30 sec  |
 | cold start up                             | 1.5 sec |
 | blocking operations (after aysnc rewrite) | < 100ms |
