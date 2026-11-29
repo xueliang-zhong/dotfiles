@@ -21,6 +21,7 @@
 ;;   preview     the `tuned-dired' preview buffer
 ;;   tagbar      the `*Tagbar*' sidebar
 ;;   eshell      an eshell buffer
+;;   lookup      a `tuned-lookup-mode' man page
 ;;   other       a special buffer without a role of its own, named by its
 ;;               major mode
 ;;
@@ -68,7 +69,8 @@
     (git-show . right)
     (dired . right)
     (preview . right)
-    (eshell . below))
+    (eshell . below)
+    (lookup . right))
   "How a new window for each role is split.
 The value is an alist of (ROLE . DIRECTION), where DIRECTION is
 `right', `left', `below', `above' or nil to let
@@ -91,13 +93,13 @@ default."
 A buffer is a source buffer when it visits a file, is an Emacs Lisp
 interaction buffer such as *scratch*, or derives from `prog-mode',
 `text-mode' or `conf-mode'.  Dired, Git status, the tagbar, eshell,
-the Dired preview and every `special-mode' buffer are not source
-buffers."
+the Dired preview, lookup and every `special-mode' buffer are not
+source buffers."
   (with-current-buffer (or buffer (current-buffer))
     (and (not (derived-mode-p 'tuned-dired-mode 'dired-mode
                               'tuned-git-status-mode 'tuned-git-show-mode
                               'tuned-tagbar-mode 'tuned-dired-preview-mode
-                              'eshell-mode))
+                              'tuned-lookup-mode 'eshell-mode))
          (not (derived-mode-p 'special-mode))
          (or buffer-file-name
              (eq major-mode 'lisp-interaction-mode)
@@ -129,6 +131,9 @@ The named roles are `source', `git-status', `git-show', `dired',
        ((or (derived-mode-p 'eshell-mode)
             (string-prefix-p "*eshell" name))
         'eshell)
+       ((or (derived-mode-p 'tuned-lookup-mode)
+            (string-prefix-p "*lookup: " name))
+        'lookup)
        ((tuned-windows-source-buffer-p) 'source)
        ((derived-mode-p 'special-mode) 'special)
        (t major-mode)))))
@@ -277,7 +282,8 @@ recognises as special roles."
   (when-let* ((buffer (get-buffer name)))
     (let ((role (tuned-windows-buffer-role buffer)))
       (or (eq role 'source)
-          (memq role '(git-status git-show dired preview tagbar eshell))))))
+          (memq role '(git-status git-show dired preview tagbar eshell
+                       lookup))))))
 
 (defconst tuned-windows--display-entry
   '(tuned-windows--coordinated-buffer-p . (tuned-windows-display-buffer-action))
@@ -318,10 +324,10 @@ buffer's window."
   "Keep source files and special buffers in their own windows.
 While the mode is on, `display-buffer' follows `tuned-windows':
 a source buffer is shown in an existing source window when there
-is one, and Git status, dired, the tagbar, eshell and the dired
-preview reuse only a window of their own role, never the window of
-another special buffer.  A new window is split off the source
-area."
+is one, and Git status, dired, the tagbar, eshell, lookup and the
+dired preview reuse only a window of their own role, never the
+window of another special buffer.  A new window is split off the
+source area."
   :global t
   :group 'tuned-windows
   (if tuned-windows-mode

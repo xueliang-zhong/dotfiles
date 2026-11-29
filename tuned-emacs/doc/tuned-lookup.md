@@ -56,6 +56,8 @@ The fetch is one `tuned-async-run`:
 
 When the page arrives, it is inserted into `*lookup: TOPIC*` in `tuned-lookup-mode`, a read-only `special-mode` buffer. `Man-fontify-manpage` removes overstrikes and turns the SEE ALSO, header-file and file references into buttons; the `font-lock-face` properties it writes become plain `face` properties, so the faces show without Font Lock. `g` fetches the page again, `q` quits, and a reference button opens that page through `man`, asynchronously.
 
+The page is shown through the window coordinator (`tuned-windows`) with the `lookup` role. A lookup reuses a window that already shows a lookup page, or a new window is split off the source area; it never takes the window of Git status, Dired, the tagbar or eshell. The action is passed to `pop-to-buffer` explicitly, so the page keeps its own window even when `tuned-windows-mode` is off.
+
 A non-zero exit, or an empty page, prints the program's own message once (for example `No manual entry for git`) and opens no buffer.
 
 ### The first page
@@ -70,4 +72,4 @@ The help buffer is immediate, not asynchronous. Formatting the received page wit
 
 ## Tests
 
-`tests/tuned-lookup-tests.el` covers the topic around point and in a region, punctuation trimming, paths, documented functions, variables and doc-only stubs, the symbol/man dispatch, the prefix argument, the missing program error, the command handed to `tuned-async-run`, success, failure and timeout reporting, page insertion and faces, the skipped `man -k apropos` probe, and the Evil wiring. The tests use a fixture page instead of running `man`; one test loads Evil to check `evil-lookup-func`.
+`tests/tuned-lookup-tests.el` covers the topic around point and in a region, punctuation trimming, paths, documented functions, variables and doc-only stubs, the symbol/man dispatch, the prefix argument, the missing program error, the command handed to `tuned-async-run`, success, failure and timeout reporting, page insertion and faces, the window action handed to `pop-to-buffer`, the skipped `man -k apropos` probe, and the Evil wiring. The tests use a fixture page instead of running `man`; one test loads Evil to check `evil-lookup-func`.

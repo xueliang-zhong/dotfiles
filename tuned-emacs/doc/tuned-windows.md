@@ -18,6 +18,7 @@ Every buffer gets a role:
 | `preview` | The `*tuned-dired-preview*` buffer |
 | `tagbar` | The `*Tagbar*` sidebar |
 | `eshell` | An eshell buffer |
+| `lookup` | A `tuned-lookup-mode` man page (`*lookup: topic*`) |
 | `special` / major mode | Any other special buffer |
 
 `tuned-windows-buffer-role` returns the role of a buffer,
@@ -41,9 +42,10 @@ The selected window, side windows (`window-side`) and dedicated windows are
 never reused for another buffer.  That is what keeps the tagbar sidebar in
 place.
 
-The split direction comes from `tuned-windows-directions`: Git status and
-Git show split to the right, Dired and the preview to the right, and eshell
-below.  A role that is absent from the alist uses `split-window-sensibly`.
+The split direction comes from `tuned-windows-directions`: Git status,
+Git show, Dired, the preview and lookup split to the right, and eshell
+below.  A role that is absent from the alist uses
+`split-window-sensibly`.
 
 A special window is never replaced by another special buffer.  If the frame
 has no free window, a new window is created; the other special buffers keep
@@ -97,12 +99,19 @@ area and marks it with the `tuned-windows--created` window parameter.
 - `eshell` and `find-file-other-window` go through `display-buffer`, so the
   global mode already places them.  `xueliang-eshell-popup` (F5) no longer
   splits by hand.
+- `tuned-lookup` shows its man page with
+  `pop-to-buffer` and an explicit
+  `(tuned-windows-display-buffer-action)` action, so a page opens in a
+  `lookup` window even when the global mode is off.  A second page reuses
+  that window; a page never takes the Git status, Dired, tagbar or eshell
+  window.
 - The tagbar opens its own dedicated side window; the policy never reuses it.
 
 ## Tests
 
 `tests/tuned-windows-tests.el` covers the roles, source-window reuse, the
-isolation of Git status, eshell and Dired windows, dedicated windows, the
-same-window request of a source buffer, the eshell split direction, and the
-`display-buffer` entry installed by the mode.  `tests/tuned-dired-tests.el`
-covers the Dired paths that use the policy.
+isolation of Git status, eshell, Dired and lookup windows, dedicated
+windows, the same-window request of a source buffer, the eshell split
+direction, and the `display-buffer` entry installed by the mode.
+`tests/tuned-dired-tests.el` covers the Dired paths that use the policy;
+`tests/tuned-lookup-tests.el` checks that a page asks for the action.

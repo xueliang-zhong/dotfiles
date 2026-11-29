@@ -2,7 +2,7 @@
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0") (tuned-spinner "0.2.0"))
+;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0") (tuned-spinner "0.2.0") (tuned-windows "0.1.0"))
 ;; Keywords: help, tools
 
 ;;; Commentary:
@@ -24,6 +24,11 @@
 ;; window opened.  Starting another lookup in the same buffer replaces the
 ;; one in flight, and killing the buffer stops it.
 ;;
+;; The page is a special buffer with its own `lookup' window role, so it
+;; reuses a lookup window or is split off the source area: it never takes
+;; the window of Git status, Dired, the tagbar or eshell.  See
+;; `tuned-windows' and doc/tuned-windows.md.
+;;
 ;; See doc/tuned-lookup.md.
 
 ;;; Code:
@@ -31,6 +36,7 @@
 (require 'subr-x)
 (require 'tuned-async)
 (require 'tuned-spinner)
+(require 'tuned-windows) ; the page is a `lookup' special window
 
 (declare-function describe-symbol "help-fns" (symbol))
 (declare-function Man-fontify-manpage "man" ())
@@ -188,7 +194,10 @@ Lock would ignore; the lookup buffer is a plain `special-mode' buffer."
         (tuned-lookup-mode)
         (setq tuned-lookup--topic topic)
         (goto-char (point-min))))
-    (pop-to-buffer buffer)
+    ;; Ask for the coordinator's action explicitly, so the page keeps its
+    ;; place even if `tuned-windows-mode' is off.  With the mode on, the
+    ;; `lookup' role in `display-buffer-alist' chooses the same window.
+    (pop-to-buffer buffer '(tuned-windows-display-buffer-action))
     buffer))
 
 (defun tuned-lookup--finish (topic output code)

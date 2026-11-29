@@ -33,6 +33,7 @@
         (preview (tuned-windows-test--buffer "*tuned-dired-preview*"))
         (tagbar (tuned-windows-test--buffer "*Tagbar*"))
         (eshell (tuned-windows-test--buffer "*eshell*"))
+        (lookup (tuned-windows-test--buffer "*lookup: git*"))
         (help (tuned-windows-test--buffer "*tuned-windows-test-help*"
                                          #'special-mode)))
     (unwind-protect
@@ -46,11 +47,12 @@
                           (,dired . dired)
                           (,preview . preview)
                           (,tagbar . tagbar)
-                          (,eshell . eshell)))
+                          (,eshell . eshell)
+                          (,lookup . lookup)))
             (should (eq (tuned-windows-buffer-role (car case)) (cdr case)))
             (should-not (tuned-windows-source-buffer-p (car case)))))
       (tuned-windows-test--kill
-       (list source git show dired preview tagbar eshell help)))))
+       (list source git show dired preview tagbar eshell lookup help)))))
 
 (ert-deftest tuned-windows-reuses-a-source-window ()
   "A file is shown in the other source window, not in a new one."
@@ -105,6 +107,39 @@
                 (should (eq (window-buffer dired-window) dired)))))
         (tuned-windows-test--kill
          (list source eshell dired git other-git))))))
+
+(ert-deftest tuned-windows-lookup-keeps-the-special-windows ()
+  "A lookup page gets its own window and leaves eshell and Dired alone.
+A second page reuses the lookup window instead of adding another."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (tuned-windows-test--source "tuned-windows-test-doc.el"))
+          (eshell (tuned-windows-test--buffer "*eshell*"))
+          (dired (tuned-windows-test--buffer "*tuned-dired: /tmp/*"))
+          (lookup (tuned-windows-test--buffer "*lookup: git*"))
+          (other (tuned-windows-test--buffer "*lookup: printf*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) source)
+            (let ((source-window (selected-window))
+                  (eshell-window (split-window (selected-window) nil 'right)))
+              (set-window-buffer eshell-window eshell)
+              (let ((dired-window (split-window eshell-window nil 'right)))
+                (set-window-buffer dired-window dired)
+                (select-window source-window)
+                (let ((lookup-window (tuned-windows-display-buffer lookup)))
+                  (should (eq (window-buffer lookup-window) lookup))
+                  (should-not (memq lookup-window
+                                    (list source-window eshell-window
+                                          dired-window)))
+                  (should (eq (window-buffer eshell-window) eshell))
+                  (should (eq (window-buffer dired-window) dired))
+                  (should (eq (window-buffer source-window) source))
+                  (should (eq (tuned-windows-display-buffer other)
+                              lookup-window))
+                  (should (= (length (window-list)) 4))))))
+        (tuned-windows-test--kill
+         (list source eshell dired lookup other))))))
 
 (ert-deftest tuned-windows-file-never-replaces-a-special-window ()
   "With no source window, a file gets a new window, not a special one."

@@ -125,10 +125,10 @@ Details: [tuned-tagbar.md](tuned-tagbar.md).
 
 One display policy for the buffers that are not source files. `tuned-windows-mode` is a global minor mode, enabled by `init.el`, that installs one `display-buffer-alist` entry.
 
-- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar` or `eshell`. An editing buffer reuses a source-code window; a special buffer reuses only a window of its own role.
+- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell` or `lookup`. An editing buffer reuses a source-code window; a special buffer reuses only a window of its own role.
 - A special buffer never takes another special buffer's window. If no window of its role exists, a new window is split off the source area in the direction `tuned-windows-directions` gives. Side and dedicated windows are never reused, so the tagbar keeps its place.
 - A source buffer keeps a same-window request, so `switch-to-buffer` and `find-file` still replace the selected window. A special buffer ignores it: eshell does not land in the selected Git status.
-- The modules call the same policy directly: `tuned-dired` opens files and previews with `tuned-windows-reusable-window` and `tuned-windows-new-window`, and `tuned-git-status-visit` opens the file in a source window.
+- The modules call the same policy directly: `tuned-dired` opens files and previews with `tuned-windows-reusable-window` and `tuned-windows-new-window`, `tuned-git-status-visit` opens the file in a source window, and `tuned-lookup` passes the action to `pop-to-buffer` for its `lookup` page.
 
 Details: [tuned-windows.md](tuned-windows.md).
 
@@ -139,6 +139,7 @@ Evil's `K` calls `evil-lookup-func`; Evil's default is `woman`, which formats a 
 - A documented Emacs Lisp function, macro, variable or face opens `describe-symbol` at once. Anything else is fetched as a man page with `tuned-async-run`, in the background, with the shared mode-line spinner and a 10 s timeout.
 - No window opens until the page arrives, so a word with no man page only prints one message. `tuned-lookup-man` forces the man page for a word that is also a symbol.
 - The page is inserted into `*lookup: TOPIC*`, a read-only `special-mode` buffer; `Man-fontify-manpage` removes overstrikes and makes cross references buttons, and `g`/`q` refetch/quit.
+- The page has the `lookup` role of `tuned-windows`: it reuses a lookup window or is split off the source area, and never takes the Git status, Dired, tagbar or eshell window.
 - `man.el` loads with the first page. Its load-time `man -k apropos` probe is skipped by pre-binding `Man-man-k-flags`, so the first `K` does not freeze Emacs for seconds.
 - A second `K` replaces the request in flight, and killing the source buffer cancels it.
 

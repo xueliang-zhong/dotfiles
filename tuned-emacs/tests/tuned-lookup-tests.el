@@ -252,11 +252,16 @@ it would run inside the first lookup's completion callback."
 ;;; The page buffer
 
 (ert-deftest tuned-lookup-show-inserts-a-read-only-page ()
-  "Overstrikes are removed, the mode is set, and the page is read-only."
-  (let ((buffer nil))
+  "Overstrikes are removed, the mode is set, and the page is read-only.
+The page asks the window coordinator for its window."
+  (let ((buffer nil)
+        (action nil))
     (cl-letf (((symbol-function 'pop-to-buffer)
-               (lambda (value) (setq buffer value))))
+               (lambda (value &optional action-arg)
+                 (setq buffer value
+                       action action-arg))))
       (tuned-lookup--show "git" "N\bNA\bAM\bME\bE\n    git - manual\n"))
+    (should (equal '(tuned-windows-display-buffer-action) action))
     (unwind-protect
         (with-current-buffer buffer
           (should (eq major-mode 'tuned-lookup-mode))
