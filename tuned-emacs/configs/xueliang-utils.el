@@ -80,6 +80,22 @@ line can be switched off without deleting it."
 
 (defun xueliang-split-below () (interactive) (select-window (split-window-below)))
 
+;; Vim's `x' on an empty line does nothing.  Evil's operator motion instead
+;; signals `end-of-line', and `evil-motion-range' logs it as a message for
+;; every keypress, which fills *Messages* with "End of line".  The error
+;; happens while `evil-delete-char' reads its interactive range, before its
+;; body, so an advice on the function cannot stop it.  Bind normal-state `x'
+;; to a command that returns before calling the operator.
+(defun xueliang-evil-delete-char ()
+  "Delete the character at point, doing nothing at end of line.
+Visual state keeps Evil's own command, which deletes the selection."
+  (interactive)
+  (unless (eolp)
+    (call-interactively #'evil-delete-char)))
+
+(with-eval-after-load 'evil
+  (keymap-set evil-normal-state-map "x" #'xueliang-evil-delete-char))
+
 ;; TAB inserts two spaces, as in my vimrc.  In Org it also expands
 ;; structure templates: `<s' + TAB is a src block, which `org-cycle' does in
 ;; normal state but this command would hide.

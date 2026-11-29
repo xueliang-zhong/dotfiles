@@ -1519,6 +1519,33 @@ which Crafted still puts on `embark-collect-mode-hook'."
   (should evil-want-fine-undo)
   (should evil-want-Y-yank-to-eol))
 
+(ert-deftest tuned-evil-delete-char-at-eol-is-silent ()
+  "`x' on an empty line does nothing and prints no \"End of line\"."
+  (should (eq (keymap-lookup evil-normal-state-map "x")
+              #'xueliang-evil-delete-char))
+  (with-temp-buffer
+    (evil-local-mode 1)
+    (evil-normal-state)
+    (let (messages)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args)
+                   (when format
+                     (push (apply #'format format args) messages)))))
+        (call-interactively #'xueliang-evil-delete-char))
+      (should-not (seq-some (lambda (m) (string-match-p "End of line" m))
+                            messages))
+      (should (zerop (buffer-size))))))
+
+(ert-deftest tuned-evil-delete-char-still-deletes ()
+  "The no-op guard does not stop a real deletion."
+  (with-temp-buffer
+    (insert "ab")
+    (evil-local-mode 1)
+    (evil-normal-state)
+    (goto-char (point-min))
+    (call-interactively #'xueliang-evil-delete-char)
+    (should (equal "b" (buffer-string)))))
+
 (ert-deftest tuned-save-hooks-create-folders ()
   "The folder-creating save hook is installed globally, not only in some modes."
   (should (memq #'xueliang-create-missing-directories-h

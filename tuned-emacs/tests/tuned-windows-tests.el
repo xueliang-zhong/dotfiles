@@ -296,13 +296,23 @@ override that request."
                 (should (= (length (window-list)) 2)))))
         (tuned-windows-test--kill (list first second third))))))
 
-(ert-deftest tuned-windows-refresh-selection-forces-a-redraw ()
-  "A selected window is marked for redisplay after a switch."
-  (let (updated)
+(ert-deftest tuned-windows-refresh-selection-schedules-one-redraw ()
+  "A selection schedules one redraw outside redisplay, not inside it."
+  (let (updated scheduled)
     (cl-letf (((symbol-function 'force-window-update)
-               (lambda (window) (setq updated window))))
-      (tuned-windows--refresh-selected-window nil))
-    (should (eq updated (selected-window)))))
+               (lambda (window) (setq updated window)))
+              ((symbol-function 'run-at-time)
+               (lambda (_time _repeat function &rest _args)
+                 (setq scheduled function)
+                 'fake-timer)))
+      (setq tuned-windows--refresh-timer nil)
+      (tuned-windows--refresh-selected-window nil)
+      (should (functionp scheduled))
+      ;; The hook runs during redisplay: it must not redraw immediately.
+      (should-not updated)
+      (funcall scheduled)
+      (should (eq updated (selected-window)))
+      (should-not tuned-windows--refresh-timer))))
 
 (ert-deftest tuned-windows-cursor-state-reports-the-important-fields ()
   "The cursor report names the fields that explain a missing cursor."

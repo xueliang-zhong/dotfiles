@@ -75,9 +75,13 @@ their buffers.
 On some GUI builds the cursor is not repainted immediately after a
 window switch; it looks missing until the next `j`/`k` or other command
 causes a redraw.  While `tuned-windows-refresh-on-selection` is non-nil
-(the default), a function on `window-selection-change-functions` marks
-the newly selected window with `force-window-update` and refreshes Evil's
-cursor type.  This is a redraw, not a delay: it does not wait for input.
+(the default), a function on `window-selection-change-functions`
+schedules a zero-delay timer; the timer calls `force-window-update` and
+refreshes Evil's cursor type.  The timing matters: the selection hook runs
+during redisplay, and calling `force-window-update` there makes Emacs
+redisplay again and run the hook again.  A trace of that mistake showed
+89,761 redisplay frames in twelve seconds.  The timer runs after
+redisplay, so the redraw happens once.
 
 If the cursor still disappears, `M-x tuned-windows-cursor-state` prints
 one line with the buffer, `cursor-type`,

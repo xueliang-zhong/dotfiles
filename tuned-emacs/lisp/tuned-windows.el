@@ -347,15 +347,32 @@ where it is.  ROLES overrides the reusable window roles."
 ;;; Cursor after a window switch
 ;;; ============================================================
 
+(defvar tuned-windows--refresh-timer nil
+  "Pending redraw scheduled after a window selection, or nil.")
+
 (defun tuned-windows--refresh-selected-window (&optional frame)
-  "Mark the selected window for redisplay after a selection change.
-FRAME is the frame whose selected window changed.  Some GUI builds leave
-the cursor unpainted after a switch until the next command; this makes
-the redraw explicit.  The cursor type is refreshed too when Evil is
-loaded, in case the switch happened outside `select-window'."
+  "Schedule a redraw of the selected window after a selection change.
+FRAME is the frame whose selected window changed.
+
+`window-selection-change-functions' runs during redisplay.  Calling
+`force-window-update' there marks the window dirty before the current
+redisplay has cleared the selection flag, so Emacs redisplays again, runs
+the hook again, and loops: the trace showed 89,761 redisplay frames in
+twelve seconds.  A zero-delay timer runs after redisplay instead.  The
+cursor type is refreshed there too, in case the switch happened outside
+`select-window'."
   (when (and tuned-windows-refresh-on-selection
              (window-live-p (selected-window))
-             (or (null frame) (eq frame (selected-frame))))
+             (or (null frame) (eq frame (selected-frame)))
+             (not (timerp tuned-windows--refresh-timer)))
+    (setq tuned-windows--refresh-timer
+          (run-at-time 0 nil #'tuned-windows--refresh-now))))
+
+(defun tuned-windows--refresh-now ()
+  "Redraw the selected window and refresh its cursor type."
+  (setq tuned-windows--refresh-timer nil)
+  (when (and tuned-windows-refresh-on-selection
+             (window-live-p (selected-window)))
     (when (fboundp 'evil-refresh-cursor)
       (ignore-errors (evil-refresh-cursor)))
     (force-window-update (selected-window))))

@@ -2,11 +2,18 @@
 
 ## Unreleased
 
-- Window switches force a redraw of the newly selected window, so the
-  cursor is painted without waiting for the next `j`/`k`.  Set
+- Window switches schedule a redraw of the newly selected window, so the
+  cursor is painted without waiting for the next `j`/`k`.  The redraw runs
+  from a zero-delay timer: `window-selection-change-functions` runs during
+  redisplay, and forcing an update there made Emacs re-enter redisplay
+  (89,761 frames in twelve seconds in a trace).  Set
   `tuned-windows-refresh-on-selection` to nil to turn it off.
   `M-x tuned-windows-cursor-state` reports `cursor-type`, point visibility,
   Evil state and blink state when a cursor is still missing.
+- Normal-state `x` at end of line is now a silent no-op.  Evil's operator
+  motion signalled and logged `End of line` for every keypress there; the
+  author config binds `x` to `xueliang-evil-delete-char`, which returns
+  before calling the operator.  Visual state still deletes the selection.
 - `tuned-perf-trace` now writes traces to `traces/` inside the tuned-emacs
   checkout by default, so a trace is easy to open from the repository and to
   attach to a report.  The recording marker stays at `traces/recording.eld`
