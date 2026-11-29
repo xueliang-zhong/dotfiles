@@ -34,6 +34,10 @@
         (tagbar (tuned-windows-test--buffer "*Tagbar*"))
         (eshell (tuned-windows-test--buffer "*eshell*"))
         (lookup (tuned-windows-test--buffer "*lookup: git*"))
+        (jobs (tuned-windows-test--buffer "*Tuned Jobs*"))
+        (log (tuned-windows-test--buffer "*tuned-jobs: test*"))
+        (native (tuned-windows-test--buffer "*tuned-native-compile*"))
+        (package (tuned-windows-test--buffer "*tuned-package-install*"))
         (help (tuned-windows-test--buffer "*tuned-windows-test-help*"
                                          #'special-mode)))
     (unwind-protect
@@ -48,11 +52,16 @@
                           (,preview . preview)
                           (,tagbar . tagbar)
                           (,eshell . eshell)
-                          (,lookup . lookup)))
+                          (,lookup . lookup)
+                          (,jobs . jobs)
+                          (,log . jobs)
+                          (,native . monitor)
+                          (,package . monitor)))
             (should (eq (tuned-windows-buffer-role (car case)) (cdr case)))
             (should-not (tuned-windows-source-buffer-p (car case)))))
       (tuned-windows-test--kill
-       (list source git show dired preview tagbar eshell lookup help)))))
+       (list source git show dired preview tagbar eshell lookup jobs log
+             native package help)))))
 
 (ert-deftest tuned-windows-reuses-a-source-window ()
   "A file is shown in the other source window, not in a new one."

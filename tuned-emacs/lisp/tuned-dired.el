@@ -48,6 +48,9 @@
 (require 'tuned-windows) ; source and special windows do not mix
 (require 'evil nil t)    ; optional: extra normal-state bindings
 
+;; `tuned-jobs' loads on the first task, not at startup.
+(autoload 'tuned-jobs-register "tuned-jobs" nil nil)
+
 (defgroup tuned-dired nil
   "Asynchronous Dired-style file browser."
   :group 'dired
@@ -212,15 +215,25 @@ load is empty and shows the loader in both the mode line and its middle."
   (when (tuned-dired--ls-missing-p)
     (user-error "tuned-dired needs `ls' (on Windows, Git for Windows provides it)"))
   (tuned-dired--start-spinner)
-  (tuned-async-run
-   :name "tuned-dired"
-   :command (tuned-dired--ls-command)
-   :directory (tuned-dired--directory)
-   :slot 'listing
-   :on-done (lambda (output code)
-              (if (zerop code)
-                  (tuned-dired--render output)
-                (tuned-dired--fail output)))))
+  (let* ((buffer (current-buffer))
+         (directory (tuned-dired--directory))
+         (process
+          (tuned-async-run
+           :name "tuned-dired"
+           :command (tuned-dired--ls-command)
+           :directory directory
+           :slot 'listing
+           :on-done (lambda (output code)
+                      (if (zerop code)
+                          (tuned-dired--render output)
+                        (tuned-dired--fail output))))))
+    (tuned-jobs-register
+     :kind 'view
+     :resource buffer
+     :label (format "List %s" (abbreviate-file-name directory))
+     :process process
+     :cancel (lambda () (tuned-async-cancel 'listing buffer)))
+    process))
 
 (defun tuned-dired--revert (&optional _arg _noconfirm)
   "Refresh this Dired buffer without blocking; it is `revert-buffer-function'."

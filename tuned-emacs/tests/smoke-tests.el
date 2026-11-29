@@ -10,6 +10,10 @@
 (require 'seq)
 (require 'cl-lib)
 
+(defconst tuned-jobs-loaded-at-start (featurep 'tuned-jobs)
+  "Whether the job registry was loaded by startup.
+It must be nil: the registry loads on the first task, not at init.")
+
 (defmacro tuned-test-with-temp-dir (var &rest body)
   "Bind VAR to a fresh temporary directory and run BODY."
   (declare (indent 1))
@@ -411,6 +415,10 @@ allowed."
 (ert-deftest tuned-async-evaluate-loads-on-first-use ()
   "Starting the profile does not load the child-Emacs evaluator."
   (should-not (featurep 'tuned-async-evaluate)))
+
+(ert-deftest tuned-jobs-loads-on-first-task ()
+  "Starting the profile does not load the task registry."
+  (should-not tuned-jobs-loaded-at-start))
 
 (ert-deftest tuned-packages-load-as-byte-code ()
   "A package function is byte code, unless its native compile built an eln.  Emacs's own

@@ -15,6 +15,10 @@
 (require 'tuned-async)
 (require 'tuned-async-evaluate)
 (require 'tuned-spinner)
+(require 'tuned-windows)
+
+;; `tuned-jobs' loads on the first task, not at startup.
+(autoload 'tuned-jobs-register "tuned-jobs" nil nil)
 
 (declare-function tuned-async-evaluate-result "tuned-async-evaluate" (proc &optional id))
 
@@ -37,7 +41,9 @@
     (with-current-buffer buffer
       (unless (derived-mode-p 'tuned-native-compile-mode)
         (tuned-native-compile-mode)))
-    (display-buffer buffer)
+    ;; The monitor has its own `monitor' role: it never takes the Git
+    ;; status, Dired, tagbar or eshell window.
+    (tuned-windows-display-buffer buffer)
     buffer))
 
 (defun tuned-native-compile--append (buffer text)
@@ -63,8 +69,7 @@ The lines the child uses for its result protocol are not shown."
           (if (eq (car-safe result) :ok)
               (progn
                 (tuned-spinner-mode-line-stop (format "compiled %s" name))
-                (insert (format "\nCompiled %s\n-> %s\n" name (cadr result)))
-                (message "Native-compiled %s" name))
+                (insert (format "\nCompiled %s\n-> %s\n" name (cadr result))))
             (tuned-spinner-mode-line-stop (format "native compile of %s failed" name))
             (insert (format "\nFailed: %s\n"
                             (or (cadr result) "no result from the child Emacs")))
@@ -101,6 +106,13 @@ Return the child process, which the queue waits for."
       (tuned-async-on-exit
        (lambda (proc)
          (tuned-native-compile--finish buffer name proc))))
+    (tuned-jobs-register
+     :kind 'view
+     :resource 'child-emacs
+     :label (format "Native-compile %s" name)
+     :process process
+     :log buffer
+     :cancel (lambda () (tuned-async-interrupt process)))
     process))
 
 (defun tuned-native-compile--short-name (file)

@@ -27,6 +27,9 @@
 ;; The evaluator is only needed to build a child's command line, so it loads
 ;; on first use instead of with the profile.
 (declare-function tuned-async-child-command "tuned-async-evaluate" (&rest args))
+;; A background compile is a maintenance task; the registry loads on the
+;; first one, not at startup.
+(autoload 'tuned-jobs-register "tuned-jobs" nil nil)
 
 ;; The trace macro and the follower are used in the child run; the child loads
 ;; the profile, which autoloads them too.  Byte-compiling needs them defined.
@@ -801,8 +804,12 @@ it evaluates after init.el."
                  "--eval" (format "(progn (require 'tuned-eln-opt) (tuned-eln-opt--quiet-child) (tuned-eln-opt-run '%S %s))"
                                   files (if force "t" "nil")))
                 :name "tuned-eln-opt")))
-    (tuned-async-on-exit proc (lambda (p) (message "tuned-eln-opt: finished (%s)" (tuned-async-exit-code p))))
-    (message "tuned-eln-opt: started in the background")
+    (tuned-jobs-register
+     :kind 'maintenance
+     :resource 'child-emacs
+     :label "Background native compilation"
+     :process proc
+     :cancel (lambda () (tuned-async-interrupt proc)))
     proc))
 
 ;;;###autoload

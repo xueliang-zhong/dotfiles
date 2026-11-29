@@ -19,6 +19,8 @@ Every buffer gets a role:
 | `tagbar` | The `*Tagbar*` sidebar |
 | `eshell` | An eshell buffer |
 | `lookup` | A `tuned-lookup-mode` man page (`*lookup: topic*`) |
+| `jobs` | The `*Tuned Jobs*` list and a task log |
+| `monitor` | A native-compile or package-install monitor |
 | `special` / major mode | Any other special buffer |
 
 `tuned-windows-buffer-role` returns the role of a buffer,
@@ -43,8 +45,8 @@ never reused for another buffer.  That is what keeps the tagbar sidebar in
 place.
 
 The split direction comes from `tuned-windows-directions`: Git status,
-Git show, Dired, the preview and lookup split to the right, and eshell
-below.  A role that is absent from the alist uses
+Git show, Dired, the preview, lookup, jobs and the monitors split to the
+right, and eshell below.  A role that is absent from the alist uses
 `split-window-sensibly`.
 
 A special window is never replaced by another special buffer.  If the frame
@@ -105,13 +107,16 @@ area and marks it with the `tuned-windows--created` window parameter.
   `lookup` window even when the global mode is off.  A second page reuses
   that window; a page never takes the Git status, Dired, tagbar or eshell
   window.
+- `tuned-jobs` opens its list and logs in the `jobs` role.  The native
+  compile and package install monitors open in the `monitor` role at once
+  when the user starts them, and never replace another special window.
 - The tagbar opens its own dedicated side window; the policy never reuses it.
 
 ## Tests
 
 `tests/tuned-windows-tests.el` covers the roles, source-window reuse, the
-isolation of Git status, eshell, Dired and lookup windows, dedicated
-windows, the same-window request of a source buffer, the eshell split
-direction, and the `display-buffer` entry installed by the mode.
+isolation of Git status, eshell, Dired, lookup, jobs and monitor windows,
+dedicated windows, the same-window request of a source buffer, the eshell
+split direction, and the `display-buffer` entry installed by the mode.
 `tests/tuned-dired-tests.el` covers the Dired paths that use the policy;
 `tests/tuned-lookup-tests.el` checks that a page asks for the action.

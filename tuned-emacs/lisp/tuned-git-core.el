@@ -18,6 +18,11 @@
 (require 'seq)
 (require 'tuned-async)
 
+;; `tuned-jobs' loads on the first operation, not at startup.
+(autoload 'tuned-jobs-register "tuned-jobs")
+(autoload 'tuned-jobs-adopt "tuned-jobs")
+(autoload 'tuned-jobs-finish "tuned-jobs")
+
 (defun tuned-git-core--label (char)
   "Return a human-readable label for porcelain status CHAR."
   (pcase char
@@ -98,13 +103,42 @@ place that builds the key."
                                                (or root default-directory))))
         'git-writes))
 
+(defconst tuned-git-core--network-commands
+  '("push" "pull" "fetch" "ls-remote" "clone" "submodule")
+  "Git subcommands that talk to a remote.
+They get the low-speed limits and ssh keepalives of
+`tuned-git-core--network-options' and
+`tuned-git-core--network-environment'.")
+
+(defun tuned-git-core--network-p (args)
+  "Non-nil when git ARGS talk to a remote."
+  (member (car args) tuned-git-core--network-commands))
+
+(defun tuned-git-core--network-options ()
+  "Git options that make an unreachable remote fail by itself.
+A transfer slower than 1 KB/s for 30 seconds stops with git's own
+message instead of hanging until the user cancels."
+  '("-c" "http.lowSpeedLimit=1000" "-c" "http.lowSpeedTime=30"))
+
+(defun tuned-git-core--network-environment ()
+  "Return a process environment with ssh timeouts, or nil.
+The user's own `GIT_SSH_COMMAND' always wins."
+  (when (and (not (getenv "GIT_SSH_COMMAND"))
+             (executable-find "ssh"))
+    (cons (concat "GIT_SSH_COMMAND=ssh -o ConnectTimeout=10"
+                  " -o ServerAliveInterval=10 -o ServerAliveCountMax=3")
+          process-environment)))
+
 (defun tuned-git-core-git-command (args)
   "Return the full git command line for ARGS.
 `--no-optional-locks' stops a read such as `status' from rewriting
 .git/index.  That rewrite is a change the auto refresh watches for, so
 without the flag each refresh would trigger the next one.  Commands that
-must write still lock as usual."
+must write still lock as usual.  A command that talks to a remote also
+gets `tuned-git-core--network-options'."
   (append '("git" "--no-pager" "--no-optional-locks" "-c" "core.quotepath=false")
+          (and (tuned-git-core--network-p args)
+               (tuned-git-core--network-options))
           args))
 
 (defun tuned-git-core-git-string (root &rest args)
@@ -144,24 +178,48 @@ status view's private state, and the view never writes the core's."
 (defun tuned-git-core-enqueue (job &optional on-drain)
   "Queue JOB on the write queue of its repository, given as :root.
 JOB is a plist with :root, :attempts (git argument lists, tried in
-order), :action (the message on success) and, for `git apply', :patch
-\(the text to apply, sent on standard input).  It may also give :owner
-and :on-start.  ON-DRAIN defaults to refreshing the repository's status
-through `tuned-git-core-refresh'.  See `tuned-async-enqueue' for the queue."
+order), :action (the label of the operation) and, for `git apply',
+:patch (the text to apply, sent on standard input).  It may also give
+:owner, :progress and :on-start.  ON-DRAIN defaults to refreshing the
+repository's status through `tuned-git-core-refresh'.  See
+`tuned-async-enqueue' for the queue.
+
+A Git write is an `operation' task: its loader runs in the mode line,
+success is silent, and a failure is messaged once and kept in
+`tuned-jobs'.  Network commands get git's low-speed limits and ssh
+keepalives, so a dead remote fails by itself instead of waiting for a
+cancel."
   (let* ((root (plist-get job :root))
-         (action (plist-get job :action)))
+         (action (plist-get job :action))
+         (key (tuned-git-core-queue-key root))
+         (network (seq-some #'tuned-git-core--network-p
+                            (plist-get job :attempts)))
+         (cancelled nil)
+         (task (tuned-jobs-register
+                :kind 'operation
+                :resource key
+                :label (or (plist-get job :progress) action)
+                :status 'queued
+                :command (car (plist-get job :attempts))
+                :cancel (lambda ()
+                          (if (tuned-git-core-cancel root)
+                              t
+                            (setq cancelled t)
+                            nil)))))
     (tuned-async-enqueue
-     (tuned-git-core-queue-key root)
+     key
      (list :directory root
            :owner (plist-get job :owner)
+           :environment (and network (tuned-git-core--network-environment))
            :attempts (mapcar #'tuned-git-core-git-command
                              (plist-get job :attempts))
            :stdin (plist-get job :patch)
            :on-start (plist-get job :on-start)
+           :on-process (lambda (proc) (tuned-jobs-adopt task proc))
+           :skip (lambda () cancelled)
            :on-done (lambda (output code)
-                      (if (zerop code)
-                          (message "%s" action)
-                        (message "%s failed: %s" action (string-trim output)))))
+                      (tuned-jobs-finish
+                       task (if (zerop code) 'done 'failed) output code)))
      (or on-drain (lambda () (tuned-git-core-refresh root))))))
 
 (defun tuned-git-core-cancel (root &optional all)

@@ -110,8 +110,9 @@ drain also skips a status buffer that is being killed, so aborting the
 buffer's own task cannot start a new refresh in it.
 
 The mode-line loader stays a status-buffer feature. A queued `Gwrite` from
-a file buffer shows no loader; it reports its result with `message` when
-it is done, as before.
+a file buffer shows no window; it is an `operation` task in `tuned-jobs`,
+so success is silent and a failure is messaged once and kept in
+`M-x tuned-jobs`.
 
 ## Behaviour
 
@@ -124,6 +125,17 @@ it is done, as before.
 | status buffer killed with queued jobs | queue dropped | jobs skipped, nothing runs |
 | status visible when `Gwrite` ends | one extra refresh | one refresh, from the drain |
 | two worktrees of one repository | separate indexes | separate queues |
+
+## Network limits
+
+A push, pull or fetch on a dead network can block the queue for minutes,
+so `tuned-git-core-git-command` gives those subcommands
+`http.lowSpeedLimit=1000` and `http.lowSpeedTime=30`: a transfer slower
+than 1 KB/s for 30 seconds stops with git's own message. When the user has
+no `GIT_SSH_COMMAND`, the process environment adds ssh's
+`ConnectTimeout=10`, `ServerAliveInterval=10` and `ServerAliveCountMax=3`.
+An unreachable host then fails in seconds without a cancel. See
+[tuned-jobs.md](tuned-jobs.md).
 
 ## Cancelling
 

@@ -58,6 +58,8 @@ When the page arrives, it is inserted into `*lookup: TOPIC*` in `tuned-lookup-mo
 
 The page is shown through the window coordinator (`tuned-windows`) with the `lookup` role. A lookup reuses a window that already shows a lookup page, or a new window is split off the source area; it never takes the window of Git status, Dired, the tagbar or eshell. The action is passed to `pop-to-buffer` explicitly, so the page keeps its own window even when `tuned-windows-mode` is off.
 
+The lookup is also a `view` task in `tuned-jobs`: `SPC a j` shows it while it runs, `k` cancels it, and a failure stays recorded with its log after the echo-area message is gone.
+
 A non-zero exit, or an empty page, prints the program's own message once (for example `No manual entry for git`) and opens no buffer.
 
 ### The first page

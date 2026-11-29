@@ -192,6 +192,7 @@ ARGS is a plist:
                 is kept after the task ends.  Default is a hidden
                 buffer that is deleted at the end
   :coding       process coding, default `utf-8-unix'
+  :environment  the process environment, default the current one
 
 If :keep-input is nil, standard input is closed after :stdin, so a
 command that reads it such as `git apply' can finish."
@@ -199,6 +200,10 @@ command that reads it such as `git apply' can finish."
          (named (plist-get args :buffer-name))
          (default-directory (or (plist-get args :directory)
                                 default-directory))
+         ;; `make-process' has no :environment keyword: the environment is
+         ;; the binding of `process-environment' while it runs.
+         (process-environment (or (plist-get args :environment)
+                                  process-environment))
          proc)
     (setq proc (make-process
                 :name name
@@ -576,6 +581,7 @@ process."
   :slot       a symbol; starting a run cancels OWNER's older run in it
   :stdin      text written to the process before its input is closed
   :name       the process name, default \"tuned-async\"
+  :environment  the process environment, default the current one
   :on-done    called as (ON-DONE OUTPUT EXIT-CODE) with OWNER current
   :on-output  called as (ON-OUTPUT CHUNK) with OWNER current each time the
               process writes; OUTPUT in ON-DONE still has all of it
@@ -594,7 +600,8 @@ ON-DONE is skipped when OWNER was killed or the run was cancelled."
                 (plist-get args :command)
                 :directory (plist-get args :directory)
                 :stdin (plist-get args :stdin)
-                :name (plist-get args :name)))
+                :name (plist-get args :name)
+                :environment (plist-get args :environment)))
     (when owner (tuned-async-own proc owner))
     (when slot (tuned-async-slot proc slot))
     (when-let* ((seconds (plist-get args :timeout)))
@@ -649,9 +656,13 @@ JOB is a plist:
   :owner      buffer owning every attempt, default the current one;
               nil makes them unowned, so no killed buffer stops them
   :stdin      text for every attempt's standard input
+  :environment  the process environment, see `tuned-async-run'
   :on-output  streaming callback, see `tuned-async-run'
   :timeout    seconds for every attempt, see `tuned-async-run'
   :on-start   called with no arguments when the job begins
+  :on-process called with each attempt's process as it starts
+  :skip       a function called when the job reaches the front; when it
+              returns non-nil the job starts nothing and the queue moves on
   :on-done    called as (ON-DONE OUTPUT EXIT-CODE) for the last attempt
 
 ON-DRAIN, when given, replaces the queue's drain function, which is
@@ -668,6 +679,7 @@ command, and the queue moves on."
          (directory (or (plist-get job :directory) default-directory))
          (attempt-args (list :directory directory
                              :stdin (plist-get job :stdin)
+                             :environment (plist-get job :environment)
                              :on-output (plist-get job :on-output)
                              :timeout (plist-get job :timeout)))
          (thunks
@@ -681,6 +693,8 @@ command, and the queue moves on."
                       attempt-args)))
            (plist-get job :attempts)))
          (on-start (plist-get job :on-start))
+         (on-process (plist-get job :on-process))
+         (skip (plist-get job :skip))
          (on-done (plist-get job :on-done))
          (attempts-job
           (tuned-async-attempts
@@ -693,13 +707,15 @@ command, and the queue moves on."
            ;; so that cancelling stops it.
            (lambda (proc)
              (let ((entry (assoc key tuned-async--queue-table)))
-               (when entry (setf (nth 3 entry) proc)))))))
+               (when entry (setf (nth 3 entry) proc)))
+             (when on-process (funcall on-process proc))))))
     (tuned-async-queue-push
      key
      (lambda (done)
        ;; A keyed queue outlives its buffer, so a job may reach the
        ;; front after its owner died: it must not start at all.
-       (if (or (null owner) (buffer-live-p owner))
+       (if (and (or (null owner) (buffer-live-p owner))
+                (not (and skip (funcall skip))))
            (progn
              (when on-start (funcall on-start))
              (funcall attempts-job done))

@@ -276,10 +276,10 @@ No existing caller changed. The old functions are now compositions:
 
 | Old interface | Composition |
 |---|---|
-| `tuned-async-run` | `tuned-async-start` (`:directory`, `:stdin`, `:name`) → no `own` if the owner is nil, otherwise `tuned-async-own` (default: current buffer) → `tuned-async-slot` if `:slot` is given → `tuned-async-timeout` if `:timeout` is given → `tuned-async-on-output` if `:on-output` is given (wrapped to call `(ON-OUTPUT CHUNK)`) → `tuned-async-on-exit` if `:on-done` is given (wrapped to call `(ON-DONE OUTPUT EXIT-CODE)`) |
+| `tuned-async-run` | `tuned-async-start` (`:directory`, `:stdin`, `:name`, `:environment`) → no `own` if the owner is nil, otherwise `tuned-async-own` (default: current buffer) → `tuned-async-slot` if `:slot` is given → `tuned-async-timeout` if `:timeout` is given → `tuned-async-on-output` if `:on-output` is given (wrapped to call `(ON-OUTPUT CHUNK)`) → `tuned-async-on-exit` if `:on-done` is given (wrapped to call `(ON-DONE OUTPUT EXIT-CODE)`) |
 | `tuned-async-cancel (&optional SLOT BUFFER)` | Aborts the tasks in SLOT (or all) for BUFFER |
 | `tuned-async-busy-p` | Looks up the slot table or the owner list |
-| `tuned-async-enqueue` | `tuned-async-queue-push` with `tuned-async-attempts`; `:on-start` runs when the job starts; `:owner` selects the buffer that owns the attempts (default: current buffer, nil: unowned); a cons SLOT is an explicit queue key shared by other buffers |
+| `tuned-async-enqueue` | `tuned-async-queue-push` with `tuned-async-attempts`; `:on-start` runs when the job starts, `:on-process` with every attempt's process, and `:skip` may drop the job before it starts; `:owner` selects the buffer that owns the attempts (default: current buffer, nil: unowned); a cons SLOT is an explicit queue key shared by other buffers |
 | `tuned-async-queue-length`, `tuned-async-queue-busy-p`, `tuned-async-clear-queue` | The matching queue query or clear; all accept an explicit key |
 | `tuned-async-timeout-code` | Kept; the value is still 124 |
 

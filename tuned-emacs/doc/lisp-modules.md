@@ -125,12 +125,24 @@ Details: [tuned-tagbar.md](tuned-tagbar.md).
 
 One display policy for the buffers that are not source files. `tuned-windows-mode` is a global minor mode, enabled by `init.el`, that installs one `display-buffer-alist` entry.
 
-- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell` or `lookup`. An editing buffer reuses a source-code window; a special buffer reuses only a window of its own role.
+- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`, `jobs` or `monitor`. An editing buffer reuses a source-code window; a special buffer reuses only a window of its own role.
 - A special buffer never takes another special buffer's window. If no window of its role exists, a new window is split off the source area in the direction `tuned-windows-directions` gives. Side and dedicated windows are never reused, so the tagbar keeps its place.
 - A source buffer keeps a same-window request, so `switch-to-buffer` and `find-file` still replace the selected window. A special buffer ignores it: eshell does not land in the selected Git status.
 - The modules call the same policy directly: `tuned-dired` opens files and previews with `tuned-windows-reusable-window` and `tuned-windows-new-window`, `tuned-git-status-visit` opens the file in a source window, and `tuned-lookup` passes the action to `pop-to-buffer` for its `lookup` page.
 
 Details: [tuned-windows.md](tuned-windows.md).
+
+## Job coordination: `lisp/tuned-jobs.el`
+
+`tuned-async` runs a process; `tuned-jobs` remembers what it is for. A task is registered with a kind (`view`, `operation`, `maintenance` or `speculative`), a resource, a label and a cancel function. `tuned-jobs-policy` decides the rest: no window for an operation, silent success, one message on failure, a log kept for the last `tuned-jobs-history-size` tasks, a stall mark after 30 seconds without output.
+
+- `SPC a j` opens `*Tuned Jobs*`: `k` cancels, `RET` shows the log, `g` refreshes. The mode line shows `⟳N` while tasks run and `!N` after unseen failures; clicking it opens the list, and a failure stays marked until the list shows it.
+- Git writes are registered as operations: success is silent, failures are messaged once and kept. A queued write can be cancelled before it starts.
+- Network Git commands get `http.lowSpeedLimit`, `http.lowSpeedTime` and, without a user `GIT_SSH_COMMAND`, ssh keepalives, so an unreachable remote fails without a cancel.
+- Lookup and Dired listings are views; native compile and package install are views with a `monitor` window role; tuned-eln-opt is maintenance and opens nothing. Unregistered `tuned-async-start` processes appear as speculative tasks.
+- The child Emacs pool API (`tuned-jobs-run-child`, `tuned-jobs-children`) exists; the three child producers do not use it yet, and retry is not bound.
+
+Details: [tuned-jobs.md](tuned-jobs.md).
 
 ## Lookup: `lisp/tuned-lookup.el`
 

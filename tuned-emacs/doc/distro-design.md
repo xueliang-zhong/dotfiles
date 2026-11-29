@@ -64,7 +64,7 @@ tuned-emacs/
 │   ├── tuned-async.el  tuned-async-evaluate.el  tuned-spinner.el  tuned-native-compile.el
 │   ├── tuned-key-bindings.el
 │   ├── tuned-git-core.el  tuned-git-show.el  tuned-git-status.el  tuned-git-commands.el
-│   ├── tuned-dired.el  tuned-tagbar.el  tuned-windows.el  tuned-org-babel-async.el
+│   ├── tuned-dired.el  tuned-tagbar.el  tuned-windows.el  tuned-jobs.el  tuned-org-babel-async.el
 │   ├── tuned-consult-spinner.el  tuned-consult-spell.el  tuned-lookup.el
 │   ├── tuned-eln-opt.el
 │   └── tuned-perf-trace.el  tuned-perf-probes.el

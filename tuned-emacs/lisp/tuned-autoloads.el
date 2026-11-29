@@ -233,6 +233,55 @@ or shows the commit at point.
 (register-definition-prefixes "tuned-home" '("tuned-home-"))
 
 
+;;; Generated autoloads from tuned-jobs.el
+
+(autoload 'tuned-jobs-register "tuned-jobs"
+"Register an asynchronous task described by PLIST.
+The value may also be one plist, so both keyword arguments and a quoted
+list work.  Recognised keys:
+
+  :kind      `view', `operation', `maintenance' or `speculative';
+             default `operation'
+  :resource  what the task competes for, such as a queue key or buffer
+  :label     the line the user reads
+  :process   the running process, when it is already known
+  :cancel    a function that stops the task; defaults to interrupting
+             :process
+  :command   the command line, used for the label when :label is absent
+  :owner     the buffer the task belongs to
+  :log       the buffer that keeps its output
+  :status    `queued' or `running'; default `running' with :process,
+             otherwise `queued'
+
+Return the task, which `tuned-jobs-adopt' and `tuned-jobs-finish' take.
+
+(fn &rest PLIST)")
+(autoload 'tuned-jobs-adopt "tuned-jobs"
+"Make PROCESS the process of TASK and start watching it.
+A retry may adopt a new process; handlers of the old process then ignore
+it, so only the current one settles the task.
+
+(fn TASK PROCESS)")
+(autoload 'tuned-jobs-finish "tuned-jobs"
+"Finish TASK with RESULT, OUTPUT and exit CODE.
+RESULT is `done', `failed', `cancelled' or `timeout'.  Finishing twice
+is harmless: the first result wins.
+
+(fn TASK RESULT &optional OUTPUT CODE)")
+(autoload 'tuned-jobs-cancel "tuned-jobs"
+"Cancel TASK, by its `:cancel' function or by interrupting its process.
+Return non-nil when something was stopped.  A queued task that had no
+process is marked cancelled here.
+
+(fn TASK)" t)
+(autoload 'tuned-jobs-acknowledge "tuned-jobs"
+"Mark every finished failure as seen, so the mode line stops showing it." t)
+(autoload 'tuned-jobs "tuned-jobs"
+"Show running, queued and recent asynchronous tasks.
+A failure stays marked in the mode line until this list has shown it." t)
+(register-definition-prefixes "tuned-jobs" '("tuned-jobs-"))
+
+
 ;;; Generated autoloads from tuned-key-bindings.el
 
 (register-definition-prefixes "tuned-key-bindings" '("tuned-"))
@@ -385,8 +434,8 @@ or call the function `tuned-windows-mode'.")
 
 While the mode is on, `display-buffer' follows `tuned-windows':
 a source buffer is shown in an existing source window when there
-is one, and Git status, dired, the tagbar, eshell, lookup and the
-dired preview reuse only a window of their own role, never the
+is one, and Git status, dired, the tagbar, eshell, lookup, jobs and
+the monitors reuse only a window of their own role, never the
 window of another special buffer.  A new window is split off the
 source area.
 

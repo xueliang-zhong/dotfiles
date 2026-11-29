@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Added `lisp/tuned-jobs.el`: one registry and policy for asynchronous tasks.
+  Tasks have a kind (`view`, `operation`, `maintenance` or `speculative`), a
+  resource, a label and a cancel function; success is silent, a failure is
+  messaged once and kept until `SPC a j` (`M-x tuned-jobs`) has shown it.  The
+  list cancels with `k` and shows the log with `RET`; the mode line shows
+  `⟳N` while tasks run and `!N` for unseen failures.  Git writes are
+  operations, lookup and Dired listings are views, native compile and package
+  install are views in a `monitor` window, and tuned-eln-opt is maintenance.
+  Git network commands get git's low-speed limits and ssh keepalives, so a
+  dead remote fails by itself.  The module loads on the first task, not at
+  startup.  Retry and wiring every child producer through the child pool are
+  still open.  See `doc/tuned-jobs.md`.
 - `C-c C-k` in the Git status buffer (`M-x tuned-git-status-cancel` anywhere in
   the repository) stops a running push, pull, fetch or other Git write, for
   example when GitHub cannot be reached; `C-u` also drops the waiting ones.

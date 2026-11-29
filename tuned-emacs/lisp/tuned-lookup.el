@@ -38,6 +38,9 @@
 (require 'tuned-spinner)
 (require 'tuned-windows) ; the page is a `lookup' special window
 
+;; `tuned-jobs' loads on the first task, not at startup.
+(autoload 'tuned-jobs-register "tuned-jobs" nil nil)
+
 (declare-function describe-symbol "help-fns" (symbol))
 (declare-function Man-fontify-manpage "man" ())
 (defvar Man-arguments)
@@ -235,14 +238,24 @@ page prints one message.  This is `evil-lookup-func'."
        tuned-lookup-program))
     (tuned-spinner-mode-line-start "lookup")
     (condition-case err
-        (tuned-async-run
-         :name "tuned-lookup"
-         :command (list program topic)
-         :owner (current-buffer)
-         :slot 'lookup
-         :timeout tuned-lookup-timeout
-         :on-done (lambda (output code)
-                    (tuned-lookup--finish topic output code)))
+        (let* ((owner (current-buffer))
+               (process
+                (tuned-async-run
+                 :name "tuned-lookup"
+                 :command (list program topic)
+                 :owner owner
+                 :slot 'lookup
+                 :timeout tuned-lookup-timeout
+                 :on-done (lambda (output code)
+                            (tuned-lookup--finish topic output code)))))
+          (when (processp process)
+            (tuned-jobs-register
+             :kind 'view
+             :resource owner
+             :label (format "Look up %s" topic)
+             :process process
+             :cancel (lambda () (tuned-async-cancel 'lookup owner))))
+          process)
       (error
        (tuned-spinner-mode-line-stop)
        (signal (car err) (cdr err))))))

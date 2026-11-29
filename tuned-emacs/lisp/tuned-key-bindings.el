@@ -85,6 +85,7 @@
 
   "a" "apps" nil
   "a c" "calc" #'calc  "a d" "dired" #'tuned-dired  "a s e" "eshell" #'eshell
+  "a j" "jobs" #'tuned-jobs
   "a o a" "org agenda" #'org-agenda  "a o c" "org capture" #'org-capture
 
   "b" "buffers" nil

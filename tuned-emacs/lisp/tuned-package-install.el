@@ -16,6 +16,10 @@
 (require 'tuned-async)
 (require 'tuned-async-evaluate)
 (require 'tuned-spinner)
+(require 'tuned-windows)
+
+;; `tuned-jobs' loads on the first task, not at startup.
+(autoload 'tuned-jobs-register "tuned-jobs" nil nil)
 
 (defvar tuned-package-install-buffer-name "*tuned-package-install*"
   "Name of the buffer that shows the progress of `tuned-package-install'.")
@@ -54,8 +58,7 @@ and installs whatever is left, as the blocking path would."
         (if (eql code 0)
             (progn
               (tuned-spinner-mode-line-stop (format "installed %s" name))
-              (package-activate-all)
-              (message "Installed %s" name))
+              (package-activate-all))
           (tuned-spinner-mode-line-stop
            (format "install of %s failed (exit %s)" name code))
           (message "Installing %s failed; see %s" name
@@ -84,7 +87,9 @@ Vertico and Consult apply."
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (format "Installing %s\n\n" name))))
-    (display-buffer buffer)
+    ;; The monitor has its own `monitor' role, so it never replaces the
+    ;; Git status, Dired, tagbar or eshell window.
+    (tuned-windows-display-buffer buffer)
     (let* ((process-environment (cons "TUNED_PROGRESS=1" process-environment))
            (process
             (tuned-async-start (tuned-package-install--child-command name)
@@ -100,7 +105,15 @@ Vertico and Consult apply."
            (tuned-package-install--append buffer chunk)))
         (tuned-async-on-exit
          (lambda (proc)
-           (tuned-package-install--finish buffer name proc)))))))
+           (tuned-package-install--finish buffer name proc))))
+      (tuned-jobs-register
+       :kind 'view
+       :resource 'child-emacs
+       :label (format "Install %s" name)
+       :process process
+       :log buffer
+       :cancel (lambda () (tuned-async-interrupt process)))
+      process)))
 
 (provide 'tuned-package-install)
 ;;; tuned-package-install.el ends here
