@@ -2,7 +2,7 @@
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0"))
+;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0") (tuned-core "0.1.0"))
 ;; Keywords: tools, profiling
 
 ;;; Commentary:
@@ -48,6 +48,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'timer)
+(require 'tuned-core)
 
 (declare-function jit-lock-function "jit-lock" (start))
 (declare-function tuned-async-start "tuned-async" (command &rest args))
@@ -109,9 +110,12 @@ When it is reached, the recording stops and its file is written as if
   :group 'tuned-perf)
 
 (defcustom tuned-perf-trace-directory
-  (expand-file-name "traces/" user-emacs-directory)
+  (expand-file-name "traces/" tuned-root)
   "Directory the trace files are written to.
-It is created when a trace is written."
+It is created when a trace is written.  The default is `traces/' inside
+the tuned-emacs checkout, so a trace can be opened from the repository
+and attached to a bug report; set it to a path outside the checkout when
+the traces should not appear in `git status'."
   :type 'directory
   :group 'tuned-perf)
 

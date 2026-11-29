@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `tuned-perf-trace` now writes traces to `traces/` inside the tuned-emacs
+  checkout by default, so a trace is easy to open from the repository and to
+  attach to a report.  The recording marker stays at `traces/recording.eld`
+  under `user-emacs-directory`; set `tuned-perf-trace-directory` to a path
+  outside the checkout to keep `git status` clean.
 - Added `lisp/tuned-jobs.el`: one registry and policy for asynchronous tasks.
   Tasks have a kind (`view`, `operation`, `maintenance` or `speculative`), a
   resource, a label and a cancel function; success is silent, a failure is

@@ -65,7 +65,7 @@ When not recording, this costs one variable check and then runs BODY. When recor
 | `tuned-perf-trace-categories` | all | Categories to record: `commands`, `keys`, `timers`, `processes`, `tuned-async`, `gc`, `redisplay`, `functions`, `modes`, `completion`, `input`, `files`, `counters`. |
 | `tuned-perf-trace-ring-size` | 100000 | Number of events the ring buffer holds. |
 | `tuned-perf-trace-max-seconds` | 120 | Maximum recording length. Stops and writes the file when reached. |
-| `tuned-perf-trace-directory` | `traces/` under `user-emacs-directory` | Output directory, created if missing. |
+| `tuned-perf-trace-directory` | `traces/` in the tuned-emacs checkout | Output directory, created if missing. Keeping it in the checkout makes a trace easy to open and attach to a report; set it elsewhere (for example `traces/` under `user-emacs-directory`) to keep `git status` clean. |
 | `tuned-perf-trace-record-names` | t | Whether buffer and file names are recorded. When nil, only the major mode of a buffer is recorded. |
 | `tuned-perf-trace-process-scan-interval` | 0.5 | Seconds between scans for new processes during recording (see "Processes"). |
 | `tuned-perf-trace-frame-budget` | 0.0167 | Budget of one redisplay frame in seconds. A longer frame is marked `jank`, like a missed vsync (see "Redisplay"). |
@@ -297,7 +297,7 @@ Each probe registers itself with `tuned-perf-define-probe` (feature, category, i
 
 ## Following from another process
 
-When the main Emacs starts recording, it writes a marker file `traces/recording.eld` (containing the recording directory, the start time and the limit), and deletes it at stop. A separate Emacs process can follow it: between units of work it calls `tuned-perf-follow-marker` with a file prefix. While the marker is present and not expired, that process starts its own recording in the same directory, with file names beginning with the prefix. When the marker disappears or expires, it stops and writes its file. The main Emacs needs no knowledge of the follower, and uses no hooks, only direct calls. The background native compiler is such a follower: see [tuned-eln-opt.md](tuned-eln-opt.md).
+When the main Emacs starts recording, it writes a marker file `tuned-perf-marker-file` (`traces/recording.eld` under `user-emacs-directory`, not in the checkout) containing the recording directory, the start time and the limit, and deletes it at stop. A separate Emacs process can follow it: between units of work it calls `tuned-perf-follow-marker` with a file prefix. While the marker is present and not expired, that process starts its own recording in the same directory, with file names beginning with the prefix. When the marker disappears or expires, it stops and writes its file. The main Emacs needs no knowledge of the follower, and uses no hooks, only direct calls. The background native compiler is such a follower: see [tuned-eln-opt.md](tuned-eln-opt.md).
 
 - The marker is part of the recording: `tuned-perf--start` writes it and `tuned-perf--stop` deletes it. Writing and deleting never make a recording fail.
 - An expired marker is treated as stale, so a crashed main Emacs does not leave a permanent marker.
