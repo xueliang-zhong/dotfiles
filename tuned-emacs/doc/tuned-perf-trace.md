@@ -101,7 +101,7 @@ Chrome JSON trace format (Trace Event Format), which Perfetto UI reads natively.
 | 6 | functions | User-named functions and `tuned-perf-with-span` |
 | 7 | marks | User marks |
 | 8 | modes | Major-mode changes |
-| 9 | completion | `completion-at-point`, vertico and corfu |
+| 9 | completion | `completion-at-point`, vertico and, when enabled, corfu |
 | 10 | files | `find-file`, `save-buffer` and the save hooks |
 | 11 | input | pyim, the Chinese input method |
 
@@ -214,12 +214,27 @@ Emacs has no post-redisplay hook. The track therefore builds the closest thing L
 
 ### 10. Completion (`completion`)
 
-- **Mechanism.** `:around` advice on three functions (Lisp):
+- **Mechanism.** `:around` advice on the completion entry points (Lisp):
   - `completion-at-point`: one call runs every function in `completion-at-point-functions` (cape, ispell, ...). Corfu's own popup does not go through it.
   - `vertico--update`: the minibuffer candidate list, on each keystroke.
-  - `corfu--update`: the in-buffer popup, on each keystroke (when corfu is loaded).
-- **Name.** `completion-at-point`, `vertico--update`, `corfu--update`.
-- **Arguments.** `candidates` (the count only, never the text) and the buffer and mode, unless names are off.
+  - `corfu--update`: the in-buffer popup, on each keystroke (only when corfu
+    is enabled; this profile switches `global-corfu-mode` off).
+  - `tuned-completion--scan`: the bounded candidate search of this layer's own
+    menu. `tuned-completion--show` draws it (posframe or overlay),
+    `--post-self-insert` is the per-keystroke hook, `--refilter` filters the
+    cached preview, `--insert-current` rewrites the word for C-n/TAB, and
+    `--auto-show` is the idle callback that opens the preview.
+- **Name.** `completion-at-point`, `vertico--update`, `corfu--update`,
+  `completion scan`, `completion menu`, `completion input`,
+  `completion refilter`, `completion insert`, `completion auto`.
+- **Arguments.** `candidates` (the count only, never the text) and the buffer
+  and mode, unless names are off. The `tuned-completion` spans add the
+  prefix length, limit and window of the scan, the renderer, the session
+  state, and the candidate length; they never record the word itself.
+- **Input impact.** `completion input` is the part of
+  `post-self-insert-hook` this layer adds. A wide `completion scan` or
+  `completion menu` span while typing means the idle timer opened the menu at
+  that point; fast typing shows no scan because the timer keeps moving.
 
 ### 11. Chinese input (`input`)
 

@@ -13,6 +13,11 @@
 (defvar xueliang-mindmap-dir "~/workspace/mindmap/")
 (defvar xueliang-yi-file "~/workspace/life-notes/YI/YI.el")
 (require 'xueliang-utils)           ; the logic behind these settings and bindings
+(require 'tuned-completion)         ; the Vim-like completion menu and its TAB
+;; TAB's normal behaviour in my setup, and the Org template check that must
+;; win even while the menu is open.
+(setq tuned-completion-tab-fallback #'xueliang-tab-indent
+      tuned-completion-tab-before #'xueliang-org-tempo-expand)
 
 ;; First installed font wins, so the same file works on macOS, Windows, Linux.
 ;; Every text face uses it: `fixed-pitch', `fixed-pitch-serif' and
@@ -183,7 +188,7 @@
   (define-keymap :keymap evil-insert-state-map
     "C-v"     #'yank                    ; modern style 'paste' in insert mode
     "C-g"     #'evil-normal-state
-    "TAB"     #'xueliang-tab-or-corfu-next
+    "TAB"     #'tuned-completion-tab   ; cycle the menu, else two spaces
     "C-x C-f" #'cape-file               ; vim style completions: file names,
     "C-x C-l" #'xueliang-complete-line) ; and whole lines
   (define-keymap :keymap evil-normal-state-map
@@ -231,23 +236,17 @@
   "C-."   #'embark-act)
 
 ;; ============================================================
-;; Corfu + Cape - in-buffer completion popup
+;; Completion in buffers - cape sources, no popup
 ;; ============================================================
-;; Crafted's completion module turns on corfu (auto popup, cycling, docs
-;; beside it).  Mine: pop up after two characters, which also keeps
-;; org-tempo's `<s' + TAB working, and only after a short pause.  With no
-;; delay every keystroke queried every completion backend: 20 ms in a large
-;; Org file, 20 to 40 ms in Emacs Lisp.  A pause is what the popup is for;
-;; fast typing, Chinese input commits included, now runs no completion.
-(setq corfu-auto-delay (if xueliang-win-p 0.2 0.15)
-      corfu-auto-prefix 2 ;; 2 works better for org-tempo '<s'
-      ;; Corfu stays in buffers; the minibuffer ':' uses vertico
-      global-corfu-minibuffer nil
-      ;; no auto popup in shells and REPLs (eshell: TAB shows it on demand)
-      global-corfu-modes '((not eshell-mode comint-mode inferior-emacs-lisp-mode) t))
+;; Corfu's automatic popup is off (`tuned-crafted-load-modules' switches it
+;; off); the entry point is `completion-at-point' (C-M-i).  Crafted points
+;; `completion-in-region-function' at `consult-completion-in-region', so the
+;; candidates appear in the minibuffer and vertico, marginalia and orderless
+;; work as they do for M-x.  File names (C-x C-f) and whole lines (C-x C-l)
+;; have their own keys in Evil insert state; both are minibuffer lists too.
 
 ;; Orderless is a search style: it matches every candidate.  In a buffer the
-;; backends hand it hundreds per keystroke (1844 Emacs Lisp symbols for a
+;; backends hand it hundreds per query (1844 Emacs Lisp symbols for a
 ;; two-letter prefix), and orderless tripled the cost (20 ms against 6 ms).
 ;; Multi-word search pays off in the minibuffer (M-x, find-file, ...), so
 ;; buffers match by prefix and the minibuffer keeps orderless.
@@ -256,8 +255,7 @@
 
 ;; Text modes (org, markdown, text) put `ispell-completion-at-point' in
 ;; `completion-at-point-functions'.  Each query starts a spell checker
-;; (about 230 ms here), and corfu runs every function on each committed
-;; character, so typing Chinese in notes stalled.  Take it out of the automatic
+;; (about 230 ms here), so C-M-i in notes stalled.  Take it out of
 ;; completion; `ispell-complete-word' still works on demand.
 (add-hook 'text-mode-hook
           (lambda ()
@@ -265,9 +263,9 @@
                          #'ispell-completion-at-point t)))
 
 ;; `cape-dabbrev' scans every buffer with the same major mode for candidates
-;; by default, on every keystroke.  Cape's own docstring recommends against
-;; that for auto completion; it is a major source of input lag, especially
-;; on Windows.  Complete from the current buffer only.
+;; by default.  Cape's own docstring recommends against that for completion;
+;; it is a major source of input lag, especially on Windows.  Complete from
+;; the current buffer only.
 (setq cape-dabbrev-buffer-function #'current-buffer)
 
 ;; Crafted adds cape-dabbrev and cape-file with `add-to-list', which changes
@@ -280,15 +278,11 @@
 (add-hook 'completion-at-point-functions #'xueliang-cape-dabbrev t)
 (add-hook 'completion-at-point-functions #'cape-file t)
 
-;; TAB moves down the popup via `xueliang-tab-or-corfu-next' (bound in
-;; evil insert state above).  Without this entry corfu would insert the
-;; selected candidate and close the popup right after the command, so
-;; TAB would only work once.
-(with-eval-after-load 'corfu
-  (add-to-list 'corfu-continue-commands #'xueliang-tab-or-corfu-next))
-
-(add-hook 'enable-theme-functions #'xueliang-corfu-theme-faces)
-(with-eval-after-load 'corfu (xueliang-corfu-theme-faces))
+;; Vim-like word completion: C-n/C-p insert and cycle through buffer words,
+;; and a small menu shows the candidates.  The scan is bounded, so a pause
+;; costs about a millisecond; this does not use corfu or CAPF.
+;; See lisp/tuned-completion.el.
+(tuned-completion-mode 1)
 
 (add-hook 'emacs-lisp-mode-hook #'xueliang-elisp-completion-setup)
 

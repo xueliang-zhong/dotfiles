@@ -349,6 +349,7 @@ Theme names (`spacemacs-dark', `doom-tokyo-night', `doom-themes') are
 allowed."
   (dolist (file '("tuned-emacs/configs/xueliang-config.el"
                   "tuned-emacs/configs/xueliang-utils.el"
+                  "tuned-emacs/lisp/tuned-completion.el"
                   "tuned-emacs/lisp/tuned-git-status.el" "tuned-emacs/lisp/tuned-git-commands.el"
                   "tuned-emacs/lisp/tuned-perf-trace.el"))
     (dolist (entry (tuned-test--code-lines (expand-file-name file tuned-dotfiles)))
@@ -545,9 +546,9 @@ F3 is left out on purpose: YI.el, loaded later, takes it for 八卦."
                   ("C-<f4>" . kill-buffer-and-window)))
     (should (eq (keymap-lookup global-map (car spec)) (cdr spec)))))
 
-;; Text modes add ispell to completion; corfu would run it on every committed
-;; character (about 230 ms a query), so the automatic list must not have it.
-(ert-deftest tuned-text-modes-skip-ispell-in-automatic-completion ()
+;; Text modes add ispell to completion; a C-M-i in a note would start a
+;; spell checker (about 230 ms a query), so the list must not have it.
+(ert-deftest tuned-text-modes-skip-ispell-in-completion ()
   "No text mode lists `ispell-completion-at-point' among the completion functions."
   (dolist (mode '(text-mode markdown-mode org-mode))
     (with-temp-buffer
@@ -651,13 +652,13 @@ The normal state keeps M-3 as `digit-argument'."
 
 (ert-deftest tuned-org-structure-template-expands ()
   "`<s' + TAB inserts a source block, also from insert state.
-The other TAB command would insert two spaces, so it delegates to
+The TAB command would otherwise insert two spaces, so it delegates to
 `org-tempo' before falling back, like `org-cycle' in normal state."
   (require 'org)
   (with-temp-buffer
     (org-mode)
     (insert "<s")
-    (xueliang-tab-or-corfu-next)
+    (tuned-completion-tab)
     (should (string-match-p "#\\+begin_src" (buffer-string)))
     (should (string-match-p "#\\+end_src" (buffer-string)))))
 
@@ -1001,11 +1002,8 @@ The other TAB command would insert two spaces, so it delegates to
     (xueliang-vertico-golden-count)
     (should (integerp vertico-count))
     (should (>= vertico-count 5)))
-  (should global-corfu-mode)
-  (should corfu-auto)
-  ;; Both platforms wait for a pause and for a second character.
-  (should (equal corfu-auto-delay (if (eq system-type 'windows-nt) 0.2 0.15)))
-  (should (= corfu-auto-prefix 2))
+  ;; Corfu's popup is off; C-M-i goes to consult's minibuffer list.
+  (should-not (bound-and-true-p global-corfu-mode))
   (with-temp-buffer
     (should (memq 'xueliang-cape-dabbrev completion-at-point-functions))
     ;; The guarded wrapper replaces Crafted's plain entry, which would
@@ -1014,6 +1012,16 @@ The other TAB command would insert two spaces, so it delegates to
     (should (memq 'cape-file completion-at-point-functions)))
   ;; Dabbrev must not scan every buffer of the same mode on each keystroke.
   (should (eq cape-dabbrev-buffer-function #'current-buffer)))
+
+(ert-deftest tuned-completion-is-wired-to-my-tab ()
+  "The author config points TAB and Evil at `tuned-completion'."
+  (should tuned-completion-mode)
+  (should (eq tuned-completion-tab-fallback #'xueliang-tab-indent))
+  (should (eq tuned-completion-tab-before #'xueliang-org-tempo-expand))
+  (should (eq (keymap-lookup evil-insert-state-map "TAB")
+              #'tuned-completion-tab))
+  (should (eq evil-complete-next-func #'tuned-completion-next))
+  (should (eq evil-complete-previous-func #'tuned-completion-previous)))
 
 (ert-deftest tuned-minibuffer-keeps-orderless ()
   "Buffers match by prefix; the minibuffer still gets orderless matching."
@@ -1113,28 +1121,6 @@ single-key commands."
       (insert (make-string xueliang-cape-dabbrev-max-buffer-size ?x))
       (should-not (xueliang-cape-dabbrev)))))
 
-(ert-deftest tuned-corfu-popup-follows-the-theme ()
-  "Corfu's stock near-black popup is repainted with the active theme.
-Batch mode has no display, so feed the function concrete theme colors and
-check where each one lands."
-  (should (memq #'xueliang-corfu-theme-faces enable-theme-functions))
-  (cl-letf (((symbol-function 'face-attribute)
-             (lambda (face attribute &optional _frame _inherit)
-               (or (alist-get (cons face attribute)
-                              '(((default . :background) . "#292b2e")
-                                ((default . :foreground) . "#b2b2b2")
-                                ((highlight . :background) . "#444155")
-                                ((vertical-border . :foreground) . "#5d4d7a")
-                                ((shadow . :foreground) . "#686868"))
-                              nil nil #'equal)
-                   (error "Unexpected face lookup: %S %S" face attribute)))))
-    (xueliang-corfu-theme-faces))
-  (should (equal (face-attribute 'corfu-default :background) "#292b2e"))
-  (should (equal (face-attribute 'corfu-default :foreground) "#b2b2b2"))
-  (should (equal (face-attribute 'corfu-current :background) "#444155"))
-  (should (equal (face-attribute 'corfu-border :background) "#5d4d7a"))
-  (should (equal (face-attribute 'corfu-bar :background) "#686868")))
-
 (ert-deftest tuned-embark-collect-after-consult-3-4 ()
   "Embark Collect works despite Crafted's stale Consult hook.
 `embark-export' falls back to Collect for types without a dedicated
@@ -1210,10 +1196,10 @@ which Crafted still puts on `embark-collect-mode-hook'."
     (cancel-timer timer)
     (should (= before (length timer-idle-list)))))
 
-(ert-deftest tuned-tab-inserts-two-spaces-without-corfu ()
-  "TAB keeps my two-space indent when no completion popup is open."
+(ert-deftest tuned-tab-inserts-two-spaces ()
+  "TAB keeps my two-space indent when the menu is closed."
   (with-temp-buffer
-    (xueliang-tab-or-corfu-next)
+    (tuned-completion-tab)
     (should (equal (buffer-string) "  "))))
 
 (ert-deftest tuned-snippets ()
@@ -1857,17 +1843,6 @@ It adds its own window instead, and a second F9 removes only that one."
         (goto-char (point-min))
         (xueliang-org-open-at-point)))
     (should ret)))
-
-(ert-deftest tuned-tab-completes-when-corfu-popup-is-open ()
-  "TAB moves down the Corfu list instead of inserting spaces."
-  (require 'corfu)
-  (let (moved)
-    (cl-letf (((symbol-function 'corfu-next) (lambda (&rest _) (setq moved t))))
-      (let ((corfu-mode t) (corfu--candidates '("one" "two")))
-        (with-temp-buffer
-          (xueliang-tab-or-corfu-next)
-          (should moved)
-          (should (equal (buffer-string) "")))))))
 
 ;;; ============================================================
 ;;; Coverage: small helpers, macros and aliases

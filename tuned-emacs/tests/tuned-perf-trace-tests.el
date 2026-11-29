@@ -10,6 +10,7 @@
 (require 'seq)
 (require 'tuned-perf-trace)
 (require 'tuned-async)
+(require 'tuned-completion)
 
 ;; The recorder only needs pyim's four entry points.  Replace them with
 ;; stubs even when the real package is installed: the test must not enter the
@@ -618,6 +619,16 @@ FIELD values are compared with `equal'."
                   (tuned-perf--process-sentinel-around . "process-sentinel")
                   (tuned-perf--vertico-around . "vertico--update")
                   (tuned-perf--corfu-around . "corfu--update")
+                  (tuned-perf--completion-scan-around . "tuned-completion--scan")
+                  (tuned-perf--completion-show-around . "tuned-completion--show")
+                  (tuned-perf--completion-input-around
+                   . "tuned-completion--post-self-insert")
+                  (tuned-perf--completion-refilter-around
+                   . "tuned-completion--refilter")
+                  (tuned-perf--completion-insert-around
+                   . "tuned-completion--insert-current")
+                  (tuned-perf--completion-auto-around
+                   . "tuned-completion--auto-show")
                   (tuned-perf--pyim-input-around . "pyim-input-method")
                   (tuned-perf--pyim-run-around . "pyim-process-run")
                   (tuned-perf--pyim-refresh-around . "pyim-page--refresh")
@@ -686,6 +697,61 @@ FIELD values are compared with `equal'."
         (should (gethash "system-type" metadata))
         (should (gethash "started" metadata))
         (should (numberp (gethash "dropped-events" metadata)))))))
+
+(ert-deftest tuned-perf-trace-records-completion-scan ()
+  "The bounded completion scan appears on the completion track."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (should (advice-member-p #'tuned-perf--completion-scan-around
+                             'tuned-completion--scan))
+    (with-temp-buffer
+      (insert "alpha alpine alphabet\n")
+      (goto-char (point-max))
+      (insert "alp")
+      (should (equal (tuned-completion--scan "alp" 10 100000)
+                     '("alphabet" "alpine" "alpha"))))
+    (let ((event (xlpt--ring-event "completion scan")))
+      (should event)
+      (should (equal "completion" (aref event 2)))
+      (should (= 9 (aref event 5)))
+      (should (= 3 (plist-get (aref event 6) :candidates)))
+      (should (= 3 (plist-get (aref event 6) :prefix-length)))
+      (should (= 100000 (plist-get (aref event 6) :window)))
+      (should (= 10 (plist-get (aref event 6) :limit))))
+    (tuned-perf-trace-stop)
+    (should-not (advice-member-p #'tuned-perf--completion-scan-around
+                                 'tuned-completion--scan))))
+
+(ert-deftest tuned-perf-trace-records-completion-menu ()
+  "The completion menu span serializes its renderer as a JSON string."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (with-temp-buffer
+      (insert "alpha alpine\n")
+      (goto-char (point-max))
+      (insert "al")
+      (unwind-protect
+          (progn
+            (tuned-completion--start 'next t)
+            (let ((event (xlpt--ring-event "completion menu")))
+              (should event)
+              (should (equal "completion" (aref event 2)))
+              (should (equal "overlay"
+                             (plist-get (aref event 6) :renderer)))))
+        (tuned-completion--quit)))
+    (tuned-perf-trace-stop)))
+
+(ert-deftest tuned-perf-trace-records-completion-input ()
+  "The per-keystroke completion hook is timed on the completion track."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (tuned-completion--post-self-insert)
+    (let ((event (xlpt--ring-event "completion input")))
+      (should event)
+      (should (equal "completion" (aref event 2)))
+      (should (= 9 (aref event 5)))
+      (should-not (plist-get (aref event 6) :session)))
+    (tuned-perf-trace-stop)))
 
 (ert-deftest tuned-perf-trace-records-pyim-input ()
   "A pyim composition shows on the input track, with its candidate count."

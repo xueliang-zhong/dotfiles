@@ -30,6 +30,41 @@ given, is called once with the process; read the result with
 (register-definition-prefixes "tuned-bootstrap" '("tuned-"))
 
 
+;;; Generated autoloads from tuned-completion.el
+
+(defvar tuned-completion-mode nil
+"Non-nil if Tuned-Completion mode is enabled.
+See the `tuned-completion-mode' command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node `Easy Customization')
+or call the function `tuned-completion-mode'.")
+(custom-autoload 'tuned-completion-mode "tuned-completion" nil)
+(autoload 'tuned-completion-mode "tuned-completion"
+"Vim-like in-buffer completion with a small menu.
+
+The manual commands are `tuned-completion-next' and
+`tuned-completion-previous'; in Evil they are already on C-n and C-p.
+The mode controls the automatic preview and the Evil keys.
+
+This is a global minor mode.  If called interactively, toggle the
+`Tuned-Completion mode' mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate `(default-value \\='tuned-completion-mode)'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(register-definition-prefixes "tuned-completion" '("tuned-completion"))
+
+
 ;;; Generated autoloads from tuned-consult-spell.el
 
 (autoload 'tuned-consult-spell "tuned-consult-spell"

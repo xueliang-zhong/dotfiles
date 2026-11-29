@@ -7,7 +7,7 @@ A thin personal layer on top of a pinned [Crafted Emacs](https://github.com/Syst
 - **Background native compilation of what you use (tuned-eln-opt), the key feature.** Once per session, after Emacs has been idle for five seconds, a child Emacs native-compiles the files behind your commands, major modes, minor modes and recent files. Nothing is compiled while you work, and code you never use is never compiled. See [Background compilation](#background-compilation) and [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 - **Asynchronous rewrite of popular packages/commands** like magit-status, package-install, git blame, etc. Status, staging, commit, blame and the commit view run as asynchronous processes, with a spinner instead of a frozen interface. See [doc/lisp-modules.md](doc/lisp-modules.md).
 - **Perfetto trace profiling support.** `tuned-perf-trace` records commands, timers, process callbacks, GC, font-lock and redisplay frames (with jank and window/phase detail) as a Perfetto timeline, with zero cost when off. See [doc/tuned-perf-trace.md](doc/tuned-perf-trace.md).
-- **Async extras.** Asynchronous dired, Org babel with live output and cancellation, persistent scratch, a completion stack (vertico, consult, corfu, orderless, embark), and a macOS UK keyboard fix for `#`.
+- **Async extras.** Asynchronous dired, Org babel with live output and cancellation, persistent scratch, a completion stack (vertico, consult, orderless, embark, cape) with a small Vim-style floating menu driven by Evil's `C-n`/`C-p`, `TAB`, `RET` and Up/Down, and a macOS UK keyboard fix for `#`. See the completion module in [doc/lisp-modules.md](doc/lisp-modules.md).
 - **Async spell checking (tuned-consult-spell).** Buffer and region scans behind a consult list, using the installed `aspell`, `hunspell` or `ispell`. See [doc/tuned-consult-spell.md](doc/tuned-consult-spell.md).
 - **Tagbar-style imenu sidebar (tuned-tagbar).** `F8` shows the tags of the current buffer in a narrow right side window, grouped, foldable, with type icons and following point. The candidates come from Consult's imenu and Embark acts on the tag at point. See [doc/tuned-tagbar.md](doc/tuned-tagbar.md).
 - **Chinese input inside Emacs (pyim).** `F2` toggles a Lisp input method instead of the macOS IME, so no keypress waits for a system round trip; candidates appear at point through posframe.
@@ -239,7 +239,7 @@ suite is loaded by a glob so a new module needs no script change.
 | --- | --- |
 | Add or remove a distribution package | `tuned-packages` in `init.el` (do not list packages that Crafted already provides) |
 | Add a package of your own | `tuned-user-packages` in the user folder's `packages.el` |
-| Change completion (vertico, corfu, ...) | The completion section in the user folder's `config.el`; the Crafted switch is in `lisp/tuned-crafted.el` |
+| Change completion (vertico, cape, ...) | The completion section in the user folder's `config.el`; the Crafted switch is in `lisp/tuned-crafted.el` |
 | Change a personal key binding or command | The user folder's `config.el` |
 | Change the Spacemacs-style default bindings | `lisp/tuned-key-bindings.el` |
 | Add or remove a Crafted module | The `require` lines in `init.el` |

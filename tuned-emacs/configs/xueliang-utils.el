@@ -80,23 +80,19 @@ line can be switched off without deleting it."
 
 (defun xueliang-split-below () (interactive) (select-window (split-window-below)))
 
-;; TAB inserts two spaces, as in my vimrc; but in an open Corfu popup it
-;; moves down like C-n. Needed because evil's insert-state map (an
-;; emulation keymap) shadows `corfu-map', so TAB cannot be bound there.
-;; The corfu section below adds this command to `corfu-continue-commands',
-;; so the popup stays open instead of accepting the candidate after TAB.
-;; In Org it also expands structure templates: `<s' + TAB is a src block,
-;; which `org-cycle' does in normal state but this command would hide.
-(defun xueliang-tab-or-corfu-next ()
+;; TAB inserts two spaces, as in my vimrc.  In Org it also expands
+;; structure templates: `<s' + TAB is a src block, which `org-cycle' does in
+;; normal state but this command would hide.
+(defun xueliang-org-tempo-expand ()
+  "Expand the Org structure template at point; non-nil when it did."
+  (when (and (derived-mode-p 'org-mode)
+             (fboundp 'org-tempo-complete-tag))
+    (org-tempo-complete-tag)))
+
+(defun xueliang-tab-indent ()
   (interactive)
-  (cond
-   ((and (bound-and-true-p corfu-mode) (bound-and-true-p corfu--candidates))
-    (corfu-next))
-   ((and (derived-mode-p 'org-mode)
-         (fboundp 'org-tempo-complete-tag)
-         (org-tempo-complete-tag))
-    nil)
-   (t (insert "  "))))
+  (unless (xueliang-org-tempo-expand)
+    (insert "  ")))
 
 (defun xueliang-ime-english ()
   "Switch the macOS input source to the British layout, without waiting.
@@ -183,37 +179,17 @@ INITIAL is the text the search starts with."
   (interactive)
   (xueliang-search-project (thing-at-point 'symbol t)))
 
-;; Corfu ships theme-neutral colors: a near-black popup (#191a1b) with a
-;; teal selection.  Paint it with the active theme instead, so the popup
-;; looks like a small floating window: the buffer background, the region
-;; color for the current candidate, and the window-divider purple as its
-;; border.  Recompute after a theme switch (SPC T n).
-(defun xueliang-corfu-theme-faces (&rest _)
-  "Match the Corfu popup to the colors of the active theme."
-  (when (facep 'corfu-default)          ; a theme may load before Corfu
-    (set-face-attribute 'corfu-default nil
-                        :background (face-attribute 'default :background nil 'default)
-                        :foreground (face-attribute 'default :foreground nil 'default))
-    (set-face-attribute 'corfu-current nil
-                        :background (face-attribute 'highlight :background nil 'default)
-                        :foreground (face-attribute 'default :foreground nil 'default))
-    (set-face-attribute 'corfu-border nil
-                        :background (face-attribute 'vertical-border :foreground nil 'default))
-    (set-face-attribute 'corfu-bar nil
-                        :background (face-attribute 'shadow :foreground nil 'default))))
-
 ;; ============================================================
 ;; Dabbrev for CJK and large buffers
 ;; ============================================================
 ;; `cape-dabbrev' scans the whole buffer for every candidate list, so the
-;; query grows with the file: 20 ms in a 1.2 MB Org file, and it runs after
-;; every committed character when the Chinese input method is composing.  In
-;; Chinese a "word" has no spaces around it, so the only candidates are whole
-;; sentences: useless and slow.  Skip both cases.  `M-/' completes on demand.
+;; query grows with the file: 20 ms in a 1.2 MB Org file.  In Chinese a
+;; "word" has no spaces around it, so the only candidates are whole
+;; sentences: useless and slow.  Skip both cases; `M-/' completes on demand.
 (defvar xueliang-cape-dabbrev-max-buffer-size 200000
   "Buffers larger than this do not complete from dabbrev automatically.
 Above this size the full-buffer scan costs several milliseconds per
-keystroke; set it higher only if the popup matters more than the lag.")
+query; set it higher only if completion matters more than the lag.")
 
 (declare-function cape-dabbrev "cape")
 (declare-function cape-capf-super "cape")
@@ -328,7 +304,8 @@ would be whole sentences, and in buffers larger than
                                       (split-string (buffer-string) "\n" t)
                                       (string-trim-right (or (thing-at-point 'line) "")))))
     (delete-region (line-beginning-position) (line-end-position))
-    (insert line)))
+    ;; Drop font-lock's face properties; redisplay adds them back where needed.
+    (insert (substring-no-properties line))))
 
 ;; F9: my file tree, a narrow async dired window on the far left
 (defconst xueliang-dired-sidebar--parameter 'xueliang-dired-sidebar

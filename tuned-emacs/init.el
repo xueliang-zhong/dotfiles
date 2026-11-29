@@ -54,6 +54,7 @@
 ;; The distribution's modules
 ;; ============================================================
 (require 'tuned-key-bindings)
+(require 'tuned-completion)       ; the C-n/C-p word completion menu
 (require 'tuned-home)             ; recentf must record files from the start
 (require 'tuned-git-status)
 (require 'tuned-git-commands)
