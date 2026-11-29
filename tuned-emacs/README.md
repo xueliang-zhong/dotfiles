@@ -1,24 +1,32 @@
 # tuned-emacs
 
-A thin personal layer on top of a pinned [Crafted Emacs](https://github.com/SystemCrafters/crafted-emacs). It is a distribution in its own right, not just a Git tweak.
+A preformance and responsiveness focused distribution baesd on the excellent [Crafted Emacs](https://github.com/SystemCrafters/crafted-emacs).
 
-**Main features:**
+**Measured on MacBook Air M1 Laptop**
+| distro installation time                  | 30 sec  |
+| cold start up                             | 1.5 sec |
+| blocking operations (after aysnc rewrite) | < 100ms |
 
-- **Background native compilation of what you use (tuned-eln-opt), the key feature.** Once per session, after Emacs has been idle for five seconds, a child Emacs native-compiles the files behind your commands, major modes, minor modes and recent files. Nothing is compiled while you work, and code you never use is never compiled. See [Background compilation](#background-compilation) and [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
-- **Asynchronous rewrite of popular packages/commands** like magit-status, package-install, git blame, etc. Status, staging, commit, blame and the commit view run as asynchronous processes, with a spinner instead of a frozen interface. See [doc/lisp-modules.md](doc/lisp-modules.md).
+**Main features & Philosophies :**
+
+- All optimisations implemented only in emacs-lisp layer and should work on vallina emacs.
+- Blocking operations are found by perfetto trace analysis and optimisd by async rewrites and configs (see example reports/org-performance-tuning.md)
+- **Background native compilation (tuned-eln-opt).** Uses a child Emacs that does native-compilation the files behind your commands, major modes, minor modes and recent files. See [Background compilation](#background-compilation) and [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 - **Perfetto trace profiling support.** `tuned-perf-trace` records commands, timers, process callbacks, GC, font-lock and redisplay frames (with jank and window/phase detail) as a Perfetto timeline, with zero cost when off. See [doc/tuned-perf-trace.md](doc/tuned-perf-trace.md).
+- **Asynchronous rewrite of popular packages/commands** like magit-status, package-install, git blame, etc. Status, staging, commit, blame and the commit view run as asynchronous processes, with a spinner instead of a frozen interface. See [doc/lisp-modules.md](doc/lisp-modules.md).
 - **Async extras.** Asynchronous dired, Org babel with live output and cancellation, persistent scratch, a completion stack (vertico, consult, orderless, embark, cape) with a small Vim-style floating menu driven by Evil's `C-n`/`C-p`, `TAB`, `RET` and Up/Down, and a macOS UK keyboard fix for `#`. See the completion module in [doc/lisp-modules.md](doc/lisp-modules.md).
 - **Async spell checking (tuned-consult-spell).** Buffer and region scans behind a consult list, using the installed `aspell`, `hunspell` or `ispell`. See [doc/tuned-consult-spell.md](doc/tuned-consult-spell.md).
-- **Tagbar-style imenu sidebar (tuned-tagbar).** `F8` shows the tags of the current buffer in a narrow right side window, grouped, foldable, with type icons and following point. The candidates come from Consult's imenu and Embark acts on the tag at point. See [doc/tuned-tagbar.md](doc/tuned-tagbar.md).
+- **Asynchronous lookup (tuned-lookup).** `K` looks up the word at point without blocking: a documented Emacs Lisp symbol opens help at once, everything else shows its man page, fetched in the background and rendered with buttons for cross references. See [doc/tuned-lookup.md](doc/tuned-lookup.md).
+- **Tagbar-style imenu sidebar (tuned-tagbar).** Shows the tags of the current buffer in a narrow right side window, grouped, foldable, with type icons and following point. The candidates come from Consult's imenu and Embark acts on the tag at point. See [doc/tuned-tagbar.md](doc/tuned-tagbar.md).
 - **One window policy (tuned-windows).** Git status, dired, the tagbar, the dired preview and eshell never take each other's windows; a source file reuses an existing source-code window instead. The policy is a global minor mode over `display-buffer-alist`, and the modules can call it directly. See [doc/tuned-windows.md](doc/tuned-windows.md).
-- **Chinese input inside Emacs (pyim).** `F2` toggles a Lisp input method instead of the macOS IME, so no keypress waits for a system round trip; candidates appear at point through posframe.
 - **Shared asynchronous layer.** One composable process API (`tuned-async`) runs Git, dired listings and previews, Org `:async` source blocks, and background Lisp evaluation.
 - **Unified spinner animation UI for all async tasks.** One loader design (`tuned-spinner`) shows every asynchronous task: the mode-line spinner, the centre loader, and the progress lines of background work.
 - **Spacemacs-style keys and a home page.** `SPC` trees, `,` major-mode leader, a Tuned Emacs home screen with its own logo and the recent files, and a restart command that returns to the same file and point.
-- **One CLI for three systems.** `bin/tuned` installs, syncs, checks and runs the profile on macOS, Linux and Windows, and works without `just`.
 - **Tested without a GUI.** ERT suites for each module run in `emacs --batch`.
+- **VIM keybindings**.
 
-The personal layer is small. Its design is in the documents under [doc/](doc/).
+Design documents are in [doc/](doc/).
+Performance analysis and optimisation reports are [reports/](reports/).
 
 `tuned-` is the namespace of this project (`tuned-key-bindings`, `tuned-git-status`, `tuned-spinner`). The version is in `VERSION`; `M-x tuned-version` shows it. The configuration lives in the `tuned-emacs/` folder of the dotfiles repository.
 
@@ -57,6 +65,7 @@ Everything is described in [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 - Emacs 30 or later (developed and tested on Emacs 31.1).
 - `git`, `curl` and `gpg` for package installation. `gpg` is needed for signature checks on GNU ELPA.
 - `aspell`, `hunspell` or `ispell` for `tuned-consult-spell`; Emacs has no built-in dictionary.
+- `man` for man pages in `tuned-lookup`; without it `K` still opens help for Emacs Lisp symbols.
 - `just` is optional. Every `just emacs-*` recipe is a thin wrapper around `bin/tuned`.
 
 ## What is guaranteed, and what is not
@@ -231,6 +240,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-perf-trace-tests.el` | Trace recording and JSON output |
 | `tests/tuned-package-fetch-tests.el` | Parallel job runner, dependency plan, unsigned-archive policy, gpg check |
 | `tests/tuned-consult-spell-tests.el` | Checker output parsing, word positions, region widening, program choice |
+| `tests/tuned-lookup-tests.el` | Lookup topics, symbol/man dispatch, async command, page rendering, Evil wiring |
 | `tests/tuned-doctor-tests.el` | Doctor formatting, version lookup, stale byte code, autoloads and `packages.lock` |
 
 Every `tests/tuned-*-tests.el` runs on its own, without the profile, and every
@@ -260,6 +270,7 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/startup.md](doc/startup.md) | Startup sequence, package installation and the parallel fetch, the load order |
 | [doc/lisp-modules.md](doc/lisp-modules.md) | The personal Lisp modules: Git status, G commands, key bindings, spinners, Org babel, dired, personal settings |
 | [doc/tuned-consult-spell.md](doc/tuned-consult-spell.md) | Async buffer and region spell checks in a consult list |
+| [doc/tuned-lookup.md](doc/tuned-lookup.md) | Async `K`: symbol help or a man page without blocking |
 | [doc/tuned-tagbar.md](doc/tuned-tagbar.md) | The Tagbar-style imenu sidebar: keys, refresh, folding, Embark |
 | [doc/tuned-windows.md](doc/tuned-windows.md) | Window roles and the display policy for source and special buffers |
 | [doc/tuned-git-write-queue.md](doc/tuned-git-write-queue.md) | One serial Git write queue per repository: Gwrite and Gcommit with pull |

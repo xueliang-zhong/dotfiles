@@ -238,6 +238,25 @@ or shows the commit at point.
 (register-definition-prefixes "tuned-key-bindings" '("tuned-"))
 
 
+;;; Generated autoloads from tuned-lookup.el
+
+(autoload 'tuned-lookup-man "tuned-lookup"
+"Look up TOPIC as a man page in the background.
+Interactively, use the active region, or the word at point, without
+prompting.  A window opens only when the page arrives; a topic with no
+page prints one message.  This is `evil-lookup-func'.
+
+(fn TOPIC)" t)
+(autoload 'tuned-lookup "tuned-lookup"
+"Look up the word at point, or the active region.
+A documented Emacs Lisp symbol opens its help buffer at once; anything
+else is looked up as a man page in the background.  With FORCE-MAN, a
+prefix argument, always look for a man page.
+
+(fn &optional FORCE-MAN)" t)
+(register-definition-prefixes "tuned-lookup" '("Man-man-k-flags" "tuned-lookup-"))
+
+
 ;;; Generated autoloads from tuned-native-compile.el
 
 (autoload 'tuned-async-native-compile "tuned-native-compile"
@@ -349,9 +368,8 @@ Drag the file from the Dired buffer into the page." t)
 (autoload 'tuned-tagbar-toggle "tuned-tagbar"
 "Toggle the Tagbar-like imenu sidebar." t)
 (register-definition-prefixes "tuned-tagbar" '("tuned-tagbar-"))
-
-;;; End of scraped data
 
+
 ;;; Generated autoloads from tuned-windows.el
 
 (defvar tuned-windows-mode nil

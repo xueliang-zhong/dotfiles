@@ -102,7 +102,7 @@ package that fails any step is skipped; the caller installs the rest."
          (fetched
           (progn
             (when (and descs (fboundp 'tuned-report))
-              (tuned-report "fetching & compiling package(s) in parallel -j %d ..." tuned-fetch-max-jobs))
+              (tuned-report "fetching & compiling package(s) in parallel ..."))
             (prog1
                 (tuned-fetch--run
                  (cl-loop for url in urls for file in local for sig in sig-local
