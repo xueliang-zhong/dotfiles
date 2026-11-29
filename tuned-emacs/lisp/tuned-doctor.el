@@ -220,30 +220,46 @@
                               "run tuned sync")))))
 
 (defun tuned-doctor--check-packages-lock ()
-  "Compare installed package versions with the profile's packages.lock."
-  (let ((lock (expand-file-name "packages.lock" user-emacs-directory)))
-    (if (not (file-exists-p lock))
+  "Compare installed package versions with packages.lock.
+The distribution's lock (tuned-emacs/packages.lock) is authoritative; the
+profile's copy is read when the checkout has none."
+  (let ((lock (tuned-packages-lock-file)))
+    (if (not lock)
         (tuned-doctor--result 'warn "packages.lock" "not written yet"
-                              "run tuned sync")
-      (let (drift)
-        (with-temp-buffer
-          (insert-file-contents lock)
-          (goto-char (point-min))
-          (while (re-search-forward "^\\([^ \t]+\\)[ \t]+\\([^ \t\n]+\\)$" nil t)
-            (let* ((name (intern (match-string 1)))
-                   (want (match-string 2))
-                   (desc (cadr (assq name package-alist)))
-                   (have (and desc (package-version-join
-                                    (package-desc-version desc)))))
-              (unless (equal want have)
-                (push (format "%s %s (have %s)"
-                              name want (or have "missing"))
-                      drift)))))
+                              "run tuned sync, then tuned relock")
+      (let ((drift (tuned-packages-drift lock)))
         (if drift
             (tuned-doctor--result
-             'fail "packages" (string-join (nreverse drift) ", ")
-             "run tuned sync")
-          (tuned-doctor--result 'ok "packages" "locked versions match"))))))
+             'fail "packages"
+             (string-join
+              (mapcar (lambda (item)
+                        (format "%s %s (have %s)"
+                                (plist-get item :package)
+                                (or (plist-get item :locked) "unlocked")
+                                (or (plist-get item :installed) "missing")))
+                      drift)
+              ", ")
+             "run tuned relock to accept the versions, or tuned rollback")
+          (tuned-doctor--result
+           'ok "packages" (format "locked versions match (%s)" lock)))))))
+
+(defun tuned-doctor--check-load-failures ()
+  "Report startup load steps that failed but were isolated by `init.el'."
+  (let ((failures (bound-and-true-p tuned-load-failures)))
+    (if (null failures)
+        (tuned-doctor--result 'ok "load failures" "none")
+      (tuned-doctor--result
+       'fail "load failures"
+       (format "%d: %s"
+               (length failures)
+               (string-join
+                (mapcar (lambda (failure)
+                          (format "%s (%s)"
+                                  (plist-get failure :label)
+                                  (plist-get failure :error)))
+                        (reverse failures))
+                ", "))
+       "fix the first error, then restart Emacs"))))
 
 (defun tuned-doctor--check-startup-log ()
   "Report the last slow start, if one was recorded."
@@ -263,7 +279,8 @@
   (append
    (list (tuned-doctor--check-version))
    (tuned-doctor--check-emacs)
-   (list (tuned-doctor--check-programs)
+   (list (tuned-doctor--check-load-failures)
+         (tuned-doctor--check-programs)
          (tuned-doctor--check-keyring)
          (tuned-doctor--check-stubs)
          (tuned-doctor--check-user-folder)

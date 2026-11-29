@@ -197,6 +197,12 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
   (should (file-directory-p tuned-dotfiles))
   (should (file-directory-p tuned-crafted-home)))
 
+(ert-deftest tuned-profile-starts-without-load-failures ()
+  "A normal start records no isolated failures.
+If a module or the user config was broken, `tuned-load-failures' would
+name it and `M-x tuned-doctor' would fail."
+  (should-not (bound-and-true-p tuned-load-failures)))
+
 (ert-deftest tuned-version-comes-from-the-version-file ()
   "`tuned-version' is the contents of tuned-emacs/VERSION."
   (let ((file (expand-file-name "VERSION" tuned-root)))
@@ -375,13 +381,13 @@ allowed."
   (let ((init (expand-file-name "tuned-emacs/init.el" tuned-dotfiles))
         keys-line status-line commands-line config-line)
     (dolist (entry (tuned-test--code-lines init))
-      (when (string-match-p "require 'tuned-key-bindings" (cdr entry))
+      (when (string-match-p "tuned-load-module 'tuned-key-bindings" (cdr entry))
         (setq keys-line (car entry)))
-      (when (string-match-p "require 'tuned-git-status" (cdr entry))
+      (when (string-match-p "tuned-load-module 'tuned-git-status" (cdr entry))
         (setq status-line (car entry)))
-      (when (string-match-p "require 'tuned-git-commands" (cdr entry))
+      (when (string-match-p "tuned-load-module 'tuned-git-commands" (cdr entry))
         (setq commands-line (car entry)))
-      (when (string-match-p "(load config nil t)" (cdr entry))
+      (when (string-match-p "(tuned-load-file config" (cdr entry))
         (setq config-line (car entry))))
     (should keys-line)
     (should status-line)

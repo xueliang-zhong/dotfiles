@@ -103,12 +103,30 @@
 
 (ert-deftest tuned-doctor-package-lock-missing-is-a-warning ()
   "A fresh profile has no packages.lock yet; sync writes it."
-  (let ((user-emacs-directory (make-temp-file "tuned-doctor-profile-" t)))
+  (let* ((root (make-temp-file "tuned-doctor-root-" t))
+         (user-emacs-directory (make-temp-file "tuned-doctor-profile-" t))
+         (tuned-root (file-name-as-directory root)))
     (unwind-protect
         (let ((result (tuned-doctor--check-packages-lock)))
           (should (eq (plist-get result :status) 'warn))
           (should (string-match-p "packages.lock" (plist-get result :title))))
+      (delete-directory root t)
       (delete-directory user-emacs-directory t))))
+
+(ert-deftest tuned-doctor-reports-isolated-load-failures ()
+  "A failure recorded by init is a doctor failure with the error."
+  (let ((tuned-load-failures
+         (list (list :label "tuned-windows" :error "simulated break" :time 0))))
+    (let ((result (tuned-doctor--check-load-failures)))
+      (should (eq (plist-get result :status) 'fail))
+      (should (string-match-p "tuned-windows" (plist-get result :detail)))
+      (should (string-match-p "simulated break" (plist-get result :detail))))))
+
+(ert-deftest tuned-doctor-load-failures-are-ok-when-none ()
+  "A clean start has no load failures."
+  (let ((tuned-load-failures nil))
+    (let ((result (tuned-doctor--check-load-failures)))
+      (should (eq (plist-get result :status) 'ok)))))
 
 (provide 'tuned-doctor-tests)
 ;;; tuned-doctor-tests.el ends here

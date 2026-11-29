@@ -14,6 +14,13 @@
 (require 'seq)
 (require 'subr-x)
 
+;; package.el is not loaded on a normal start until a package is missing.
+;; These declarations let the helpers below read its data without loading it.
+(defvar package-alist)
+(defvar package-selected-packages)
+(declare-function package-desc-version "package" (desc))
+(declare-function package-version-join "package" (version))
+
 (defconst tuned-root
   (file-name-as-directory
    (if (and (boundp 'tuned-dotfiles) tuned-dotfiles)
@@ -117,6 +124,199 @@ every character appears as soon as it is written."
   (when tuned-progress
     (mapc #'external-debugging-output
           (concat (apply #'format format-string args) "\n"))))
+
+;; ============================================================
+;; Fault isolation
+;; ============================================================
+;; init.el loads the distribution one step at a time.  A broken module or a
+;; user file must not stop the rest of the profile from loading: `init.el'
+;; wraps each step in one of the functions below, which record the error and
+;; let startup continue.  `tuned-doctor' reports what failed.
+
+(defvar tuned-load-failures nil
+  "Load steps that failed during this session, newest first.
+Each entry is a plist with :label (a string), :error (the message) and
+:time (a float).  See `tuned-load-module', `tuned-load-file' and
+`tuned-protect'.")
+
+(defun tuned--record-load-failure (label err)
+  "Record that LABEL failed with ERR, message it, and return nil."
+  (let ((entry (list :label (if (stringp label) label (format "%s" label))
+                     :error (error-message-string err)
+                     :time (float-time))))
+    (push entry tuned-load-failures)
+    (message "tuned-emacs: %s failed: %s"
+             (plist-get entry :label) (plist-get entry :error))
+    nil))
+
+(defun tuned-load-module (feature &optional label)
+  "Require FEATURE, recording an error instead of signalling it.
+LABEL names the step in the report; it defaults to FEATURE's name.  This is
+`require' with `condition-case' around it, so a broken module leaves the
+rest of `init.el' working.  Return non-nil when FEATURE is available."
+  (condition-case err
+      (progn (require feature) t)
+    (error (tuned--record-load-failure (or label (symbol-name feature)) err))))
+
+(defun tuned-load-file (file &optional label)
+  "Load FILE, recording an error instead of signalling it.
+LABEL names the step in the report; it defaults to FILE's name.  A missing
+FILE is not an error, as with `load' and NOERROR.  Return non-nil when FILE
+loaded."
+  (condition-case err
+      (progn (load file nil t) t)
+    (error (tuned--record-load-failure
+            (or label (file-name-nondirectory file)) err))))
+
+(defun tuned-protect (label function)
+  "Call FUNCTION with no arguments, recording an error instead of signalling.
+LABEL names the step in the report.  Return non-nil when FUNCTION returned
+normally.  Use it for init steps that are calls rather than loads, such as
+package installation or enabling a mode."
+  (condition-case err
+      (progn (funcall function) t)
+    (error (tuned--record-load-failure label err))))
+
+(defun tuned-load-failures-summary ()
+  "Return a one-line summary of `tuned-load-failures', or nil when none."
+  (when tuned-load-failures
+    (format "%d load step(s) failed (%s); run M-x tuned-doctor"
+            (length tuned-load-failures)
+            (mapconcat (lambda (failure) (plist-get failure :label))
+                       (reverse tuned-load-failures) ", "))))
+
+(defun tuned-report-load-failures ()
+  "Message a summary of the load steps that failed, if any."
+  (when-let* ((summary (tuned-load-failures-summary)))
+    (message "tuned-emacs: %s" summary)
+    (tuned-report "tuned-emacs: %s" summary)))
+
+;; ============================================================
+;; packages.lock
+;; ============================================================
+;; The lock file lives in the distribution (tuned-emacs/packages.lock) and is
+;; the versions the setup expects.  A profile copy is still read when the
+;; checkout has no lock, so an older profile keeps working.  package.el
+;; cannot install a version an archive no longer serves, so the lock is a
+;; drift check rather than a pin: `tuned relock' accepts the installed
+;; versions, and `tuned rollback' restores a snapshot of the packages.
+
+(defun tuned-packages-lock-file ()
+  "Return the packages.lock in use, or nil when there is none.
+The distribution's lock wins; the profile's copy is the fallback."
+  (let ((repo (expand-file-name "packages.lock" tuned-root))
+        (profile (and (boundp 'user-emacs-directory)
+                      (expand-file-name "packages.lock" user-emacs-directory))))
+    (cond ((file-readable-p repo) repo)
+          ((and profile (file-readable-p profile)) profile))))
+
+(defun tuned-read-packages-lock (&optional file)
+  "Return FILE as an alist of (PACKAGE . VERSION), or nil.
+FILE defaults to `tuned-packages-lock-file'.  Blank lines and lines that do
+not hold two fields are ignored."
+  (let ((file (or file (tuned-packages-lock-file))))
+    (when (and file (file-readable-p file))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (let (entries)
+          (while (re-search-forward "^\\([^ \t\n]+\\)[ \t]+\\([^ \t\n]+\\)$" nil t)
+            (push (cons (intern (match-string 1)) (match-string 2)) entries))
+          (nreverse entries))))))
+
+(defun tuned-package-installed-version (pkg)
+  "Return the installed version of PKG as a string, or nil.
+Reads `package-alist' without loading package.el."
+  (when (and (boundp 'package-alist) package-alist
+             (fboundp 'package-desc-version)
+             (fboundp 'package-version-join))
+    (let ((desc (cadr (assq pkg package-alist))))
+      (when desc
+        (package-version-join (package-desc-version desc))))))
+
+(defun tuned-packages-drift (&optional lock)
+  "Return packages whose installed version differs from LOCK.
+LOCK defaults to `tuned-packages-lock-file'.  Each entry is a plist with
+:package, :locked and :installed (nil when the package is missing).
+Selected packages installed but absent from the lock are reported too, so a
+new package does not enter the profile without `tuned relock'."
+  (let* ((entries (tuned-read-packages-lock lock))
+         (locked (mapcar #'car entries))
+         (drift nil))
+    (dolist (entry entries)
+      (let* ((pkg (car entry))
+             (want (cdr entry))
+             (installed (tuned-package-installed-version pkg)))
+        (unless (equal want installed)
+          (push (list :package pkg :locked want :installed installed)
+                drift))))
+    (when entries
+      (dolist (pkg (bound-and-true-p package-selected-packages))
+        (unless (memq pkg locked)
+          (when-let* ((installed (tuned-package-installed-version pkg)))
+            (push (list :package pkg :locked nil :installed installed)
+                  drift)))))
+    (nreverse drift)))
+
+(defun tuned-packages-drift-summary (&optional drift)
+  "Return one line describing DRIFT, or nil when there is none.
+DRIFT defaults to `tuned-packages-drift'."
+  (let ((drift (or drift (tuned-packages-drift))))
+    (when drift
+      (format "%d package(s) differ from packages.lock (%s); run M-x tuned-doctor or `tuned relock'"
+              (length drift)
+              (mapconcat (lambda (item)
+                           (format "%s %s -> %s"
+                                   (plist-get item :package)
+                                   (or (plist-get item :locked) "unlocked")
+                                   (or (plist-get item :installed) "missing")))
+                         (seq-take drift 3) ", ")))))
+
+(defun tuned-packages-lock-contents ()
+  "Return the packages.lock text for the installed selected packages."
+  (let (lines)
+    (dolist (pkg (sort (copy-sequence package-selected-packages) #'string<))
+      (when-let* ((version (tuned-package-installed-version pkg)))
+        (push (format "%s %s" pkg version) lines)))
+    (concat (mapconcat #'identity (nreverse lines) "\n") "\n")))
+
+(defun tuned-write-packages-lock (&optional file)
+  "Write the installed package versions to FILE.
+Without FILE, write the profile's packages.lock and the distribution's
+packages.lock, so a fresh checkout records what it installed.  Return the
+files written.  A file that cannot be written is reported, not fatal, as a
+read-only checkout can still use the profile copy."
+  (require 'package)
+  (let* ((contents (tuned-packages-lock-contents))
+         (profile (and (boundp 'user-emacs-directory)
+                       (expand-file-name "packages.lock" user-emacs-directory)))
+         (repo (expand-file-name "packages.lock" tuned-root))
+         (files (if file (list file) (delete-dups (list profile repo))))
+         written)
+    (dolist (target files)
+      (when target
+        (condition-case err
+            (progn
+              (with-temp-file target (insert contents))
+              (push target written))
+          (error (message "Could not write %s: %s"
+                          target (error-message-string err))))))
+    (unless written
+      (error "Could not write packages.lock"))
+    (dolist (target (nreverse written))
+      (message "Wrote %s" target))
+    (nreverse written)))
+
+(defun tuned-check-packages-lock (&optional strict)
+  "Report drift against packages.lock, and signal when STRICT.
+The message names `tuned relock' to accept the installed versions.  This is
+the check `tuned sync' runs after installing packages."
+  (if-let* ((summary (tuned-packages-drift-summary)))
+      (progn
+        (message "tuned-emacs: %s" summary)
+        (when strict
+          (error "%s" summary)))
+    (message "packages.lock matches the installed packages")))
 
 (provide 'tuned-core)
 ;;; tuned-core.el ends here

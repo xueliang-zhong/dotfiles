@@ -74,6 +74,16 @@ Measured on a MacBook Air M1:
   leader, a Tuned Emacs home screen with its own logo and recent files, and a
   restart command that returns to the same file and point.
 - **Tested without a GUI.** ERT suites for each module run in `emacs --batch`.
+- **Fault-isolated startup.** Every module, the package bootstrap and the
+  user's `local.el`, `packages.el` and `config.el` load through a wrapper
+  that records an error and continues. A broken module no longer leaves a
+  half-initialised Emacs; startup names what failed and `M-x tuned-doctor`
+  shows the full errors. See [doc/recovery.md](doc/recovery.md).
+- **Recoverable package upgrades.** `packages.lock` records the versions the
+  setup expects and `tuned sync`/`doctor` report drift. `tuned upgrade`
+  copies `elpa-*` to `snapshots/` before it changes anything, and
+  `tuned rollback` restores the packages and the lock. See
+  [doc/recovery.md](doc/recovery.md).
 - **Vim key bindings (Evil).**
 
 Design documents are in [doc/](doc/). Performance analysis and optimisation
@@ -134,6 +144,8 @@ Everything is described in [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 |---------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | The distribution layer is small | Line counts of `init.el`, `early-init.el`, `lisp/tuned-key-bindings.el` and the user config (see the table in `doc/startup.md`).  |
 | Git does not block the UI       | Reads and writes all run through `make-process`. The ERT tests assert that the loader is shown while the content has not arrived. |
+| One broken module does not stop startup | `tests/tuned-init-tests.el` starts the real `init.el` with a module and the bootstrap failing, and asserts the user config still loads. |
+| A package upgrade can be undone | `tuned upgrade` snapshots `elpa-*`; `tuned rollback` restores it (see [doc/recovery.md](doc/recovery.md)).                        |
 
 Not yet asynchronous, stated plainly: package installation and removal from
 `list-packages` (package transactions) still run synchronously. Archive
@@ -160,11 +172,11 @@ tuned-emacs/
 ├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'
 │   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
-│   ├── tuned-core.el               Version, paths and progress reporting
+│   ├── tuned-core.el               Version, paths, progress, fault isolation, packages.lock
 │   ├── tuned-crafted.el            The only file that names Crafted
 │   ├── tuned-key-bindings.el       Spacemacs-style key bindings (`SPC` tree, `M-m`, ...)
 │   ├── tuned-home.el               The home screen: logo, recent files 1-9, links, jobs, startup time
-│   ├── tuned-bootstrap.el          Package installation: refresh, fetch, retry
+│   ├── tuned-bootstrap.el          Package installation: refresh, fetch, retry, lock check
 │   ├── tuned-async.el              Asynchronous processes: ownership, slots, queues
 │   ├── tuned-spinner.el            Shared loader: kernel and mode-line slot
 │   ├── tuned-async-evaluate.el     Child Emacs command lines and evaluation
@@ -196,6 +208,7 @@ tuned-emacs/
 ├── traces/                  Recorded Perfetto traces (created on demand)
 ├── doc/                     Design notes and reference documents
 ├── crafted.lock             Crafted Emacs repository URL and pinned commit
+├── packages.lock            ELPA versions the setup expects (drift check)
 └── LICENSE                  License
 ```
 
@@ -247,7 +260,7 @@ runs eight steps:
 4. generate the autoloads;
 5. byte-compile the distribution's Lisp;
 6. build the advice trampolines;
-7. write `packages.lock`;
+7. check `packages.lock` (a fresh profile writes its first lock);
 8. point `~/.emacs.d` at the Crafted profile.
 
 The last step needs Emacs to be closed. If it is running, rerun
@@ -292,15 +305,18 @@ Every `just` recipe has an equivalent in `bin/tuned`:
 | `emacs-restore-spacemacs` | `restore-spacemacs` | Switch back to the old Spacemacs profile |
 | `emacs-try` | `run` | Start Emacs; arguments pass through |
 
-Other commands: `sync` (packages, autoloads, byte code, trampolines,
-`packages.lock`), `doctor` (what is wrong on this machine), `test NAME` (one
-suite) and `upgrade` (pull the distribution, move Crafted to the new pin, sync).
-The old `install/emacs-setup.sh` names still work through a compatibility
-shim.
+Other commands: `sync` (packages, autoloads, byte code, trampolines and a
+`packages.lock` check), `doctor` (what is wrong on this machine), `test NAME` (one
+suite), `relock` (accept the installed package versions in `packages.lock`),
+`snapshot [LABEL]`, `snapshots`, `rollback [SNAPSHOT]` (save and restore the
+profile's `elpa-*` directories) and `upgrade` (snapshot, pull the
+distribution, move Crafted to the new pin, sync, relock). The old
+`install/emacs-setup.sh` names still work through a compatibility shim.
 
 Environment variables: `EMACS`, `PROFILE`, `PROFILES`, `PROFILE_DIR`,
-`DOTFILES`, `TUNED_SKIP_DOTFILES=1` (skip `env.sh` in setup), and
-`TUNED_FORCE_WINDOWS=1` (exercise the Windows flow on another OS).
+`DOTFILES`, `TUNED_SKIP_DOTFILES=1` (skip `env.sh` in setup),
+`TUNED_FORCE_WINDOWS=1` (exercise the Windows flow on another OS) and
+`TUNED_STRICT_LOCK=1` (make `sync` fail when `packages.lock` has drifted).
 
 ## Testing
 
@@ -328,14 +344,17 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-package-fetch-tests.el` | Parallel job runner, dependency plan, unsigned-archive policy, gpg check |
 | `tests/tuned-consult-spell-tests.el` | Checker output parsing, word positions, region widening, program choice |
 | `tests/tuned-lookup-tests.el` | Lookup topics, symbol/man dispatch, async command, page rendering, Evil wiring |
-| `tests/tuned-core-tests.el` | User-folder lookup, the author config and init load order |
+| `tests/tuned-core-tests.el` | User-folder lookup, the author config, init load order, the fault-isolation wrappers and `packages.lock` parsing |
+| `tests/tuned-init-tests.el` | The real `init.el` still reaches the user config after a module and the package bootstrap fail; a broken `config.el` is recorded |
 | `tests/tuned-completion-tests.el` | Completion scanning, preview, menu keys and auto-preview |
 | `tests/tuned-eln-opt-tests.el` | Source trust, opt-out cookies, verdicts and retry policy |
 | `tests/tuned-compile-tests.el` | Every module byte-compiles without warnings |
-| `tests/tuned-doctor-tests.el` | Doctor formatting, version lookup, stale byte code, autoloads and `packages.lock` |
+| `tests/tuned-doctor-tests.el` | Doctor formatting, version lookup, stale byte code, autoloads, isolated load failures and `packages.lock` |
 
-Each `tests/tuned-*-tests.el` suite runs on its own, without the profile, and
-each suite is loaded by a glob so a new module needs no script change.
+Each `tests/tuned-*-tests.el` suite runs on its own, without loading the
+profile into the test process, and each suite is loaded by a glob so a new
+module needs no script change. `tuned-init-tests` starts a child Emacs
+through the throwaway profile to exercise the real startup path.
 
 ## Common changes
 
@@ -358,6 +377,7 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 
 | Document | Topic |
 | --- | --- |
+| [doc/recovery.md](doc/recovery.md) | Fault-isolated startup, `packages.lock`, package snapshots and rollback |
 | [doc/startup.md](doc/startup.md) | Startup sequence, package installation and the parallel fetch, the load order |
 | [doc/lisp-modules.md](doc/lisp-modules.md) | The personal Lisp modules: Git status, G commands, key bindings, spinners, Org Babel, Dired, personal settings |
 | [doc/tuned-consult-spell.md](doc/tuned-consult-spell.md) | Asynchronous buffer and region spell checks in a Consult list |

@@ -6,6 +6,9 @@
 
 (require 'cl-lib)
 (require 'ert)
+;; package.el must be loaded before a lexical `let' binds one of its
+;; variables; otherwise its `defcustom' fails as "already lexical".
+(require 'package)
 (require 'tuned-core)
 
 (ert-deftest tuned-user-folder-follows-the-lookup-order ()
@@ -97,8 +100,8 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
       (let ((local (at "local.el"))
             (packages (at "packages.el"))
             (select (at "tuned-crafted-select-packages"))
-            (bootstrap (at "(tuned-bootstrap)"))
-            (config (at "\"config.el\"")))
+            (bootstrap (at "package bootstrap"))
+            (config (at "(tuned-load-file config")))
         (should local)
         (should packages)
         (should select)
@@ -108,6 +111,149 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
         (should (< packages select))
         (should (< select bootstrap))
         (should (< bootstrap config))))))
+
+;;; ============================================================
+;;; Fault isolation
+;;; ============================================================
+
+(ert-deftest tuned-load-module-records-a-failure ()
+  "A missing module is recorded, not signalled, so init can continue."
+  (let ((tuned-load-failures nil))
+    (should-not (tuned-load-module 'tuned-no-such-feature-for-this-test))
+    (should (= (length tuned-load-failures) 1))
+    (should (equal (plist-get (car tuned-load-failures) :label)
+                   "tuned-no-such-feature-for-this-test"))
+    (should (string-match-p "Cannot open load file"
+                            (plist-get (car tuned-load-failures) :error)))))
+
+(ert-deftest tuned-load-module-keeps-a-successful-load-out-of-the-report ()
+  "A module that loads leaves `tuned-load-failures' alone."
+  (let ((tuned-load-failures nil))
+    (should (tuned-load-module 'seq))
+    (should-not tuned-load-failures)))
+
+(ert-deftest tuned-protect-records-and-continues ()
+  "A failing call is recorded, and the next protected step still runs."
+  (let ((tuned-load-failures nil)
+        (next nil))
+    (should-not (tuned-protect "a test step" (lambda () (error "boom"))))
+    (should (equal (plist-get (car tuned-load-failures) :label) "a test step"))
+    (should (string-match-p "boom" (plist-get (car tuned-load-failures) :error)))
+    (should (tuned-protect "the next step" (lambda () (setq next t))))
+    (should next)
+    (should (= (length tuned-load-failures) 1))))
+
+(ert-deftest tuned-load-file-records-an-error-inside-the-file ()
+  "An error in a user file does not escape `tuned-load-file'."
+  (let* ((file (make-temp-file "tuned-broken-" nil ".el"))
+         (tuned-load-failures nil))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert ";;; -*- lexical-binding: t; -*-\n"
+                    "(error \"broken user config\")"))
+          (should-not (tuned-load-file file "config.el"))
+          (should (equal (plist-get (car tuned-load-failures) :label) "config.el"))
+          (should (string-match-p "broken user config"
+                                  (plist-get (car tuned-load-failures) :error))))
+      (delete-file file))))
+
+(ert-deftest tuned-load-failures-summary-names-the-steps ()
+  "The summary says how many steps failed and how to inspect them."
+  (let ((tuned-load-failures
+         (list (list :label "tuned-windows" :error "boom" :time 0)
+               (list :label "config.el" :error "bang" :time 0))))
+    (let ((summary (tuned-load-failures-summary)))
+      (should (string-match-p "2 load step" summary))
+      (should (string-match-p "config.el, tuned-windows" summary))
+      (should (string-match-p "tuned-doctor" summary)))))
+
+;;; ============================================================
+;;; packages.lock
+;;; ============================================================
+
+(ert-deftest tuned-read-packages-lock-parses-name-and-version ()
+  "Two fields per line are read; blank and malformed lines are ignored."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert "magit 4.0\nevil 1.15.0\n\nnot-a-pair\n"))
+          (should (equal (tuned-read-packages-lock file)
+                         '((magit . "4.0") (evil . "1.15.0")))))
+      (delete-file file))))
+
+(ert-deftest tuned-packages-drift-shows-changed-and-missing-packages ()
+  "Drift carries the locked and installed versions."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock"))
+        (package-selected-packages '(magit evil avy)))
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "magit 4.0\nevil 1.15.0\navy 0.5\n"))
+          (cl-letf (((symbol-function 'tuned-package-installed-version)
+                     (lambda (pkg)
+                       (pcase pkg
+                         ('magit "4.0")
+                         ('evil "1.14")
+                         (_ nil)))))
+            (should (equal
+                     (tuned-packages-drift file)
+                     (list (list :package 'evil :locked "1.15.0" :installed "1.14")
+                           (list :package 'avy :locked "0.5" :installed nil))))))
+      (delete-file file))))
+
+(ert-deftest tuned-packages-drift-finds-a-selected-package-not-in-the-lock ()
+  "A package installed but missing from the lock must be relocked."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock"))
+        (package-selected-packages '(magit new-package)))
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "magit 4.0\n"))
+          (cl-letf (((symbol-function 'tuned-package-installed-version)
+                     (lambda (pkg)
+                       (pcase pkg
+                         ('magit "4.0")
+                         ('new-package "1.0")
+                         (_ nil)))))
+            (should (equal
+                     (tuned-packages-drift file)
+                     (list (list :package 'new-package
+                                 :locked nil :installed "1.0"))))))
+      (delete-file file))))
+
+(ert-deftest tuned-packages-lock-file-prefers-the-distribution-lock ()
+  "The checkout's lock wins over an old profile copy."
+  (let* ((root (make-temp-file "tuned-root-" t))
+         (profile (make-temp-file "tuned-profile-" t))
+         (tuned-root root)
+         (user-emacs-directory (file-name-as-directory profile)))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "packages.lock" root)
+            (insert "magit 4.0\n"))
+          (with-temp-file (expand-file-name "packages.lock" profile)
+            (insert "magit 3.9\n"))
+          (should (equal (tuned-packages-lock-file)
+                         (expand-file-name "packages.lock" root)))
+          (delete-file (expand-file-name "packages.lock" root))
+          (should (equal (tuned-packages-lock-file)
+                         (expand-file-name "packages.lock" profile))))
+      (delete-directory root t)
+      (delete-directory profile t))))
+
+(ert-deftest tuned-write-packages-lock-writes-the-requested-file ()
+  "The installed versions are written in sorted name order."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock"))
+        (package-selected-packages '(evil magit avy)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-package-installed-version)
+                   (lambda (pkg) (format "%s-version" pkg))))
+          (tuned-write-packages-lock file)
+          (with-temp-buffer
+            (insert-file-contents file)
+            (should (equal (buffer-string)
+                           "avy avy-version\nevil evil-version\nmagit magit-version\n"))))
+      (delete-file file))))
 
 (provide 'tuned-core-tests)
 ;;; tuned-core-tests.el ends here

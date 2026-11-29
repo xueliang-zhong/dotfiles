@@ -149,9 +149,12 @@ instead, for example `(tuned-eln-opt-arm)`.
   dictionaries.
 - `tuned-vc-packages` (today in `tuned-bootstrap.el`) follows the same split: the
   pyim dictionary is the author's.
-- ELPA version pinning is out of scope: package.el cannot install an old
-  version. `tuned sync` writes the installed versions to `packages.lock` in the
-  profile, and `tuned doctor` reports drift against it.
+- ELPA versions: package.el cannot install a version an archive no longer
+  serves, so exact pinning is out of scope. `tuned-emacs/packages.lock` records
+  the versions the setup expects; `tuned sync` and `tuned doctor` report
+  drift, and `tuned relock` accepts the installed versions. `tuned upgrade`
+  snapshots `elpa-*` before it changes anything and `tuned rollback` restores
+  the packages and the lock. See [recovery.md](recovery.md).
 
 ### Generated files
 
@@ -179,10 +182,11 @@ for one version as a shim that prints the new command and runs it.
 The platform is detected; `install` runs the macOS, Linux or Windows steps
 itself. The `just emacs-*` recipes stay as wrappers.
 
-`tuned doctor` checks: the Emacs version and native compilation; `git`,
-`curl`, `gpg` and the ELPA keyring; profile stubs pointing at this folder;
-the user folder; stale `.elc` and autoloads; missing trampolines; package
-drift against `packages.lock`; the last `startup-slow.log`. Each failure
+`tuned doctor` checks: the Emacs version and native compilation; startup load
+steps isolated by `init.el`; `git`, `curl`, `gpg` and the ELPA keyring; profile
+stubs pointing at this folder; the user folder; stale `.elc` and autoloads;
+missing trampolines; package drift against `packages.lock`; the last
+`startup-slow.log`. Each failure
 prints one line saying what to run. `M-x tuned-doctor` shows the same report in
 a buffer.
 

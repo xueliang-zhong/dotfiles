@@ -41,6 +41,7 @@
                   (package &optional rev backend name))
 (declare-function tuned-fetch-packages "tuned-package-fetch" (packages))
 (declare-function tuned-report "tuned-core" (format-string &rest args))
+(declare-function tuned-packages-drift-summary "tuned-core" (&optional drift))
 
 (defun tuned-package-present-p (pkg)
   "Non-nil when PKG is activated or built-in.
@@ -195,10 +196,21 @@ retries; the rest of the profile still works."
             (error (message "Could not install %s: %s"
                             (car spec) (error-message-string err)))))))))
 
+(defun tuned-bootstrap-check-lock ()
+  "Report packages that differ from packages.lock, without failing startup.
+package.el cannot install a version an archive no longer serves, so the
+lock is checked after installation rather than enforced against the
+archive.  `tuned relock' accepts the installed versions; `tuned rollback'
+restores a snapshot taken before an upgrade."
+  (when-let* ((summary (tuned-packages-drift-summary)))
+    (message "tuned-emacs: %s" summary)
+    (tuned-report "tuned-emacs: %s" summary)))
+
 (defun tuned-bootstrap ()
   "Install the packages the profile selects, before any module needs them."
   (tuned-install-missing-packages)
-  (tuned-install-vc-packages))
+  (tuned-install-vc-packages)
+  (tuned-bootstrap-check-lock))
 
 (provide 'tuned-bootstrap)
 ;;; tuned-bootstrap.el ends here

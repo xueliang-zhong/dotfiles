@@ -21,7 +21,7 @@ The CLI:
 2. Sets the user environment variable `HOME` to your user folder, if it is not set. Emacs started from the Start menu only reads this variable. Without it, `~` points to `%APPDATA%`, and paths such as `~/workspace/...` are not found.
 3. Moves any existing `~/.emacs`, `~/.emacs.el` and `~/.emacs.d` into `~/.emacs-profiles/backup-<date-time>/`. Nothing is deleted. Emacs reads `~/.emacs` and `~/.emacs.el` before `~/.emacs.d`, so they must go.
 4. Clones Crafted at the pinned commit and writes the two stubs directly into `~/.emacs.d`. Unlike macOS, there is no symbolic link.
-5. Loads the configuration in batch mode, which installs the packages, then generates the autoloads, byte-compiles, builds the trampolines and writes `packages.lock`.
+5. Loads the configuration in batch mode, which installs the packages, then generates the autoloads, byte-compiles, builds the trampolines and checks `packages.lock`.
 
 The CLI can be rerun. If `~/.emacs.d` already points at the profile it created, it is kept, and only the stubs and missing packages are updated.
 

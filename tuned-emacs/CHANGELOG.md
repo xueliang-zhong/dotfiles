@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- **Fault-isolated startup.** `init.el` no longer stops at the first failing
+  `require`: `tuned-load-module`, `tuned-load-file` and `tuned-protect` (in
+  `tuned-core.el`) record an error, keep going and let the rest of the
+  profile load. This covers the distribution modules, the Crafted phases,
+  `tuned-bootstrap`, `local.el`, `packages.el`, `custom.el` and the user's
+  `config.el`. The end of `init.el` names the failed steps and points at
+  `M-x tuned-doctor`, which has a new `load failures` check with the full
+  errors. `tests/tuned-init-tests.el` starts the real init with a broken
+  module and an offline bootstrap and asserts that the user config still
+  loads. See `doc/recovery.md`.
+- **The package bootstrap no longer takes startup with it.** An offline
+  machine or an unusable GNU ELPA keyring still makes
+  `tuned-install-missing-packages` signal at its last retry, but the error is
+  recorded by the startup wrapper; the modules that do not need the missing
+  packages start normally.
+- **`packages.lock` is in the checkout and is checked, not silently
+  overwritten.** `tuned-emacs/packages.lock` records the versions the setup
+  expects. Startup, `tuned sync` and `tuned doctor` report drift;
+  `tuned relock` accepts the installed versions; `TUNED_STRICT_LOCK=1` makes
+  `sync` fail on drift. Exact archive pinning is still impossible
+  (`package.el` cannot install a version the archive no longer serves), so the
+  lock is a drift alarm rather than a pin.
+- **Package snapshots and `tuned rollback`.** `tuned snapshot [LABEL]` copies
+  every `elpa-*` directory and both lock files into
+  `~/.emacs-profiles/tuned-emacs/snapshots/packages-TIMESTAMP/`;
+  `tuned snapshots` lists them; `tuned rollback [SNAPSHOT]` restores the
+  latest one (or the named one), moves the current packages aside, restores
+  the lock and deletes `eln-cache`. `tuned upgrade` takes a snapshot before
+  the pull and relocks after a successful sync. Snapshots are full copies,
+  not hard links, because package files can be rewritten in place. See
+  `doc/recovery.md`.
 - `tuned-eln-opt` is opt-in now: `init.el` no longer requires or arms it, so
   no background compile child is started by default. Enable it with
   `(tuned-eln-opt-arm)` in `config.el`; its commands also load it on demand.

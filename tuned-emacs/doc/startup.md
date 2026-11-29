@@ -8,14 +8,14 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | --- | ---: | --- |
 | `early-init.el` | 11 | Put `lisp/` on `load-path`, load `tuned-early` |
 | `lisp/tuned-early.el` | 129 | Early startup settings, package archives |
-| `lisp/tuned-core.el` | 122 | Version, paths and progress reporting |
-| `lisp/tuned-crafted.el` | 60 | Crafted's base, package sets and modules |
-| `init.el` | 86 | The manifest: packages and load order |
+| `lisp/tuned-core.el` | 322 | Version, paths, progress reporting, fault isolation and `packages.lock` helpers |
+| `lisp/tuned-crafted.el` | 70 | Crafted's base, package sets and modules |
+| `init.el` | 118 | The manifest: packages and load order, each step protected |
 | `configs/config.el` | 37 | Starting point for a user folder |
 | `configs/xueliang-config.el` | 551 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 376 | Spacemacs-style key bindings |
 | `lisp/tuned-completion.el` | 771 | Vim-like completion menu |
-| `lisp/tuned-bootstrap.el` | 181 | Package installation: refresh, fetch, retry |
+| `lisp/tuned-bootstrap.el` | 216 | Package installation: refresh, fetch, retry, lock check |
 
 Counts are from `wc -l`.
 
@@ -45,6 +45,8 @@ Emacs starts from `~/.emacs-profiles/tuned-emacs`, which holds two stub files wr
 11. The user folder's `config.el` loads last, so its bindings win over the defaults. No user folder is not an error: Emacs starts with the distribution defaults and `tuned doctor` says how to create one.
 12. Startup finishes and the tuned home screen (`lisp/tuned-home.el`) appears. If the session started from `SPC q r`, the previous file or dired listing is restored instead.
 
+Every module, the Crafted phases, the package bootstrap and the user's `local.el`, `packages.el` and `config.el` load through the fault-isolation wrappers in `lisp/tuned-core.el`: `tuned-load-module`, `tuned-load-file` and `tuned-protect`. An error is recorded in `tuned-load-failures`, the next step still runs, and the last line of `init.el` names the failed steps and points at `M-x tuned-doctor`. Only `tuned-core` itself is unguarded, because no later step can run without it. See [recovery.md](recovery.md).
+
 Settings for Org, dired, magit and others go inside `with-eval-after-load`, so they run when the package is first used and do not slow startup.
 
 ## Package installation
@@ -60,6 +62,12 @@ Settings for Org, dired, magit and others go inside `with-eval-after-load`, so t
 Packages are installed the normal way: `package.el` byte-compiles each package during installation, on both install paths (the serial fallback and the parallel fetch). Native compilation is left to `tuned-eln-opt`, which is opt-in and off by default; when enabled, it runs in the background after startup (see "Background compilation" in [README.md](../README.md)).
 
 Built-in libraries such as `lua-mode` are not installed from the archive, because `package-installed-p` already reports them as installed. Emacs ships them with byte-compiled files, so there is nothing to copy.
+
+### The lock and the way back
+
+`tuned-emacs/packages.lock` records the external package versions the setup expects. After installing, `tuned-bootstrap-check-lock` compares it with what is installed and messages the drift; `tuned sync` repeats the check (and `M-x tuned-doctor` fails on drift). `tuned relock` accepts the installed versions and rewrites the lock.
+
+The lock is a drift check, not a version pin: `package.el` cannot install a version an archive no longer serves, and MELPA keeps only the current build of each package. The reproducibility mechanism for an existing machine is a snapshot. `tuned upgrade` copies every `elpa-*` directory and both lock files into `~/.emacs-profiles/tuned-emacs/snapshots/packages-TIMESTAMP/` before it pulls or installs anything, and `tuned rollback` copies the latest one back, moves the current packages aside, restores the lock and clears `eln-cache`. `tuned snapshot [LABEL]` takes one by hand; `tuned snapshots` lists them. See [recovery.md](recovery.md).
 
 The progress messages look like this:
 
