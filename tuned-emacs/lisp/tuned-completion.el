@@ -40,6 +40,7 @@
 (declare-function posframe-show "posframe")
 (declare-function posframe-hide "posframe")
 (declare-function posframe-poshandler-point-bottom-left-corner "posframe")
+(declare-function posframe-poshandler-absolute-x-y "posframe")
 ;; Defined below by `define-minor-mode', and by Evil; read before then.
 (defvar tuned-completion-mode)
 (defvar evil-complete-next-func)
@@ -362,6 +363,25 @@ the current buffer.  DEADLINE bounds the whole scan."
         fallback
       value)))
 
+(defun tuned-completion--posframe-position (position window)
+  "Return frame pixel (X . Y) for buffer POSITION in WINDOW, or nil.
+The position is computed from WINDOW directly, so a child frame that
+became the selected window cannot make posframe measure the menu itself."
+  (let* ((posn (ignore-errors (posn-at-point position window)))
+         (x-y (and posn (posn-x-y posn)))
+         (object-x-y (and posn (posn-object-x-y posn)))
+         (frame (window-frame window)))
+    (when x-y
+      (cons (+ (car (window-inside-pixel-edges window))
+               (- (car x-y) (or (and object-x-y (car object-x-y)) 0)))
+            (+ (cadr (window-pixel-edges window))
+               (if (fboundp 'window-tab-line-height)
+                   (window-tab-line-height window)
+                 0)
+               (window-header-line-height window)
+               (- (cdr x-y) (or (and object-x-y (cdr object-x-y)) 0))
+               (frame-char-height frame))))))
+
 (defun tuned-completion--show-posframe (body position window)
   "Show BODY in a posframe at buffer POSITION.
 POSITION is the first character of the word, not point, so the menu stays
@@ -370,25 +390,29 @@ select it first, because a child frame can otherwise become the selected
 window and the next posframe would be positioned relative to itself.  A
 child frame floats over the text, so the lines below the cursor do not
 move: an inline overlay would push them down and leave a gap."
-  (when (window-live-p window)
-    (select-window window))
-  (posframe-show tuned-completion--posframe-buffer
-                 :string body
-                 :position position
-                 :poshandler #'posframe-poshandler-point-bottom-left-corner
-                 :background-color (tuned-completion--face-color
-                                    'tooltip :background
-                                    (face-attribute 'default :background nil 'default))
-                 :foreground-color (tuned-completion--face-color
-                                    'tooltip :foreground
-                                    (face-attribute 'default :foreground nil 'default))
-                 :border-width 1
-                 :border-color (tuned-completion--face-color
-                                'vertical-border :foreground
-                                (face-attribute 'default :foreground nil 'default))
-                 :x-pixel-offset 0
-                 :y-pixel-offset 1
-                 :accept-focus nil))
+  (let* ((window (if (window-live-p window) window (selected-window)))
+         (absolute (tuned-completion--posframe-position position window)))
+    (select-frame (window-frame window))
+    (select-window window)
+    (posframe-show tuned-completion--posframe-buffer
+                   :string body
+                   :position (or absolute position)
+                   :poshandler (if absolute
+                                   #'posframe-poshandler-absolute-x-y
+                                 #'posframe-poshandler-point-bottom-left-corner)
+                   :background-color (tuned-completion--face-color
+                                      'tooltip :background
+                                      (face-attribute 'default :background nil 'default))
+                   :foreground-color (tuned-completion--face-color
+                                      'tooltip :foreground
+                                      (face-attribute 'default :foreground nil 'default))
+                   :border-width 1
+                   :border-color (tuned-completion--face-color
+                                  'vertical-border :foreground
+                                  (face-attribute 'default :foreground nil 'default))
+                   :x-pixel-offset 0
+                   :y-pixel-offset 1
+                   :accept-focus nil)))
 
 (defun tuned-completion--show ()
   "Draw or refresh the completion menu in the selected window."

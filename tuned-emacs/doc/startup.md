@@ -14,7 +14,7 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | `configs/config.el` | 37 | Starting point for a user folder |
 | `configs/xueliang-config.el` | 551 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 376 | Spacemacs-style key bindings |
-| `lisp/tuned-completion.el` | 747 | Vim-like completion menu |
+| `lisp/tuned-completion.el` | 771 | Vim-like completion menu |
 | `lisp/tuned-bootstrap.el` | 181 | Package installation: refresh, fetch, retry |
 
 Counts are from `wc -l`.
