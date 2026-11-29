@@ -66,6 +66,49 @@
   attach to a report.  The recording marker stays at `traces/recording.eld`
   under `user-emacs-directory`; set `tuned-perf-trace-directory` to a path
   outside the checkout to keep `git status` clean.
+- `tuned-perf-trace` gained a `main` track: the equivalent of a CPU row in a
+  systrace.  Emacs Lisp is single-threaded, so the track shows at most one
+  slice at any instant: the command, timer, process callback, redisplay frame
+  or collection that holds the main thread.  Idle writes no event at all:
+  the empty stretches of the row are the time Emacs spent waiting, so they
+  cannot be selected or clicked, and a busy minute is a minute of visible
+  slices.  Nested activities (a timer inside a command, a collection
+  inside anything) split the outer slice and resume it, so the band never
+  overlaps and the time stays honest.  A frame carries `visible-ms`, the time
+  from the key to the end of that frame, which is what the user felt.  The
+  metadata summarizes `main-busy-ms`, `main-idle-ms`, `main-blocks` and the
+  longest block, so a trace answers "was Emacs busy?" without adding up
+  overlapping spans first.
+- `tuned-perf-trace` now measures its own redisplays properly, second try.
+  Emacs redisplays after every timer, and the zero-delay timer that closes a
+  redisplay frame therefore caused one more frame and another timer: a
+  recording chased its own tail.  A real trace recorded 616,223 frames in
+  71 s (about 9,600 per second, with 98.8% of them coalesced) while the user
+  pressed a handful of keys, because the tracer was the workload.  The
+  redisplay that the frame timer causes is now discarded, the count goes to
+  `redisplay-echo-frames`, and the next command, timer or process callback
+  re-arms measurement; an idle Emacs now records no frames at all.
+  `tuned-perf-trace-frame-echo-suppression` turns the behaviour off for
+  studying the tracer itself.
+- The main band keeps its own books by identity now.  A redisplay frame ends
+  when its timer runs, which is after the command that caused it returned, so
+  closes arrive late and out of order; matching slices by name let a finished
+  command or timer be resumed and stretched over the idle time that followed.
+  A 41 s trace showed 27 s charged to 783 timer slices for 5.4 s of real
+  timer work, and 93 `(anonymous command)` slices for one key.  Each slice
+  now carries its own token, an activity that ends while something inside it
+  is still open is cut at that inner slice, and nothing is counted twice.
+  Measured in a terminal: three seconds with an instant command every 300 ms
+  and a posframe-like timer every 100 ms now record 97 ms busy and 2,975 ms
+  idle, where before the whole 3 s was charged as busy.
+- A command whose `this-command` is not a symbol now says why: the key was
+  bound to a lambda (`(anonymous command)`, `command-type` `lambda`) or the
+  command loop ran something with no command object (`(no command)`,
+  `command-type` `none`).  Both tracks carry the field.
+- `tuned-perf-trace-open` is now `tuned-perf-trace-browse`.  "Open" read as
+  "open a trace inside Emacs", which the command never did: it opens
+  ui.perfetto.dev in the browser and shows the trace files in Dired, so the
+  newest one can be dragged into the page.
 - `tuned-lookup` now sends both symbol help and man pages through the same
   window action: a source-code window is preferred (including `*scratch*`),
   then a Help, Lookup or `*Messages*` window, and only then a new split.

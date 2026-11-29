@@ -404,9 +404,11 @@ unless native compilation is unavailable.
 This is always recorded, whatever `tuned-perf-trace-categories' says.
 
 (fn TEXT)" t)
-(autoload 'tuned-perf-trace-open "tuned-perf-trace"
-"Open ui.perfetto.dev and show the latest trace file in Emacs.
-Drag the file from the Dired buffer into the page." t)
+(autoload 'tuned-perf-trace-browse "tuned-perf-trace"
+"Open ui.perfetto.dev and show the trace files in a Dired buffer.
+Drag the newest file from Dired into the page.  This command does not
+read a trace inside Emacs: Perfetto draws it in the browser, and the file
+never leaves the machine." t)
 (register-definition-prefixes "tuned-perf-trace" '("tuned-perf-"))
 
 

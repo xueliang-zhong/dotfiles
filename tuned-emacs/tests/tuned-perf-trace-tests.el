@@ -87,9 +87,11 @@ FIELD values are compared with `equal'."
   (let ((args (gethash "args" event)))
     (and args (gethash key args))))
 
-(defun xlpt--ring-event (ring-name)
-  "Return the ring event named RING-NAME, or nil."
-  (seq-find (lambda (event) (equal (aref event 1) ring-name))
+(defun xlpt--ring-event (ring-name &optional category)
+  "Return the ring event named RING-NAME, in CATEGORY when given, or nil."
+  (seq-find (lambda (event)
+              (and (equal (aref event 1) ring-name)
+                   (or (null category) (equal (aref event 2) category))))
             (tuned-perf--events)))
 
 (defun xlpt--timer-ran ()
@@ -230,7 +232,7 @@ FIELD values are compared with `equal'."
     (let ((this-command 'xlpt--command))
       (run-hooks 'pre-command-hook)
       (run-hooks 'post-command-hook))
-    (let ((event (xlpt--ring-event "xlpt--command")))
+    (let ((event (xlpt--ring-event "xlpt--command" "commands")))
       (should event)
       (should (equal "X" (aref event 0)))
       (should (>= (aref event 4) 0))
@@ -241,7 +243,7 @@ FIELD values are compared with `equal'."
     (let* ((file (tuned-perf-trace-stop))
            (event (xlpt--find
                    (xlpt--read file)
-                   "ph" "X" "name" "xlpt--command")))
+                   "ph" "X" "name" "xlpt--command" "cat" "commands")))
       (should event)
       (should (equal "commands" (gethash "cat" event)))
       (should-not (gethash "keys" (gethash "args" event))))))
@@ -262,8 +264,8 @@ FIELD values are compared with `equal'."
             (timer-event-handler idle-timer)
             (should xlpt--idle-timer-ran))
         (cancel-timer idle-timer)))
-    (let ((event (xlpt--ring-event "xlpt--timer-ran"))
-          (idle (xlpt--ring-event "xlpt--idle-timer-ran")))
+    (let ((event (xlpt--ring-event "xlpt--timer-ran" "timers"))
+          (idle (xlpt--ring-event "xlpt--idle-timer-ran" "timers")))
       (should event)
       (should (equal "timers" (aref event 2)))
       (should-not (eq t (plist-get (aref event 6) :idle)))
@@ -303,7 +305,7 @@ FIELD values are compared with `equal'."
             (should (xlpt--wait
                      (lambda () (not (process-live-p process))) 3))
             (let ((event (xlpt--ring-event
-                          "filter tuned-perf-test-proc")))
+                          "filter tuned-perf-test-proc" "processes")))
               (should event)
               (should (= 2 (plist-get (aref event 6) :bytes)))
               (should-not (plist-member (aref event 6) :output))
@@ -334,7 +336,7 @@ FIELD values are compared with `equal'."
             (should (xlpt--wait
                      (lambda () (not (process-live-p process))) 3))
             (should (xlpt--ring-event
-                     "filter tuned-perf-test-new-proc"))
+                     "filter tuned-perf-test-new-proc" "processes"))
             (tuned-perf-trace-stop))
         (when (process-live-p process) (delete-process process))
         (kill-buffer buffer)))))
@@ -396,7 +398,10 @@ FIELD values are compared with `equal'."
 (ert-deftest tuned-perf-trace-coalesces-fast-frames ()
   "Frames closer than the minimum interval are merged into the next one."
   (xlpt--with-recording directory
-    (let ((tuned-perf-trace-frame-min-interval 0.05))
+    (let ((tuned-perf-trace-frame-min-interval 0.05)
+          ;; This test drives frames by hand; a real session clears the echo
+          ;; with the next command, timer or process callback.
+          (tuned-perf-trace-frame-echo-suppression nil))
       (tuned-perf-trace-start)
       ;; The first frame is always recorded.
       (run-hook-with-args 'pre-redisplay-functions (selected-window))
@@ -452,7 +457,8 @@ FIELD values are compared with `equal'."
         (should (eq t (plist-get (aref (car marks) 6) :selected)))
         (should (integerp (plist-get (aref (car marks) 6) :width)))))
     ;; With detail off, only the frame span remains.
-    (let ((tuned-perf-trace-redisplay-detail nil))
+    (let ((tuned-perf-trace-redisplay-detail nil)
+          (tuned-perf-trace-frame-echo-suppression nil))
       (run-hook-with-args 'pre-redisplay-functions (selected-window))
       (tuned-perf--redisplay-frame-end))
     (let ((marks (seq-filter
@@ -521,6 +527,248 @@ FIELD values are compared with `equal'."
       (should (>= (plist-get (aref frame 6) :key-latency-ms) 0)))
     (tuned-perf-trace-stop)))
 
+(ert-deftest tuned-perf-trace-ignores-the-frame-echo ()
+  "The redisplay a frame timer causes is not measured as another frame."
+  (xlpt--with-recording _directory
+    (let ((tuned-perf-trace-frame-min-interval 0))
+      (tuned-perf-trace-start)
+      (run-hook-with-args 'pre-redisplay-functions (selected-window))
+      (tuned-perf--redisplay-frame-end)
+      (should (= 1 tuned-perf--recorded-frame-count))
+      ;; Emacs redisplays right after any timer; that is the tracer's echo.
+      (run-hook-with-args 'pre-redisplay-functions (selected-window))
+      (should-not tuned-perf--frame)
+      (should (= 1 tuned-perf--echo-count))
+      ;; Still the same echo, however many windows redisplay in that pass.
+      (run-hook-with-args 'pre-redisplay-functions (selected-window))
+      (should-not tuned-perf--frame)
+      ;; A command clears the flag; the frame it ends with is the user's.
+      (let ((this-command 'xlpt--echo-command))
+        (run-hooks 'pre-command-hook)
+        (run-hooks 'post-command-hook))
+      (run-hook-with-args 'pre-redisplay-functions (selected-window))
+      (should tuned-perf--frame)
+      (tuned-perf--redisplay-frame-end)
+      (should (= 2 tuned-perf--recorded-frame-count))
+      (let* ((file (tuned-perf-trace-stop))
+             (metadata (gethash "metadata" (xlpt--read file))))
+        (should (= 2 (gethash "redisplay-echo-frames" metadata)))))))
+
+;;; ------------------------------------------------------------
+;;; The main band
+;;; ------------------------------------------------------------
+
+(defun xlpt--band ()
+  "Return the main-band events in the ring, oldest first."
+  (seq-filter (lambda (event) (equal "main" (aref event 2)))
+              (tuned-perf--events)))
+
+(defun xlpt--band-names ()
+  "Return the names of the main-band events in the ring, oldest first."
+  (mapcar (lambda (event) (aref event 1)) (xlpt--band)))
+
+(defun xlpt--band-of (trace)
+  "Return the main-band events of the parsed TRACE, in file order."
+  (seq-filter (lambda (event) (equal "main" (gethash "cat" event)))
+              (xlpt--events trace)))
+
+(defun xlpt--band-names-of (trace)
+  "Return the names of the main-band events of the parsed TRACE."
+  (mapcar (lambda (event) (gethash "name" event)) (xlpt--band-of trace)))
+
+(ert-deftest tuned-perf-trace-band-shows-one-activity-at-a-time ()
+  "A command is the only slice; the time around it is left blank."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (sit-for 0.01)
+    (let ((this-command 'xlpt--band-command))
+      (run-hooks 'pre-command-hook)
+      (sit-for 0.01)
+      (run-hooks 'post-command-hook))
+    ;; Idle writes no event at all, so it cannot be selected in Perfetto.
+    (should (equal '("xlpt--band-command") (xlpt--band-names)))
+    (should (> tuned-perf--main-idle 10000))
+    (let ((command (car (last (xlpt--band)))))
+      (should (equal "X" (aref command 0)))
+      (should (equal "command" (plist-get (aref command 6) :kind)))
+      (should (>= (aref command 4) 10000))
+      (should (equal "fundamental-mode"
+                     (plist-get (aref command 6) :mode))))
+    (should-not (seq-find (lambda (event) (equal "idle" (aref event 1)))
+                          (tuned-perf--events)))
+    (tuned-perf-trace-stop)))
+
+(ert-deftest tuned-perf-trace-band-slices-never-overlap ()
+  "Slices do not overlap; the hole between them is the idle time."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'xlpt--band-first))
+      (run-hooks 'pre-command-hook)
+      (sit-for 0.01)
+      (run-hooks 'post-command-hook))
+    (sit-for 0.01)
+    (let ((this-command 'xlpt--band-second))
+      (run-hooks 'pre-command-hook)
+      (run-hooks 'post-command-hook))
+    (sit-for 0.01)
+    (let* ((file (tuned-perf-trace-stop))
+           (bands (xlpt--band-of (xlpt--read file))))
+      (should (equal '("xlpt--band-first" "xlpt--band-second")
+                     (mapcar (lambda (event) (gethash "name" event)) bands)))
+      (cl-loop for (first second) on bands
+               while second
+               do (progn
+                    (should (<= (+ (gethash "ts" first) (gethash "dur" first))
+                                (gethash "ts" second)))
+                    ;; The 10 ms between the two commands is a gap, not a slice.
+                    (should (> (- (gethash "ts" second)
+                                  (+ (gethash "ts" first)
+                                     (gethash "dur" first)))
+                               5000)))))))
+
+(ert-deftest tuned-perf-trace-band-suspends-the-caller ()
+  "A timer that runs inside a command is its own slice, then the command resumes."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'xlpt--band-outer))
+      (run-hooks 'pre-command-hook)
+      ;; A timer due in a minute, run by hand: what a timer read inside
+      ;; `accept-process-output' does to a command.
+      (let ((timer (run-at-time 60 nil #'xlpt--timer-ran)))
+        (unwind-protect
+            (timer-event-handler timer)
+          (cancel-timer timer)))
+      (run-hooks 'post-command-hook))
+    (should (equal '("xlpt--band-outer" "xlpt--timer-ran" "xlpt--band-outer")
+                   (xlpt--band-names)))
+    (let ((slices (xlpt--band)))
+      (should (> (aref (nth 1 slices) 4) -1))
+      (should (equal "timer" (plist-get (aref (nth 1 slices) 6) :kind)))
+      (should (equal "command" (plist-get (aref (nth 2 slices) 6) :kind))))
+    (tuned-perf-trace-stop)))
+
+(ert-deftest tuned-perf-trace-band-splits-around-gc ()
+  "A collection interrupts the command on the band, then the command resumes."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'xlpt--band-before-gc))
+      (run-hooks 'pre-command-hook)
+      (garbage-collect)
+      (run-hooks 'post-command-hook))
+    (let ((names (xlpt--band-names)))
+      (should (equal "xlpt--band-before-gc" (car names)))
+      (should (equal "xlpt--band-before-gc" (car (last names))))
+      (should (member "gc" names))
+      (should (seq-find (lambda (event)
+                          (equal "gc" (plist-get (aref event 6) :kind)))
+                        (xlpt--band))))
+    (tuned-perf-trace-stop)))
+
+(defun xlpt--frame-inside-timer ()
+  "Open a redisplay frame, as a timer that shows a posframe does."
+  (run-hook-with-args 'pre-redisplay-functions (selected-window)))
+
+(ert-deftest tuned-perf-trace-band-survives-a-frame-inside-a-timer ()
+  "A redisplay inside a timer does not leave the timer's slice open.
+The frame it opens is cut when the timer ends, and its own later close is
+a no-op, so the timer cannot be resurrected over the idle time after it."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((timer (run-at-time 60 nil #'xlpt--frame-inside-timer)))
+      (unwind-protect (timer-event-handler timer)
+        (cancel-timer timer)))
+    ;; The timer is split around the frame it opened; the frame covers the
+    ;; rest of the timer, and neither is left open after it.
+    (should (equal '("xlpt--frame-inside-timer" "redisplay")
+                   (xlpt--band-names)))
+    (tuned-perf--redisplay-frame-end)
+    (sit-for 0.02)
+    (let* ((file (tuned-perf-trace-stop))
+           (trace (xlpt--read file))
+           (metadata (gethash "metadata" trace)))
+      (should (> (gethash "main-idle-ms" metadata)
+                 (gethash "main-busy-ms" metadata)))
+      (should (string-prefix-p directory file)))))
+
+(ert-deftest tuned-perf-trace-band-survives-a-frame-outliving-its-command ()
+  "A frame still open when its command ends does not stretch the command.
+This is what a command that redisplays inside itself looks like, and what
+used to make one anonymous command cover whole seconds of idle time."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'xlpt--band-owner))
+      (run-hooks 'pre-command-hook)
+      (run-hook-with-args 'pre-redisplay-functions (selected-window))
+      (should tuned-perf--frame)
+      (run-hooks 'post-command-hook)
+      ;; The frame's timer fires only after the command has returned.
+      (tuned-perf--redisplay-frame-end))
+    (sit-for 0.02)
+    (let* ((file (tuned-perf-trace-stop))
+           (trace (xlpt--read file))
+           (metadata (gethash "metadata" trace)))
+      ;; The command is split around the frame, and neither covers the idle
+      ;; time that follows.
+      (should (equal '("xlpt--band-owner" "redisplay")
+                     (xlpt--band-names-of trace)))
+      (should (> (gethash "main-idle-ms" metadata)
+                 (gethash "main-busy-ms" metadata)))
+      (should (string-prefix-p directory file)))))
+
+(ert-deftest tuned-perf-trace-names-why-a-command-is-anonymous ()
+  "A key bound to a lambda says so instead of leaving a bare label."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (let ((this-command (lambda () (interactive))))
+      (run-hooks 'pre-command-hook)
+      (run-hooks 'post-command-hook))
+    (let ((event (xlpt--ring-event "(anonymous command)" "commands")))
+      (should event)
+      (should (equal "lambda" (plist-get (aref event 6) :command-type))))
+    (let ((this-command nil))
+      (run-hooks 'pre-command-hook)
+      (run-hooks 'post-command-hook))
+    (let ((event (xlpt--ring-event "(no command)" "commands")))
+      (should event)
+      (should (equal "none" (plist-get (aref event 6) :command-type))))
+    (tuned-perf-trace-stop)))
+
+(ert-deftest tuned-perf-trace-band-counts-the-tail-when-stopping ()
+  "Stopping closes the last slice and counts the idle tail in the summary."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'xlpt--band-tail))
+      (run-hooks 'pre-command-hook)
+      (sit-for 0.02)
+      (run-hooks 'post-command-hook))
+    (sit-for 0.005)
+    (let* ((file (tuned-perf-trace-stop))
+           (trace (xlpt--read file))
+           (metadata (gethash "metadata" trace))
+           (bands (xlpt--band-of trace))
+           (tail (car (last bands))))
+      (should (equal '("xlpt--band-tail") (xlpt--band-names-of trace)))
+      (should (equal 1 (length bands)))
+      (should-not (gethash "cname" tail))
+      (should (> (gethash "main-busy-ms" metadata) 10))
+      (should (> (gethash "main-idle-ms" metadata) 0))
+      (should (= 1 (gethash "main-blocks" metadata)))
+      (should (equal "xlpt--band-tail"
+                     (gethash "main-longest-block" metadata)))
+      (should (string-prefix-p directory file)))))
+
+(ert-deftest tuned-perf-trace-band-can-be-turned-off ()
+  "Without the `main' category the band writes nothing."
+  (xlpt--with-recording directory
+    (let ((tuned-perf-trace-categories '(commands)))
+      (tuned-perf-trace-start)
+      (let ((this-command 'xlpt--band-off))
+        (run-hooks 'pre-command-hook)
+        (run-hooks 'post-command-hook))
+      (sit-for 0.01)
+      (let ((file (tuned-perf-trace-stop)))
+        (should-not (xlpt--band-of (xlpt--read file)))))))
+
 ;;; ============================================================
 ;;; tuned-async and user-named functions
 ;;; ============================================================
@@ -568,7 +816,7 @@ FIELD values are compared with `equal'."
     (tuned-perf-trace-start)
     (tuned-perf-trace-function 'xlpt--boom)
     (should-error (xlpt--boom) :type 'error)
-    (let ((event (xlpt--ring-event "xlpt--boom")))
+    (let ((event (xlpt--ring-event "xlpt--boom" "functions")))
       (should event)
       (should (>= (aref event 4) 0))
       (should (equal "functions" (aref event 2))))
@@ -603,8 +851,8 @@ FIELD values are compared with `equal'."
     (tuned-perf-trace-start)
     (tuned-perf-with-span "span ok" (ignore))
     (should-error (xlpt--span-error) :type 'error)
-    (let ((ok (xlpt--ring-event "span ok"))
-          (bad (xlpt--ring-event "span error")))
+    (let ((ok (xlpt--ring-event "span ok" "functions"))
+          (bad (xlpt--ring-event "span error" "functions")))
       (should ok)
       (should (equal "functions" (aref ok 2)))
       (should (>= (aref ok 4) 0))
@@ -645,7 +893,10 @@ FIELD values are compared with `equal'."
 (ert-deftest tuned-perf-trace-ring-keeps-the-newest-events ()
   "A ring of 10 keeps the last 10 of 25 events and counts 15 dropped."
   (xlpt--with-recording directory
-    (let ((tuned-perf-trace-ring-size 10))
+    ;; Only the ring is under test: no instrumentation, so a collection or a
+    ;; redisplay during the recording cannot add an event of its own.
+    (let ((tuned-perf-trace-ring-size 10)
+          (tuned-perf-trace-categories '(functions)))
       (tuned-perf-trace-start)
       (dotimes (index 25)
         (tuned-perf--record "X" (format "event-%d" index)

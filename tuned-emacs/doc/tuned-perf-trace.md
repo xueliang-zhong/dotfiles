@@ -1,10 +1,12 @@
 # tuned-perf-trace: a Perfetto timeline of the Emacs Lisp layer
 
-Status: implemented (2026-11-25); redisplay frames added (2026-11-28). Implementation notes are in [`tuned-perf-trace-prompt.md`](tuned-perf-trace-prompt.md).
+Status: implemented (2026-11-25); redisplay frames added (2026-11-28); the main band added (2026-11-29). Implementation notes are in [`tuned-perf-trace-prompt.md`](tuned-perf-trace-prompt.md).
 
 ## In one sentence
 
 Record what Emacs does at the Lisp level over a period of time: commands, timers, process callbacks, asynchronous tasks from tuned-async, garbage collection, font-lock, redisplay frames with jank, and any functions you name. The result is a Chrome JSON trace file. Open it at [ui.perfetto.dev](https://ui.perfetto.dev) to see the timeline and where the time went.
+
+**Read the `main` track first.** Emacs Lisp is single-threaded, so one track can say what held the main thread at every instant: a command, a timer, a process callback, a redisplay frame, a collection, or idle while Emacs waited for input. That is the equivalent of the CPU rows in a systrace and the answer to "what did the user actually feel". Every other track explains a slice of it.
 
 **Motivation.** During a slow Chinese input-method session, guessing and batch measurements found that every commit ran an `ispell-completion-at-point` for about 230 ms. A timeline shows that directly.
 
@@ -48,7 +50,7 @@ File: `tuned-emacs/lisp/tuned-perf-trace.el`. Feature `tuned-perf-trace`. Public
 | `tuned-perf-trace-function` (a Lisp function, not a command) | Trace one function during this recording (`:around` advice). It can be registered before recording starts; it takes effect when recording starts. It does not appear in the command palette. |
 | `tuned-perf-untrace-function` (a Lisp function) | Stop tracing a function. |
 | `tuned-perf-trace-mark` | Ask for some text and add an instant marker to the timeline, for example "start typing Chinese". |
-| `tuned-perf-trace-open` | Open ui.perfetto.dev with `browse-url`, and show the most recent trace file in the system file manager, so it can be dragged into the page. |
+| `tuned-perf-trace-browse` | Open ui.perfetto.dev in the browser and show the trace files in a Dired buffer, so the newest can be dragged into the page. It does not open a trace inside Emacs, and the file stays on the machine. |
 
 ### Macro for code
 
@@ -62,7 +64,7 @@ When not recording, this costs one variable check and then runs BODY. When recor
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `tuned-perf-trace-categories` | all | Categories to record: `commands`, `keys`, `timers`, `processes`, `tuned-async`, `gc`, `redisplay`, `functions`, `modes`, `completion`, `input`, `files`, `counters`. |
+| `tuned-perf-trace-categories` | all | Categories to record: `main`, `commands`, `keys`, `timers`, `processes`, `tuned-async`, `gc`, `redisplay`, `functions`, `modes`, `completion`, `input`, `files`, `counters`. |
 | `tuned-perf-trace-ring-size` | 100000 | Number of events the ring buffer holds. |
 | `tuned-perf-trace-max-seconds` | 120 | Maximum recording length. Stops and writes the file when reached. |
 | `tuned-perf-trace-directory` | `traces/` in the tuned-emacs checkout | Output directory, created if missing. Keeping it in the checkout makes a trace easy to open and attach to a report; set it elsewhere (for example `traces/` under `user-emacs-directory`) to keep `git status` clean. |
@@ -70,6 +72,7 @@ When not recording, this costs one variable check and then runs BODY. When recor
 | `tuned-perf-trace-process-scan-interval` | 0.5 | Seconds between scans for new processes during recording (see "Processes"). |
 | `tuned-perf-trace-frame-budget` | 0.0167 | Budget of one redisplay frame in seconds. A longer frame is marked `jank`, like a missed vsync (see "Redisplay"). |
 | `tuned-perf-trace-frame-min-interval` | 0.008 | Shortest gap between two recorded frames. Faster redisplays are coalesced into the next recorded frame; a janky frame is always recorded. 0 records every redisplay. |
+| `tuned-perf-trace-frame-echo-suppression` | t | Discard the redisplay that a frame's own zero-delay timer causes, instead of measuring it as another frame (see "Redisplay"). Without it a recording spends its time in a redisplay loop of its own making. |
 | `tuned-perf-trace-redisplay-detail` | t | Record one marker per redisplayed window and a span for each Lisp phase inside redisplay. When nil, only the frame span remains. |
 
 ### Recording indicator
@@ -104,6 +107,7 @@ Chrome JSON trace format (Trace Event Format), which Perfetto UI reads natively.
 | 9 | completion | `completion-at-point`, vertico and tuned-completion |
 | 10 | files | `find-file`, `save-buffer` and the save hooks |
 | 11 | input | pyim, the Chinese input method |
+| 12 | main | One slice at a time: what holds the main thread. Idle draws nothing (see "The main band") |
 
 Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows on their own async tracks. Counters use `C` events, one counter track each.
 
@@ -113,6 +117,8 @@ Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows 
 {"name":"thread_name","ph":"M","pid":123,"tid":1,"args":{"name":"commands"}}
 {"name":"self-insert-command","cat":"commands","ph":"X","ts":1200,"dur":85,"pid":123,"tid":1,
  "args":{"buffer":"notes.org","mode":"org-mode"}}
+{"name":"self-insert-command","cat":"main","ph":"X","ts":1200,"dur":99,"pid":123,"tid":12,
+ "args":{"kind":"command","mode":"org-mode","buffer":"notes.org","command-type":"symbol"}}
 {"name":"git status","cat":"tuned-async","ph":"b","id":"tuned-async-7","ts":3000,"pid":123,"tid":3}
 {"name":"git status","cat":"tuned-async","ph":"e","id":"tuned-async-7","ts":41000,"pid":123,"tid":3,
  "args":{"exit":0,"bytes":5120}}
@@ -120,6 +126,10 @@ Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows 
  "args":{"windows":2,"fontified":830,"jank":true,"interval-ms":16.7,
          "key-latency-ms":21.3,"command-latency-ms":22.1,"after-command-ms":1.4,
          "resized":true,"buffer":"notes.org","mode":"org-mode"}}
+{"name":"redisplay","cat":"main","ph":"X","ts":42000,"dur":20000,"pid":123,"tid":12,"cname":"bad",
+ "args":{"kind":"frame","windows":2,"jank":true,"visible-ms":36.4}}
+{"name":"gc","cat":"main","ph":"X","ts":62000,"dur":171000,"pid":123,"tid":12,"cname":"olive",
+ "args":{"kind":"gc","gcs-done":57}}
 {"name":"redisplay frame","ph":"C","ts":62000,"pid":123,
  "args":{"ms":20.0,"interval-ms":16.7,"windows":2}}
 {"name":"^","cat":"redisplay","ph":"i","s":"t","ts":42000,"pid":123,"tid":5,
@@ -127,9 +137,67 @@ Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows 
 {"name":"start typing Chinese","cat":"marks","ph":"i","s":"t","ts":60000,"pid":123,"tid":7}
 ```
 
+`cname` is a Chrome trace colour name. Perfetto draws `olive` for collections and `bad` (red) for a frame that missed its budget. There is no event for idle time: the gap between two slices is the idle time, and nothing in it can be selected.
+
 ## Event sources
 
 For each source: the mechanism, the events it produces, the arguments recorded, and what to watch for.
+
+### The main band (`main`)
+
+Emacs Lisp is single-threaded. At any instant the main thread runs exactly
+one thing, so one track can render it without overlaps:
+
+- **Slices.** `pre-command-hook` opens a slice named after the command;
+  `post-command-hook` closes it. `timer-event-handler` opens one named after
+  the timer function. A process filter or sentinel opens one named
+  `filter <process>` or `sentinel <process>`. A redisplay frame opens
+  `redisplay`. A collection is spliced in as `gc`.
+- **One at a time.** If an activity starts inside another (a timer read
+  through `accept-process-output` inside a command, a process callback, a
+  collection, or one of the spans the tracer already times: `save-buffer`,
+  `find-file`, `completion-at-point`, a user-named function, the input
+  method), the outer slice is closed and resumed after the inner one ends.
+  The outer activity therefore appears as two slices around the interruption,
+  and its total time stays correct. Slices never overlap. A command that
+  spends 340 ms saving therefore reads `evil-write | save-buffer |
+  evil-write`.
+- **Ends out of order.** A redisplay frame ends when its timer runs, which
+  is after the command that caused the redisplay has returned, so a close can
+  arrive late, or for a slice that has already ended. Slices are matched by
+  identity, not by name: an activity that ends while something it started is
+  still open closes at the start of that inner slice, which is written up to
+  the instant it was cut, and the rest is dropped rather than counted twice.
+  That is why a trace of an idle Emacs is a blank row, instead of minutes
+  charged to whichever timer ran last.
+- **Idle is blank.** Nothing is written while Emacs waits for input, so a
+  gap between two slices is idle time. A trace therefore shows only the work:
+  the empty stretches cannot be selected, clicked or mistaken for an
+  activity, and a busy minute is a minute of visible slices. The gaps are
+  added up as `main-idle-ms`.
+- **Arguments.** `kind` is `command`, `timer`, `process`, `frame`, `gc`, or
+  the family of a span that split an activity (`span`, `file`, `completion`).
+  Commands carry `mode`, `buffer` and `command-type`; timers carry `idle`;
+  frames carry `windows`, `jank`, `coalesced` and `visible-ms`.
+- **Anonymous commands.** A key bound to a lambda instead of a command symbol
+  makes `this-command` that closure, and the slice is named `(anonymous
+  command)` with `command-type` `lambda`; when the command loop ran something
+  with no command object it is `(no command)` with `command-type` `none`. A
+  count of such slices is a count of keys bound to lambdas, not a tracer
+  failure; `tuned-home--open-nth` binds the home screen's digits that way.
+- **What the user perceives.** `visible-ms` on a frame is the time from the
+  last recorded special key (or from the command's start when no key was
+  recorded) to the end of that frame: the keystroke-to-pixels figure that
+  matches what the user feels. A redisplay too fast to be recorded is left
+  out of the band as well, so the band only shows time the user could see.
+- **Summary.** The metadata records `main-busy-ms`, `main-idle-ms` (the sum
+  of the gaps), `main-blocks` (number of activity slices),
+  `main-longest-block-ms` and `main-longest-block`.
+- **Watch for.** Reading the band answers "was Emacs busy, or was it
+  waiting?" without arithmetic. A band with one long slice in a mostly empty
+  row means the cost was in that command; a row that is filled from end to
+  end with short slices means something is waking Emacs up constantly, and
+  the timers track says what.
 
 ### 1. Commands (`commands`)
 
@@ -177,6 +245,7 @@ For each source: the mechanism, the events it produces, the arguments recorded, 
 Emacs has no post-redisplay hook. The track therefore builds the closest thing Lisp can observe: one span per **frame**, the windows that frame repainted, the Lisp **phases** inside it, the fontification it caused, the input latency that led to it, and whether it missed its budget.
 
 - **Frame span.** `pre-redisplay-functions` runs in each window just before that window is redisplayed. The first call of a redisplay opens a frame and schedules a zero-delay timer. The timer runs as soon as redisplay returns to the command loop and closes the frame. The `X` span `redisplay frame` therefore covers the Lisp hooks plus the C drawing in between. Windows that Emacs redisplays more than once in one pass are counted once.
+- **Echo suppression.** Emacs redisplays after every timer runs, so that zero-delay timer causes one more redisplay, which would open another frame, which would park another timer: a recording would chase its own tail at thousands of frames per second, and the frames it measured would be its own work. With `tuned-perf-trace-frame-echo-suppression` (default t) the first redisplay after the timer is therefore discarded, and its count goes to `redisplay-echo-frames` in the metadata. Any command, timer or process callback clears the flag, so the frame that follows real work is measured normally. With the flag on, an idle Emacs records no frames at all; the whole `frames` count of a trace is work the user caused. Set it to nil only to study the tracer itself.
 - **Sampling.** A program that calls `redisplay` in a loop (an asynchronous completion UI, for example) can produce thousands of frames per second. Frames closer than `tuned-perf-trace-frame-min-interval` (default 8 ms, 125 Hz) are coalesced: their window markers, phase spans and font-lock spans are discarded and only the next recorded frame is written, with `coalesced` naming how many fast frames it stands for. A janky frame is always recorded, and the first frame after a gap is always recorded.
 - **Frame arguments.**
   - `windows`: number of distinct windows repainted.
@@ -193,8 +262,8 @@ Emacs has no post-redisplay hook. The track therefore builds the closest thing L
 - **Per-window markers.** With `tuned-perf-trace-redisplay-detail` (default t), every redisplayed window gets one instant `redisplay <buffer>` per recorded frame, with `buffer`, `mode`, `selected`, `width` and `height`. This is the closest analogue of a SurfaceFlinger layer. Markers are held in memory until the frame is chosen for recording, so a coalesced frame writes none.
 - **Lisp phase spans.** Also with detail, first and last functions bracket the global value of each redisplay hook: `window-state-change-functions`, `window-size-change-functions`, `window-buffer-change-functions`, `window-scroll-functions` and `window-state-change-hook`. Buffer-local values, if a buffer has any, run before the bracket, so the span covers the global part; the phase flag still says that the hook ran. The resulting spans are named after the hook and carry the buffer and mode when a window is known. They are kept until the frame is recorded, so a coalesced frame writes none. They are the parts of a redisplay that Lisp can time; the C layout and drawing remain the gap inside the frame.
 - **Fontification.** `:around` advice on `jit-lock-function` records one `X` event per fontification, with buffer, file, mode and character count. The span is held until the frame is recorded, and the character counts are added to the open frame's `fontified`.
-- **Summary.** The trace metadata records `redisplay-frames` (all frames seen), `redisplay-recorded-frames`, `redisplay-coalesced-frames`, `redisplay-jank-frames` and `redisplay-max-frame-ms`.
-- **Watch for.** A redisplay triggered inside a command (an explicit `(redisplay)`, for example) is measured until the command loop resumes, so it may include the rest of that command. The frame end is the command loop, not the compositor: there is no vsync or presentation feedback in Lisp.
+- **Summary.** The trace metadata records `redisplay-frames` (all frames seen), `redisplay-recorded-frames`, `redisplay-coalesced-frames`, `redisplay-jank-frames`, `redisplay-echo-frames` (redisplays discarded as the tracer's own echo) and `redisplay-max-frame-ms`.
+- **Watch for.** A redisplay triggered inside a command (an explicit `(redisplay)`, for example) is measured until the command loop resumes, so it may include the rest of that command. The frame end is the command loop, not the compositor: there is no vsync or presentation feedback in Lisp. A frame that is still open while a timer runs is charged that timer's time, so a long timer shows up as a janky frame too; the main band separates the two.
 
 ### 7. Functions the user names (`functions`)
 
@@ -277,11 +346,12 @@ Each probe registers itself with `tuned-perf-define-probe` (feature, category, i
 **Stop** (idempotent, inside `unwind-protect`, so instrumentation is always removed):
 
 1. Close a redisplay frame that is still open, marking it `cut`.
-2. Remove everything in the "installed" list, in reverse order: hooks, advice, process-function wrappers and timers.
-3. Add an `e` event for each unfinished tuned-async id.
-4. Turn off the mode-line indicator.
-5. Convert the buffer to JSON (`json-serialize`) and write the file.
-6. Show the path and the event count in the echo area, and return the path.
+2. Close the main band's last slice and count the idle tail.
+3. Remove everything in the "installed" list, in reverse order: hooks, advice, process-function wrappers and timers.
+4. Add an `e` event for each unfinished tuned-async id.
+5. Turn off the mode-line indicator.
+6. Convert the buffer to JSON (`json-serialize`) and write the file.
+7. Show the path and the event count in the echo area, and return the path.
 
 **Other cases.**
 
@@ -309,7 +379,11 @@ When the main Emacs starts recording, it writes a marker file `tuned-perf-marker
 - Target: no more than 5 µs per recorded event (Apple Silicon). Typing should not feel any difference.
 - Method: trace an empty function, call it 100,000 times, and compare the time with and without tracing. The command `tuned-perf-trace-benchmark` was removed (it existed only for one-off measurement, so it is not kept). Tests do not assert timings, to avoid flakiness on slow machines.
 - Measured (2026-11-25, Emacs 31.1 `aarch64-apple-darwin23.6.0`, `emacs --batch`, 100,000 calls, three runs): **about 3.2 µs per call when byte-compiled**, which meets the 5 µs target. Loading the `.el` source directly costs about 7.1 µs per call, because the recording path itself runs interpreted. A normal install compiles through `compile-lisp` into `.elc`, so 3.2 µs is the figure for run time. Commands and timer events are recorded once each, so this figure is not multiplied for them, and it is not noticeable when typing. The test only prints this number and does not assert it.
-- Redisplay instrumentation costs one zero-delay timer per redisplay, plus one frame span and (with `counters`) one counter event per **recorded** frame. Window markers, phase spans and font-lock spans are held in memory and written only for recorded frames. Sampling at `tuned-perf-trace-frame-min-interval` bounds the event rate, so a redisplay loop cannot fill the ring buffer in seconds.
+- Redisplay instrumentation costs one zero-delay timer per redisplay, plus one frame span and (with `counters`) one counter event per **recorded** frame. The echo redisplay that timer causes is discarded rather than measured, so the tracer cannot drive itself into a redisplay loop: an idle Emacs records no frames, and 3 s of "type, wait 30 ms, repeat" records 82 frames (measured in a terminal Emacs 31.1). Window markers, phase spans and font-lock spans are held in memory and written only for recorded frames. Sampling at `tuned-perf-trace-frame-min-interval` bounds the event rate further, so a program that redisplays in a loop cannot fill the ring buffer in seconds.
+- The main band writes one event per activity, and none for idle: a command
+  and its redisplay are two events, and the wait after them is nothing. A
+  recording of ordinary typing is therefore dominated by its commands, not by
+  the band.
 
 ## Privacy and security
 
@@ -352,11 +426,16 @@ ERT. Every test runs in a temporary directory and confirms at the end that no in
 19. **Latency.** After a key, a command and a post-command, the next frame carries `key-latency-ms`, `command-latency-ms` and `after-command-ms`.
 20. **No memory counters.** A GC and a scan write no `memory` or `counters` event.
 21. **Coalescing.** With a 50 ms minimum interval, three fast frames are merged into the next recorded one; their window markers and phase spans are discarded; the recorded frame says `coalesced 3`; and the metadata counts recorded and coalesced frames.
+22. **Echo suppression.** After a frame timer closes a frame, a redisplay with no command, timer or process callback in between opens no frame and is counted in `redisplay-echo-frames`. A command clears the flag and the frame after it is recorded. The flag does not need a timer of the test's own.
+23. **Main band, one activity.** A command writes one slice named after it, with `kind` `command`; the time around it writes nothing and is counted as `main-idle-ms`.
+24. **Main band, nesting.** A timer run inside a command splits the command: the band reads command, timer, command, and the second command slice carries the time after the timer.
+25. **Main band, collection.** A `garbage-collect` inside a command writes an `gc` slice between two command slices.
+26. **Main band, no overlap and summary.** Slices never overlap, and the hole between two of them is the idle time; stopping closes the last slice and counts the tail; the metadata has `main-busy-ms`, `main-idle-ms`, `main-blocks` and the longest block. With `main` removed from `tuned-perf-trace-categories` the band is empty.
 
 ## Acceptance criteria
 
 - `bash tuned-emacs/bin/tuned test` passes completely, including the new test.
-- In a real GUI Emacs, record 10 seconds while typing, switching buffers and opening an tuned-dired preview. The file opens in ui.perfetto.dev, and shows tracks for commands, timers, GC, tuned-async, redisplay frames with jank, and font-lock.
+- In a real GUI Emacs, record 10 seconds while typing, switching buffers and opening an tuned-dired preview. The file opens in ui.perfetto.dev, and shows the main band, and tracks for commands, timers, GC, tuned-async, redisplay frames with jank, and font-lock.
 - Not recording: no tracer function remains in the global hooks, and `advice-member-p` is nil for every tracer advice.
 
 ## Possible future work
@@ -373,3 +452,7 @@ ERT. Every test runs in a temporary directory and confirms at the end that no in
 - Frames closer than `tuned-perf-trace-frame-min-interval` are coalesced. Their individual durations are not in the trace; the next recorded frame says how many were merged. Set the interval to 0 to see every redisplay, at the risk of filling the ring buffer during a redisplay loop.
 - For processes that are not tuned-async, output in the first `tuned-perf-trace-process-scan-interval` seconds after creation may be missed.
 - During a recursive edit (for example, running a command inside the minibuffer), the span of the outer command is discarded rather than shown nested.
+- Idle has no event on the main band, so its total is only in the metadata;
+  scrolling the timeline cannot tell a long wait from a hole in the data.
+- The main band shows top-level activities plus the spans the tracer already times (`save-buffer`, `find-file`, `completion-at-point`, user-named functions, the input method); a function nobody registered is not split out. It cannot see time Emacs spends inside C, and a command that sleeps (`sit-for`, `sleep-for`, waiting for a process by hand) holds the band for the whole wait, which is right for the user but hides that the Lisp was not running.
+- A redisplay that follows no command, timer or process callback at all is treated as the tracer's own echo and dropped. In practice every redisplay follows one of those three, but a redisplay caused by something the tracer cannot see would be missed.

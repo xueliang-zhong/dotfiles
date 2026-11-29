@@ -25,6 +25,15 @@
 ;; coalesced, so a program that calls `redisplay' in a loop cannot flood the
 ;; ring buffer.
 ;;
+;; Read the `main' track first.  Emacs Lisp runs one thing at a time, so that
+;; track shows at most one slice at any instant: the command, timer, process
+;; callback, redisplay frame or garbage collection that holds the main
+;; thread.  Idle time is not drawn at all, so the empty stretches are the
+;; moments Emacs was waiting for input and the slices are the work; the total
+;; gap is `main-idle-ms' in the metadata.  It is the equivalent of the CPU
+;; rows in a systrace: the other tracks tell you where the time went, this
+;; one tells you whether the user was waiting for Emacs or for himself.
+;;
 ;; Nothing is recorded outside a recording: hooks, advice, process function
 ;; wrappers and timers exist only between `tuned-perf-trace-start' and
 ;; `tuned-perf-trace-stop'.  No C primitive is advised, because native-comp
@@ -68,15 +77,17 @@
   :prefix "tuned-perf-")
 
 (defcustom tuned-perf-trace-categories
-  '(commands keys timers processes tuned-async gc redisplay functions modes
-    completion input files counters)
+  '(main commands keys timers processes tuned-async gc redisplay functions
+    modes completion input files counters)
   "Categories of events a recording collects.
+`main' is the band that shows what holds the main thread, one slice at a
+time; it is the track to read first, and the gaps in it are the idle time.
 `marks' is not here: `tuned-perf-trace-mark' always records, because you
 asked for that mark explicitly."
-  :type '(set (const commands) (const timers) (const processes)
-              (const tuned-async) (const gc) (const redisplay)
-              (const functions) (const modes) (const completion)
-              (const input) (const files)
+  :type '(set (const main) (const commands) (const keys) (const timers)
+              (const processes) (const tuned-async) (const gc)
+              (const redisplay) (const functions) (const modes)
+              (const completion) (const input) (const files)
               (const counters))
   :group 'tuned-perf)
 
@@ -161,6 +172,18 @@ default 0.008 is 125 frames per second, enough for a 120 Hz display."
   :type 'number
   :group 'tuned-perf)
 
+(defcustom tuned-perf-trace-frame-echo-suppression t
+  "Whether to discard the redisplay that a recorded frame itself causes.
+Emacs redisplays after any timer runs.  The zero-delay timer that closes a
+frame therefore causes one more redisplay, which would open another frame
+and schedule another timer: a recording would spend its time in a
+redisplay loop of its own making instead of watching yours.  With this on,
+that one echo redisplay is ignored until a command, a timer or a process
+callback runs again.  Set it to nil to measure every redisplay, including
+the tracer's."
+  :type 'boolean
+  :group 'tuned-perf)
+
 ;;; ============================================================
 ;;; Recording state
 ;;; ============================================================
@@ -176,7 +199,8 @@ default 0.008 is 125 frames per second, enough for a 120 Hz display."
     (8 . "modes")
     (9 . "completion")
     (10 . "files")
-    (11 . "input"))
+    (11 . "input")
+    (12 . "main"))
   "Track number and name, as written into the trace metadata.")
 
 (defvar tuned-perf--recording nil
@@ -223,6 +247,9 @@ default 0.008 is 125 frames per second, enough for a 120 Hz display."
 
 (defvar tuned-perf--command-mode nil
   "Major mode of the command being measured, or nil.")
+
+(defvar tuned-perf--command-type nil
+  "What kind of command object is being measured: `symbol', `lambda' or `none'.")
 
 (defvar tuned-perf--gc-elapsed 0
   "Value of `gc-elapsed' when the recording started.")
@@ -295,11 +322,18 @@ sentence added to the generated docstring."
        (if (or (not tuned-perf--recording) tuned-perf--inside ,skip-form)
            ,call
          (let ((start (tuned-perf--elapsed)))
-           (unwind-protect
-               ,call
-             (tuned-perf--record
-              "X" ,name-form ,category start
-              (- (tuned-perf--elapsed) start) ,track ,args-form)))))))
+           ;; A timed span is real activity: it belongs on the band, and the
+           ;; redisplay after it is the user's, not the tracer's echo.
+           (setq tuned-perf--frame-echo nil)
+           (let ((slice (tuned-perf--main-push ,name-form (list :kind "span"))))
+             (unwind-protect
+                 ,call
+               (let ((band-name ,name-form)
+                     (band-args ,args-form))
+                 (tuned-perf--main-close slice band-name band-args)
+                 (tuned-perf--record
+                  "X" band-name ,category start
+                  (- (tuned-perf--elapsed) start) ,track band-args)))))))))
 
 (defvar tuned-perf--function-origins (make-hash-table :test #'eq)
   "Map from an advised function object to the symbol that owns it.")
@@ -330,7 +364,7 @@ events.  The phase flags say which Lisp redisplay hooks ran in this frame."
   start interval key-latency command-latency after-command
   windows seen pre-seen spans fontified
   scroll resize state buffer-change
-  selected-buffer selected-mode)
+  selected-buffer selected-mode main)
 
 (defvar tuned-perf--frame nil
   "The open redisplay frame, or nil when none is open.")
@@ -373,6 +407,54 @@ events.  The phase flags say which Lisp redisplay hooks ran in this frame."
 
 (defvar tuned-perf--coalesced-count 0
   "Number of redisplay frames coalesced away in the current recording.")
+
+;;; ------------------------------------------------------------
+;;; Main band state
+;;; ------------------------------------------------------------
+
+(defvar tuned-perf--main-active nil
+  "The slice running on the main band, or nil.
+A slice is a mutable vector [NAME ARGS START]; the vector is also the
+identity token that `tuned-perf--main-close' takes, so resuming a slice
+keeps its token valid.")
+
+(defvar tuned-perf--main-command nil
+  "The main-band slice of the command that is running, or nil.")
+
+(defvar tuned-perf--main-spine nil
+  "Activities the main band is inside of, most recent first.
+A timer or a process callback can run inside a command.  The command is
+suspended and resumed, so the band still shows one slice at a time.")
+
+(defvar tuned-perf--main-empty-at nil
+  "Elapsed time at which the main band last fell idle, or nil.")
+
+(defvar tuned-perf--main-busy 0
+  "Microseconds the main band has spent running, in this recording.")
+
+(defvar tuned-perf--main-idle 0
+  "Microseconds the main band spent with nothing running, in this recording.
+Idle is not written as an event: it is the empty space between two slices,
+so it cannot be selected or clicked in the timeline.")
+
+(defvar tuned-perf--main-blocks 0
+  "Number of activity slices written to the main band.")
+
+(defvar tuned-perf--main-longest 0
+  "Longest activity slice on the main band, in microseconds.")
+
+(defvar tuned-perf--main-longest-name nil
+  "Name of the longest activity slice on the main band, or nil.")
+
+(defvar tuned-perf--frame-echo nil
+  "Non-nil when the next redisplay is the one a frame timer caused.
+Emacs redisplays after every timer; closing a frame parks a zero-delay
+timer, so without this a recording would chase its own tail.  The flag is
+cleared by the next command, timer or process callback, which is what a
+real frame follows.")
+
+(defvar tuned-perf--echo-count 0
+  "Number of redisplays discarded because a frame timer caused them.")
 
 ;;; ============================================================
 ;;; Time, events and the ring
@@ -426,22 +508,39 @@ event cannot recursively record another."
 ;;; JSON output
 ;;; ============================================================
 
+(defun tuned-perf--plist-without (key plist)
+  "Return a copy of PLIST without KEY."
+  (let (result)
+    (while plist
+      (unless (eq (car plist) key)
+        (push (car plist) result)
+        (push (cadr plist) result))
+      (setq plist (cddr plist)))
+    (nreverse result)))
+
 (defun tuned-perf--event-json (event)
   "Return EVENT, a vector from the ring, as a JSON-ready plist."
-  (let ((ph (aref event 0))
-        (name (aref event 1))
-        (cat (aref event 2))
-        (ts (aref event 3))
-        (dur (aref event 4))
-        (tid (aref event 5))
-        (args (aref event 6))
-        (id (aref event 7)))
+  (let* ((ph (aref event 0))
+         (name (aref event 1))
+         (cat (aref event 2))
+         (ts (aref event 3))
+         (dur (aref event 4))
+         (tid (aref event 5))
+         (all-args (aref event 6))
+         (id (aref event 7))
+         ;; `cname' is an event field, not an argument; a slice may set it
+         ;; through its args to get a colour in Perfetto.
+         (cname (plist-get all-args :cname))
+         (args (if cname
+                   (tuned-perf--plist-without :cname all-args)
+                 all-args)))
     (append
      (list :name name :ph ph :ts ts :pid (emacs-pid))
      (when cat (list :cat cat))
      (when (equal ph "X") (list :dur (or dur 0)))
      (when tid (list :tid tid))
      (when id (list :id id))
+     (when cname (list :cname cname))
      ;; Instant events default to thread scope in Perfetto when `s' is
      ;; omitted; writing it keeps the event format explicit.
      (when (equal ph "i") (list :s "t"))
@@ -463,8 +562,15 @@ event cannot recursively record another."
                            :redisplay-coalesced-frames
                            tuned-perf--coalesced-count
                            :redisplay-jank-frames tuned-perf--jank-count
+                           :redisplay-echo-frames tuned-perf--echo-count
                            :redisplay-max-frame-ms
-                           (tuned-perf--ms tuned-perf--frame-max))))))
+                           (tuned-perf--ms tuned-perf--frame-max)
+                           :main-busy-ms (tuned-perf--ms tuned-perf--main-busy)
+                           :main-idle-ms (tuned-perf--ms tuned-perf--main-idle)
+                           :main-blocks tuned-perf--main-blocks
+                           :main-longest-block-ms
+                           (tuned-perf--ms tuned-perf--main-longest)
+                           :main-longest-block tuned-perf--main-longest-name)))))
 
 (defun tuned-perf--trace-directory ()
   "Return the trace directory, as a directory name."
@@ -570,15 +676,36 @@ the trace holds no typed text."
     ;; span that never ended; the old start is dropped rather than used.
     (setq tuned-perf--command-start (tuned-perf--elapsed)
           tuned-perf--last-command-start tuned-perf--command-start
+          ;; A key can be bound to a lambda instead of a command symbol, and
+          ;; `this-command' is then that closure, not a name.  Say so, so a
+          ;; trace that shows `(anonymous command)' can be read as "something
+          ;; in my keymaps is a lambda" rather than as a tracer failure.
+          ;; `nil' is a symbol, so test it first: a nil `this-command' means
+          ;; the command loop ran something the keymaps did not name.
+          tuned-perf--command-type
+          (cond ((null this-command) "none")
+                ((symbolp this-command) "symbol")
+                (t "lambda"))
           tuned-perf--command-name
-          (if (symbolp this-command)
-              (symbol-name this-command)
-            "(anonymous command)")
+          (pcase tuned-perf--command-type
+            ("symbol" (symbol-name this-command))
+            ("none" "(no command)")
+            (_ "(anonymous command)"))
           tuned-perf--command-buffer
           (and tuned-perf-trace-record-names (buffer-name))
           tuned-perf--command-file
           (and tuned-perf-trace-record-names (buffer-file-name))
-          tuned-perf--command-mode (symbol-name major-mode))))
+          tuned-perf--command-mode (symbol-name major-mode)
+          ;; The redisplay this command ends with is the user's, not an echo.
+          tuned-perf--frame-echo nil)
+    (setq tuned-perf--main-command
+          (tuned-perf--main-push
+           tuned-perf--command-name
+           (append (list :kind "command"
+                         :mode tuned-perf--command-mode
+                         :command-type tuned-perf--command-type)
+                   (when tuned-perf--command-buffer
+                     (list :buffer tuned-perf--command-buffer)))))))
 
 (defun tuned-perf--post-command ()
   "Record the duration of the command that just ran."
@@ -589,12 +716,16 @@ the trace holds no typed text."
           (name tuned-perf--command-name)
           (buffer tuned-perf--command-buffer)
           (file tuned-perf--command-file)
-          (mode tuned-perf--command-mode))
+          (mode tuned-perf--command-mode)
+          (type tuned-perf--command-type))
       (setq tuned-perf--last-command-end (tuned-perf--elapsed)
             tuned-perf--command-start nil)
+      (tuned-perf--main-close tuned-perf--main-command)
+      (setq tuned-perf--main-command nil)
       (tuned-perf--record
        "X" name "commands" start (- (tuned-perf--elapsed) start) 1
        (append (list :mode mode)
+               (when type (list :command-type type))
                (when buffer (list :buffer buffer))
                (when file (list :file file)))))))
 
@@ -614,34 +745,56 @@ the trace holds no typed text."
             tuned-perf--inside
             (tuned-perf--own-function-p function))
         (apply original timer args)
-      (let ((start (tuned-perf--elapsed)))
-        (unwind-protect
-            (apply original timer args)
-          (tuned-perf--record
-           "X"
-           (if (symbolp function)
-               (symbol-name function)
-             "(anonymous timer)")
-           "timers" start (- (tuned-perf--elapsed) start) 2
-           (list :idle (if (timer--idle-delay timer) t :false))))))))
+      (let ((start (tuned-perf--elapsed))
+            (name (if (symbolp function)
+                      (symbol-name function)
+                    "(anonymous timer)"))
+            (idle (if (timer--idle-delay timer) t :false)))
+        (setq tuned-perf--frame-echo nil)
+        (let ((slice (tuned-perf--main-push name
+                                            (list :kind "timer" :idle idle))))
+          (unwind-protect
+              (apply original timer args)
+            (tuned-perf--main-close slice)
+            (tuned-perf--record
+             "X" name "timers" start (- (tuned-perf--elapsed) start) 2
+             (list :idle idle))))))))
 
 ;;; ============================================================
 ;;; Processes
 ;;; ============================================================
 
-(tuned-perf-define-span-advice tuned-perf--process-filter-around
-  process-filter (process chunk) (funcall original process chunk)
-  "processes" 3
-  (format "filter %s" (process-name process))
-  (list :bytes (string-bytes chunk))
-  nil "It records the bytes the filter received.")
+(defun tuned-perf--process-filter-around (original process chunk)
+  "Record the span of `process-filter' around ORIGINAL for PROCESS and CHUNK.
+It records the bytes the filter received."
+  (if (or (not tuned-perf--recording) tuned-perf--inside)
+      (funcall original process chunk)
+    (let ((start (tuned-perf--elapsed))
+          (name (format "filter %s" (process-name process))))
+      (setq tuned-perf--frame-echo nil)
+      (let ((slice (tuned-perf--main-push name (list :kind "process"))))
+        (unwind-protect
+            (funcall original process chunk)
+          (tuned-perf--main-close slice)
+          (tuned-perf--record "X" name "processes" start
+                              (- (tuned-perf--elapsed) start) 3
+                              (list :bytes (string-bytes chunk))))))))
 
-(tuned-perf-define-span-advice tuned-perf--process-sentinel-around
-  process-sentinel (process event) (funcall original process event)
-  "processes" 3
-  (format "sentinel %s" (process-name process))
-  (list :event event)
-  nil "It records the event the sentinel received.")
+(defun tuned-perf--process-sentinel-around (original process event)
+  "Record the span of `process-sentinel' around ORIGINAL for PROCESS and EVENT.
+It records the event the sentinel received."
+  (if (or (not tuned-perf--recording) tuned-perf--inside)
+      (funcall original process event)
+    (let ((start (tuned-perf--elapsed))
+          (name (format "sentinel %s" (process-name process))))
+      (setq tuned-perf--frame-echo nil)
+      (let ((slice (tuned-perf--main-push name (list :kind "process"))))
+        (unwind-protect
+            (funcall original process event)
+          (tuned-perf--main-close slice)
+          (tuned-perf--record "X" name "processes" start
+                              (- (tuned-perf--elapsed) start) 3
+                              (list :event event)))))))
 
 (defun tuned-perf--wrap-process (process)
   "Wrap PROCESS's filter and sentinel, once per recording."
@@ -750,16 +903,20 @@ switches modes, and that would bury the mode changes that matter."
            (buffer (and tuned-perf-trace-record-names (buffer-name)))
            (mode (symbol-name major-mode))
            (result nil))
-      (unwind-protect
-          (setq result (apply original args))
-        (tuned-perf--record
-         "X" "completion-at-point" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (list :mode mode
-                       :candidates (if (and (consp result) (integerp (nth 2 result)))
-                                       (- (nth 2 result) (nth 1 result))
-                                     0))
-                 (when buffer (list :buffer buffer))))))))
+      (let ((slice (tuned-perf--main-push "completion-at-point"
+                                          (list :kind "completion"))))
+        (unwind-protect
+            (setq result (apply original args))
+          (tuned-perf--main-close slice "completion-at-point")
+          (tuned-perf--record
+           "X" "completion-at-point" "completion" start
+           (- (tuned-perf--elapsed) start) 9
+           (append (list :mode mode
+                         :candidates (if (and (consp result)
+                                              (integerp (nth 2 result)))
+                                         (- (nth 2 result) (nth 1 result))
+                                       0))
+                   (when buffer (list :buffer buffer)))))))))
 
 (defun tuned-perf--install-completion ()
   "Advise `completion-at-point' with the timing."
@@ -790,13 +947,15 @@ switches modes, and that would bury the mode changes that matter."
            (file (and tuned-perf-trace-record-names
                       (or (and (stringp (car args)) (car args))
                           (buffer-file-name)))))
-      (unwind-protect
-          (apply original args)
-        (tuned-perf--record
-         "X" name "files" start (- (tuned-perf--elapsed) start) 10
-         (append (list :mode mode)
-                 (when buffer (list :buffer buffer))
-                 (when file (list :file file))))))))
+      (let ((slice (tuned-perf--main-push name (list :kind "file"))))
+        (unwind-protect
+            (apply original args)
+          (tuned-perf--main-close slice name)
+          (tuned-perf--record
+           "X" name "files" start (- (tuned-perf--elapsed) start) 10
+           (append (list :mode mode)
+                   (when buffer (list :buffer buffer))
+                   (when file (list :file file)))))))))
 
 (defun tuned-perf--find-file-around (original &rest args)
   "Record `find-file-noselect' around ORIGINAL, called with ARGS."
@@ -865,9 +1024,15 @@ switches modes, and that would bury the mode changes that matter."
              (duration (max 0 (round (* 1000000 (- elapsed
                                                     tuned-perf--gc-elapsed))))))
         (setq tuned-perf--gc-elapsed elapsed)
-        (tuned-perf--record "X" "gc" "gc" (max 0 (- now duration))
-                             duration 4
-                             (list :gcs-done gcs-done))))))
+        (let ((start (max 0 (- now duration))))
+          (tuned-perf--record "X" "gc" "gc" start duration 4
+                              (list :gcs-done gcs-done))
+          ;; A collection interrupts whatever was running; the band shows it
+          ;; as its own slice and resumes the command afterwards.
+          (tuned-perf--main-splice "gc"
+                                   (list :kind "gc" :cname "olive"
+                                         :gcs-done gcs-done)
+                                   start now))))))
 
 ;;; ------------------------------------------------------------
 ;;; Redisplay frames
@@ -879,14 +1044,27 @@ switches modes, and that would bury the mode changes that matter."
 ;; drawing in between.  Long frames are marked as jank against
 ;; `tuned-perf-trace-frame-budget', the way a SurfaceFlinger trace marks a
 ;; missed vsync.
+;;
+;; Running a timer makes Emacs redisplay, so that same timer would start the
+;; next frame, whose timer would start the next, and so on: a recording would
+;; spend its whole time in a redisplay loop of its own making.  The first
+;; redisplay after the timer is therefore discarded as an echo
+;; (`tuned-perf-trace-frame-echo-suppression'), and the next command, timer
+;; or process callback clears the flag for the frame the user actually sees.
 
 (defun tuned-perf--frame-open ()
   "Open a redisplay frame when none is open, and return it.
-The frame is closed by `tuned-perf--redisplay-frame-end'."
+The frame is closed by `tuned-perf--redisplay-frame-end'.  Returns nil
+when the redisplay is the echo of the tracer's own frame timer."
   (when (and tuned-perf--recording
              (not tuned-perf--inside)
              (memq 'redisplay tuned-perf-trace-categories))
-    (unless tuned-perf--frame
+    (cond
+     (tuned-perf--frame tuned-perf--frame)
+     ((and tuned-perf-trace-frame-echo-suppression tuned-perf--frame-echo)
+      (setq tuned-perf--echo-count (1+ tuned-perf--echo-count))
+      nil)
+     (t
       (let* ((now (tuned-perf--elapsed))
              (selected (selected-window))
              (buffer (and (window-live-p selected)
@@ -917,9 +1095,11 @@ The frame is closed by `tuned-perf--redisplay-frame-end'."
               tuned-perf--last-key-time nil
               tuned-perf--last-command-start nil
               tuned-perf--last-command-end nil)
+        (setf (tuned-perf--frame-main tuned-perf--frame)
+              (tuned-perf--main-push "redisplay" (list :kind "frame")))
         (setq tuned-perf--frame-timer
-              (run-at-time 0 nil #'tuned-perf--redisplay-frame-end))))
-    tuned-perf--frame))
+              (run-at-time 0 nil #'tuned-perf--redisplay-frame-end))
+        tuned-perf--frame)))))
 
 (defun tuned-perf--frame-note-window (window)
   "Count WINDOW in the open frame and mark its redisplay once per frame."
@@ -979,16 +1159,18 @@ Deferring lets a coalesced frame cost no trace events."
 (defun tuned-perf--redisplay-phase-begin (phase &optional window)
   "Start the Lisp redisplay phase PHASE, for WINDOW when one is known."
   (when (and tuned-perf--recording (not tuned-perf--inside))
-    (tuned-perf--frame-open)
-    (when (windowp window)
-      (tuned-perf--frame-note-window window))
-    (tuned-perf--frame-note-phase phase)
-    (when tuned-perf-trace-redisplay-detail
-      (when tuned-perf--redisplay-phase
-        (tuned-perf--redisplay-phase-end t))
-      (setq tuned-perf--redisplay-phase
-            (list phase (tuned-perf--elapsed)
-                  (and (windowp window) window))))))
+    ;; `tuned-perf--frame-open' returns nil for the redisplay the tracer's own
+    ;; frame timer caused; that redisplay is not a frame, so it gets no phase.
+    (when (tuned-perf--frame-open)
+      (when (windowp window)
+        (tuned-perf--frame-note-window window))
+      (tuned-perf--frame-note-phase phase)
+      (when tuned-perf-trace-redisplay-detail
+        (when tuned-perf--redisplay-phase
+          (tuned-perf--redisplay-phase-end t))
+        (setq tuned-perf--redisplay-phase
+              (list phase (tuned-perf--elapsed)
+                    (and (windowp window) window)))))))
 
 (defun tuned-perf--redisplay-phase-end (&optional interrupted)
   "End the open Lisp redisplay phase, marking it INTERRUPTED if asked."
@@ -1018,9 +1200,9 @@ Deferring lets a coalesced frame cost no trace events."
 (defun tuned-perf--pre-redisplay (&optional window)
   "Note the redisplay of WINDOW, opening a frame when needed."
   (when (and tuned-perf--recording (not tuned-perf--inside))
-    (tuned-perf--frame-open)
-    (when (windowp window)
-      (tuned-perf--frame-note-window window))))
+    (when (tuned-perf--frame-open)
+      (when (windowp window)
+        (tuned-perf--frame-note-window window)))))
 
 (defun tuned-perf--window-state-change-begin (&optional thing)
   "Start the span of `window-state-change-functions' for THING."
@@ -1078,6 +1260,10 @@ the next recorded frame; a janky frame is always recorded."
               tuned-perf--frame-timer nil)
         (when (timerp timer)
           (ignore-errors (cancel-timer timer)))
+        ;; Emacs redisplays as soon as this timer returns.  That redisplay is
+        ;; the tracer's echo, not a frame the user caused.
+        (unless cut
+          (setq tuned-perf--frame-echo t))
         (let* ((now (tuned-perf--elapsed))
                (start (tuned-perf--frame-start frame))
                (duration (max 0 (- now start)))
@@ -1099,10 +1285,14 @@ the next recorded frame; a janky frame is always recorded."
           (when (> duration tuned-perf--frame-max)
             (setq tuned-perf--frame-max duration))
           (if (not record)
-              (setq tuned-perf--coalesced-pending
-                    (1+ tuned-perf--coalesced-pending)
-                    tuned-perf--coalesced-count
-                    (1+ tuned-perf--coalesced-count))
+              (progn
+                (setq tuned-perf--coalesced-pending
+                      (1+ tuned-perf--coalesced-pending)
+                      tuned-perf--coalesced-count
+                      (1+ tuned-perf--coalesced-count))
+                ;; Too fast to be a frame the user saw: leave it out of the
+                ;; band, which covers the gap with idle time.
+                (tuned-perf--main-abandon (tuned-perf--frame-main frame)))
             (let ((pending tuned-perf--coalesced-pending))
               (setq tuned-perf--last-recorded-frame-start start
                     tuned-perf--coalesced-pending 0
@@ -1150,6 +1340,23 @@ the next recorded frame; a janky frame is always recorded."
                              (list :mode
                                    (tuned-perf--frame-selected-mode frame)))
                            (when cut (list :cut t)))))
+                ;; The band says what the user was waiting for: the time from
+                ;; the key or the command to the end of this frame.
+                (tuned-perf--main-close
+                 (tuned-perf--frame-main frame) "redisplay"
+                 (append (list :kind "frame"
+                               :windows (tuned-perf--frame-windows frame)
+                               :jank (if jank t :false))
+                         (when jank (list :cname "bad"))
+                         (when (> pending 0)
+                           (list :coalesced pending))
+                         (let ((latency (or (tuned-perf--frame-key-latency
+                                             frame)
+                                            (tuned-perf--frame-command-latency
+                                             frame))))
+                           (when latency
+                             (list :visible-ms
+                                   (tuned-perf--ms (+ latency duration)))))))
                 (tuned-perf--record "X" "redisplay frame" "redisplay"
                                      start duration 5 args)
                 ;; Jank is a discrete event (a caret at the start of the bad
@@ -1200,6 +1407,169 @@ the next recorded frame; a janky frame is always recorded."
          (append (list :mode mode :chars chars)
                  (when buffer (list :buffer buffer))
                  (when file (list :file file))))))))
+
+;;; ============================================================
+;;; The main band: what the user perceives
+;;; ============================================================
+
+;; Emacs Lisp is single-threaded.  At any instant the main thread runs one
+;; command, one timer, one process callback, one redisplay or one collection,
+;; or it waits for input.  The band shows exactly that, like one CPU row in a
+;; systrace: one slice at a time, with nothing drawn while Emacs waits, so a
+;; reader sees "Emacs was busy for 300 ms here" without adding up overlapping
+;; spans first.  Everything else in the trace explains that band; nothing else
+;; has to be read to know whether the user was waiting.
+
+(defun tuned-perf--main-on-p ()
+  "Non-nil when the main band is recording."
+  (and tuned-perf--recording
+       (not tuned-perf--inside)
+       (memq 'main tuned-perf-trace-categories)))
+
+(defun tuned-perf--main-record (name args start end)
+  "Write one main-band slice NAME with ARGS, from START to END, and count it."
+  (when (> end start)
+    (let ((duration (- end start)))
+      (tuned-perf--record "X" name "main" start duration 12 args)
+      (setq tuned-perf--main-blocks (1+ tuned-perf--main-blocks)
+            tuned-perf--main-busy (+ tuned-perf--main-busy duration))
+      (when (> duration tuned-perf--main-longest)
+        (setq tuned-perf--main-longest duration
+              tuned-perf--main-longest-name name)))))
+
+(defun tuned-perf--main-add-idle (start end)
+  "Count the gap from START to END as idle time on the main band.
+Nothing is written: idle is the empty space between two slices, so a reader
+sees the work and not a wall of slices saying that nothing happened."
+  (when (and start (> end start))
+    (setq tuned-perf--main-idle (+ tuned-perf--main-idle (- end start)))))
+
+(defun tuned-perf--main-emit (slice end &optional name args)
+  "Write SLICE up to END, then move its start to END.
+NAME and ARGS, when given, replace the ones the slice was opened with."
+  (let ((start (aref slice 2)))
+    (when (> end start)
+      (tuned-perf--main-record (or name (aref slice 0))
+                               (or args (aref slice 1))
+                               start end))
+    (aset slice 2 end)))
+
+(defun tuned-perf--main-resume (now &optional from)
+  "Resume the activity under the one that just ended.
+FROM is where the resumed activity, or the idle time, starts; it defaults
+to NOW.  A dropped slice passes its own start, so its time goes to what
+encloses it instead of disappearing."
+  (if tuned-perf--main-spine
+      (let ((parent (pop tuned-perf--main-spine)))
+        (aset parent 2 (or from now))
+        (setq tuned-perf--main-active parent))
+    (setq tuned-perf--main-active nil
+          tuned-perf--main-empty-at (or from now))))
+
+(defun tuned-perf--main-push (name &optional args)
+  "Start NAME with ARGS on the main band and return its slice.
+The slice is a mutable vector used as an identity token: pass it back to
+`tuned-perf--main-close' when the activity ends.  Returns nil, and records
+nothing, when the band is off."
+  (when (tuned-perf--main-on-p)
+    (let ((now (tuned-perf--elapsed))
+          (active tuned-perf--main-active))
+      (cond
+       (active
+        (tuned-perf--main-emit active now)
+        (push active tuned-perf--main-spine))
+       (tuned-perf--main-empty-at
+        (tuned-perf--main-add-idle tuned-perf--main-empty-at now)))
+      (setq tuned-perf--main-empty-at nil
+            tuned-perf--main-active
+            (vector name (or args (list :kind "span")) now)))))
+
+(defun tuned-perf--main-end (slice now write &optional name args)
+  "End SLICE at NOW.
+WRITE says whether SLICE itself is written.  NAME and ARGS replace the ones
+it was opened with.
+
+When activities that started inside SLICE are still open, they cover the
+time SLICE has left: it cannot have run after them.  The innermost one is
+written up to NOW, and the rest are dropped, because writing them too would
+count the same microseconds twice and make slices overlap their parents.
+This is what an out-of-order close looks like: a redisplay frame ends only
+when its timer runs, which is after the command that caused the redisplay
+has already returned."
+  (cond
+   ((eq slice tuned-perf--main-active)
+    (if write
+        (progn
+          (tuned-perf--main-emit slice now name args)
+          (tuned-perf--main-resume now))
+      (tuned-perf--main-resume now (aref slice 2))))
+   ((memq slice tuned-perf--main-spine)
+    (when (and write tuned-perf--main-active)
+      (tuned-perf--main-emit tuned-perf--main-active now))
+    (setq tuned-perf--main-active nil)
+    (while (and tuned-perf--main-spine
+                (not (eq (pop tuned-perf--main-spine) slice))))
+    (tuned-perf--main-resume now))))
+
+(defun tuned-perf--main-close (slice &optional name args)
+  "Close SLICE on the main band and resume what it interrupted.
+NAME and ARGS, when given, replace the ones the slice was opened with: a
+frame knows its duration and jank only once it has ended.
+
+A close can arrive after the slice it belongs to has already been cut, and
+can arrive while activities it started are still open: a redisplay frame,
+for one, ends only when its timer runs, which is after the command that
+caused the redisplay has returned.  Matching by identity rather than by
+name keeps such an out-of-order close from resurrecting a finished slice
+and stretching it over the idle time that follows."
+  (when (and tuned-perf--recording slice)
+    (tuned-perf--main-end slice (tuned-perf--elapsed) t name args)))
+
+(defun tuned-perf--main-abandon (slice)
+  "Close SLICE without writing it, so its time becomes idle or its parent's.
+A redisplay too fast to be a frame the user saw is dropped this way, so it
+does not become a sliver of its own."
+  (when (and tuned-perf--recording slice)
+    (tuned-perf--main-end slice (tuned-perf--elapsed) nil)))
+
+(defun tuned-perf--main-splice (name args start end)
+  "Write NAME with ARGS on the main band from START to END.
+When the band is inside an activity, that activity is split around the new
+slice and resumes after it, with the same identity.  A garbage collection
+knows its duration only after it has finished, which is why it needs this
+rather than push and close."
+  (when (tuned-perf--main-on-p)
+    (let ((active tuned-perf--main-active)
+          (now (max end (tuned-perf--elapsed))))
+      (cond
+       (active
+        (when (< (aref active 2) start)
+          (tuned-perf--main-emit active start))
+        (tuned-perf--main-record name args start end)
+        (aset active 2 now))
+       (tuned-perf--main-empty-at
+        (tuned-perf--main-add-idle tuned-perf--main-empty-at start)
+        (tuned-perf--main-record name args start end)
+        (setq tuned-perf--main-empty-at now))
+       (t
+        (tuned-perf--main-record name args start end)
+        (setq tuned-perf--main-empty-at now))))))
+
+(defun tuned-perf--main-flush ()
+  "Close the main band: end the running slice and count the tail as idle."
+  (when (and tuned-perf--recording
+             (memq 'main tuned-perf-trace-categories))
+    ;; Close from the innermost activity outwards: a frame still open at stop
+    ;; sits inside the command or timer that started it.
+    (while tuned-perf--main-active
+      (tuned-perf--main-close tuned-perf--main-active))
+    (when tuned-perf--main-empty-at
+      (tuned-perf--main-add-idle tuned-perf--main-empty-at
+                                 (tuned-perf--elapsed)))
+    (setq tuned-perf--main-active nil
+          tuned-perf--main-spine nil
+          tuned-perf--main-empty-at nil
+          tuned-perf--main-command nil)))
 
 (defun tuned-perf--scan ()
   "Periodic work of a recording: new processes and the mode line."
@@ -1272,14 +1642,16 @@ non-local exit still ends the span."
            (span-buffer (and tuned-perf-trace-record-names (buffer-name)))
            (span-file (and tuned-perf-trace-record-names (buffer-file-name)))
            (span-mode (symbol-name major-mode)))
-       (unwind-protect
-           (progn ,@body)
-         (tuned-perf--record
-          "X" span-name "functions" span-start
-          (- (tuned-perf--elapsed) span-start) 6
-          (append (list :mode span-mode)
-                  (when span-buffer (list :buffer span-buffer))
-                  (when span-file (list :file span-file))))))))
+       (let ((slice (tuned-perf--main-push span-name (list :kind "span"))))
+         (unwind-protect
+             (progn ,@body)
+           (tuned-perf--main-close slice span-name)
+           (tuned-perf--record
+            "X" span-name "functions" span-start
+            (- (tuned-perf--elapsed) span-start) 6
+            (append (list :mode span-mode)
+                    (when span-buffer (list :buffer span-buffer))
+                    (when span-file (list :file span-file)))))))))
 
 ;;; ============================================================
 ;;; Installation and teardown
@@ -1470,6 +1842,7 @@ installs its own probe."
         tuned-perf--command-buffer nil
         tuned-perf--command-file nil
         tuned-perf--command-mode nil
+        tuned-perf--command-type nil
         tuned-perf--gc-elapsed 0
         tuned-perf--frame nil
         tuned-perf--frame-timer nil
@@ -1485,6 +1858,17 @@ installs its own probe."
         tuned-perf--recorded-frame-count 0
         tuned-perf--coalesced-pending 0
         tuned-perf--coalesced-count 0
+        tuned-perf--main-active nil
+        tuned-perf--main-spine nil
+        tuned-perf--main-command nil
+        tuned-perf--main-empty-at nil
+        tuned-perf--main-busy 0
+        tuned-perf--main-idle 0
+        tuned-perf--main-blocks 0
+        tuned-perf--main-longest 0
+        tuned-perf--main-longest-name nil
+        tuned-perf--frame-echo nil
+        tuned-perf--echo-count 0
         tuned-perf--process-scan-timer nil
         tuned-perf--auto-stop-timer nil))
 
@@ -1538,6 +1922,17 @@ signals the error."
           tuned-perf--recorded-frame-count 0
           tuned-perf--coalesced-pending 0
           tuned-perf--coalesced-count 0
+          tuned-perf--main-active nil
+          tuned-perf--main-spine nil
+          tuned-perf--main-command nil
+          tuned-perf--main-empty-at nil
+          tuned-perf--main-busy 0
+          tuned-perf--main-idle 0
+          tuned-perf--main-blocks 0
+          tuned-perf--main-longest 0
+          tuned-perf--main-longest-name nil
+          tuned-perf--frame-echo nil
+          tuned-perf--echo-count 0
           tuned-perf--meta-events (tuned-perf--meta-events)
           tuned-perf--recording t)
     (condition-case error
@@ -1546,6 +1941,9 @@ signals the error."
           (tuned-perf--install-auto-stop seconds)
           (tuned-perf--write-marker seconds)
           (tuned-perf--mode-line-on)
+          ;; The band starts once the tracer itself is out of the way, so its
+          ;; own installation is not counted as idle time.
+          (setq tuned-perf--main-empty-at (tuned-perf--elapsed))
           t)
       ((error quit)
        (tuned-perf--uninstall-all)
@@ -1563,6 +1961,7 @@ The instrumentation is removed even when writing fails."
       (unwind-protect
           (progn
             (tuned-perf--redisplay-frame-end t)
+            (tuned-perf--main-flush)
             (tuned-perf--uninstall-all)
             (tuned-perf--close-async-events)
             (tuned-perf--mode-line-off)
@@ -1714,9 +2113,11 @@ This is always recorded, whatever `tuned-perf-trace-categories' says."
                            (file-newer-than-file-p first second)))))))
 
 ;;;###autoload
-(defun tuned-perf-trace-open ()
-  "Open ui.perfetto.dev and show the latest trace file in Emacs.
-Drag the file from the Dired buffer into the page."
+(defun tuned-perf-trace-browse ()
+  "Open ui.perfetto.dev and show the trace files in a Dired buffer.
+Drag the newest file from Dired into the page.  This command does not
+read a trace inside Emacs: Perfetto draws it in the browser, and the file
+never leaves the machine."
   (interactive)
   (browse-url "https://ui.perfetto.dev")
   (if-let* ((file (tuned-perf--latest-file)))
