@@ -24,12 +24,12 @@ The trace therefore names the problem precisely: `evil-lookup` is not slow
 because `man` is slow; it is slow because WoMan formats the page in Emacs
 and because loading its renderer runs a synchronous system probe.
 
-| Phase | Before |
-| --- | ---: |
-| `woman-find-file`, `git(1)`-sized page | 1.7 s |
+| Phase                                  |    Before |
+|----------------------------------------|----------:|
+| `woman-find-file`, `git(1)`-sized page |     1.7 s |
 | `man.el` first load (`man -k apropos`) | 3.5–4.5 s |
-| `Man-fontify-manpage`, 60 KB | 48 ms |
-| Whole `evil-lookup` in the trace | 4.0 s |
+| `Man-fontify-manpage`, 60 KB           |     48 ms |
+| Whole `evil-lookup` in the trace       |     4.0 s |
 
 To record it again: `M-x tuned-perf-trace-start`, press `K` on a word,
 `M-x tuned-perf-trace-stop`, then open the generated JSON at
@@ -67,12 +67,12 @@ background through `tuned-async-run`.
 - `g` fetches the page again, `q` quits, and a reference button opens the
   next page through `man`, asynchronously.
 
-| Phase | After |
-| --- | ---: |
-| First lookup of `ls` (load + `man` + render) | ~0.4 s |
-| `man.el` load with the probe skipped | ~20 ms |
-| UI block after the process ends | ~48 ms for 60 KB |
-| Waiting for `man` | background; no UI block |
+| Phase                                        |                   After |
+|----------------------------------------------|------------------------:|
+| First lookup of `ls` (load + `man` + render) |                  ~0.4 s |
+| `man.el` load with the probe skipped         |                  ~20 ms |
+| UI block after the process ends              |        ~48 ms for 60 KB |
+| Waiting for `man`                            | background; no UI block |
 
 The only synchronous work left is the final `Man-fontify-manpage` pass.
 It is bounded by the page size and is acceptable at 48 ms for a large page;

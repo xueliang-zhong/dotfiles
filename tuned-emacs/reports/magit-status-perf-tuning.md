@@ -24,14 +24,14 @@ a frozen interface.
   by about 42 ms after the key.  Only the mode setup and the render touch
   the UI thread; the git wait does not.
 
-| Phase | Magit | Async status |
-| --- | ---: | ---: |
-| UI block before control returns | 618 ms | ~12 ms first open (~2 ms warm) |
-| Time until the content is complete | the same 618 ms | 42 ms |
-| Slowest git process | in the same block | 27 ms, in the background |
-| Render the status text | in the same block | 5.7 ms |
-| Longest redisplay frame in the trace | 271.8 ms (`jank`) | not reached; the call returns first |
-| GC during the open | 2 collections, 34.5 ms | 1 collection, 16.3 ms, before the mode starts |
+| Phase                                |                  Magit |                                  Async status |
+|--------------------------------------|-----------------------:|----------------------------------------------:|
+| UI block before control returns      |                 618 ms |                ~12 ms first open (~2 ms warm) |
+| Time until the content is complete   |        the same 618 ms |                                         42 ms |
+| Slowest git process                  |      in the same block |                      27 ms, in the background |
+| Render the status text               |      in the same block |                                        5.7 ms |
+| Longest redisplay frame in the trace |      271.8 ms (`jank`) |           not reached; the call returns first |
+| GC during the open                   | 2 collections, 34.5 ms | 1 collection, 16.3 ms, before the mode starts |
 
 The trace also shows where Magit's time goes: it is not one slow git
 command.  Magit loads its own Lisp and renders the buffer synchronously,
@@ -45,10 +45,9 @@ measurement in `emacs -Q --batch` (cold Magit against a cold async status,
 three repositories) agrees on the shape:
 
 | Repository | Changed files | Magit, cold | Magit, warm | Async, module load | Async, UI block | Async, first render | Async, refresh |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| dotfiles | 14 | 0.815 s | 0.282 s | 0.089 s | 0.002 s | 0.026 s | 0.026 s |
-| arm-pm-mindset | 79 | 0.793 s | 0.324 s | 0.084 s | 0.002 s | 0.191 s | 0.200 s |
-| oxcaml | 1 | 0.940 s | 0.413 s | 0.085 s | 0.002 s | 0.476 s | 0.095 s |
+|------------|--------------:|------------:|------------:|-------------------:|----------------:|--------------------:|---------------:|
+| dotfiles   |            14 |     0.815 s |     0.282 s |            0.089 s |         0.002 s |             0.026 s |        0.026 s |
+| oxcaml     |             1 |     0.940 s |     0.413 s |            0.085 s |         0.002 s |             0.476 s |        0.095 s |
 
 The first async open also loads `diff-mode`; a refresh skips that, which is
 why `oxcaml` renders faster the second time.  The larger repository costs
