@@ -1,6 +1,6 @@
 # Integration and system tests: design for implementation
 
-Status: in progress. P0 is complete. P1 is complete: private TMPDIR isolation, `tests/tuned-system-kit.el`, the `--system` runner, and J1/J2; ten rounds and two simultaneous runs pass. P2 has the `--integration` runner, C1.1–C1.5, C2.1–C2.3, C2.4 as an expected-failing deep regression for a window-policy defect, C3.1–C3.3, C4.1–C4.3, C5.1, a safe-key C6.1 subset, and C7.1 against Git porcelain; the full C6 matrix, the Magit hunk comparison, P3 to P7 remain.
+Status: in progress. P0 is complete. P1 is complete: private TMPDIR isolation, `tests/tuned-system-kit.el`, the `--system` runner, and J1/J2; ten rounds and two simultaneous runs pass. P2 has the `--integration` runner, C1.1–C1.5, C2.1–C2.3, C2.4 as an expected-failing deep regression for a window-policy defect, C3.1–C3.3, C4.1–C4.3, C5.1, a safe-key C6.1 subset, and C7.1 against Git porcelain; the full C6 matrix and the Magit hunk comparison remain. P3 has J1–J3; J4–J8 remain. P4 to P7 remain.
 
 Audience: the agent (or person) who implements it. It follows the same
 rules as [quality-test-plan.md](quality-test-plan.md) ("Rules for the

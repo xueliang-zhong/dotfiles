@@ -7,6 +7,7 @@
 (require 'ert)
 (require 'tuned-system-kit)
 (require 'tuned-git-test-kit)
+(require 'tuned-git-core)
 
 (ert-deftest tuned-system-j1-first-start ()
   "A fresh daemon reaches the home screen with no load failures."
@@ -50,3 +51,35 @@
 
 (provide 'system-journey-tests)
 ;;; system-journey-tests.el ends here
+
+(ert-deftest tuned-system-j3-cancel-a-slow-commit ()
+  "A slow commit can be cancelled from the daemon without leaving a lock."
+  :tags '(:system)
+  (let* ((repo (tuned-git-test-repo))
+         (hook (expand-file-name ".git/hooks/pre-commit" repo))
+         (before (tuned-git-test-output repo "rev-parse" "HEAD"))
+         (key (tuned-git-core-queue-key repo)))
+    (unwind-protect
+        (progn
+          (tuned-git-test--run repo "add" "untracked.txt")
+          (with-temp-file hook (insert "#!/bin/sh\nsleep 30\n"))
+          (set-file-modes hook #o755)
+          (tuned-system-with-emacs (handle)
+            (tuned-system-eval handle `(progn (find-file ,(expand-file-name "untracked.txt" repo)) nil))
+            (tuned-system-eval
+             handle
+             `(progn
+                (tuned-git-core-enqueue
+                 (list :root ,repo :action "commit"
+                       :attempts '(("commit" "-m" "slow"))))
+                nil))
+            (should (tuned-system-wait-until
+                     handle `(tuned-async-queue-busy-p (tuned-git-core-queue-key ,repo))
+                     10))
+            (tuned-system-eval handle `(tuned-git-core-cancel ,repo))
+            (should (tuned-system-wait-until
+                     handle `(not (tuned-async-queue-busy-p (tuned-git-core-queue-key ,repo)))
+                     10))
+            (should-not (file-exists-p (expand-file-name ".git/index.lock" repo)))
+            (should (equal before (tuned-git-test-output repo "rev-parse" "HEAD")))))
+      (delete-directory repo t))))
