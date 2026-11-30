@@ -16,8 +16,8 @@
 ;; The result is a Chrome JSON trace written to
 ;; `tuned-perf-trace-directory'.
 ;; Each category has its own track: commands, timers, process filters and
-;; sentinels, GC, redisplay frames and font-lock, functions you asked to trace,
-;; and your own marks.  `tuned-async' jobs get their own async tracks, and
+;; sentinels, GC, redisplay frames and font-lock, and functions you asked to
+;; trace.  `tuned-async' jobs get their own async tracks, and
 ;; redisplay frames get a counter track.  A redisplay frame has its duration,
 ;; the windows it repainted, the Lisp phases inside it and whether it missed
 ;; its budget (jank, shown as a `^' event), in the style of a SurfaceFlinger
@@ -84,9 +84,7 @@
     modes completion input files counters)
   "Categories of events a recording collects.
 `main' is the band that shows what holds the main thread, one slice at a
-time; it is the track to read first, and the gaps in it are the idle time.
-`marks' is not here: `tuned-perf-trace-mark' always records, because you
-asked for that mark explicitly."
+time; it is the track to read first, and the gaps in it are the idle time."
   :type '(set (const main) (const commands) (const keys) (const timers)
               (const processes) (const tuned-async) (const gc)
               (const redisplay) (const functions) (const modes)
@@ -198,7 +196,6 @@ the tracer's."
     (4 . "gc")
     (5 . "redisplay")
     (6 . "functions")
-    (7 . "marks")
     (8 . "modes")
     (9 . "completion")
     (10 . "files")
@@ -2178,16 +2175,6 @@ unless native compilation is unavailable."
         (delq function tuned-perf--traced-functions))
   (tuned-perf--remove-function-advice function)
   (message "tuned-perf: no longer tracing %s" function))
-
-;;;###autoload
-(defun tuned-perf-trace-mark (text)
-  "Put a mark named TEXT on the timeline.
-This is always recorded, whatever `tuned-perf-trace-categories' says."
-  (interactive (list (read-string "Mark: ")))
-  (if (not tuned-perf--recording)
-      (message "tuned-perf: not recording; the mark was not recorded")
-    (tuned-perf--record "i" text "marks" (tuned-perf--elapsed) nil 7 nil)
-    (message "tuned-perf: mark %s" text)))
 
 (defun tuned-perf--reveal-file (file)
   "Show FILE in a Dired buffer, in Emacs, without an external program."

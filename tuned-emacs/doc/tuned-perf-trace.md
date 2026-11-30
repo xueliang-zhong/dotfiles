@@ -49,7 +49,6 @@ File: `tuned-emacs/lisp/tuned-perf-trace.el`. Feature `tuned-perf-trace`. Public
 | `tuned-perf-trace-stop` | Stop recording, remove all instrumentation, write the file, show its path in the echo area, and return the path. Says so if not recording. |
 | `tuned-perf-trace-function` (a Lisp function, not a command) | Trace one function during this recording (`:around` advice). It can be registered before recording starts; it takes effect when recording starts. It does not appear in the command palette. |
 | `tuned-perf-untrace-function` (a Lisp function) | Stop tracing a function. |
-| `tuned-perf-trace-mark` | Ask for some text and add an instant marker to the timeline, for example "start typing Chinese". |
 | `tuned-perf-trace-open-directory` | Open the trace output folder in Dired, creating it if it is missing. The home screen's `Profiling` row calls it. |
 | `tuned-perf-trace-browse` | Open ui.perfetto.dev in the browser and show the trace files in a Dired buffer, so the newest can be dragged into the page. It does not open a trace inside Emacs, and the file stays on the machine. |
 
@@ -104,7 +103,6 @@ Chrome JSON trace format (Trace Event Format), which Perfetto UI reads natively.
 | 4 | gc | Garbage collection |
 | 5 | redisplay | Redisplay frames, per-window markers, Lisp phase spans and font-lock |
 | 6 | functions | User-named functions and `tuned-perf-with-span` |
-| 7 | marks | User marks |
 | 8 | modes | Major-mode changes |
 | 9 | completion | `completion-at-point`, vertico and tuned-completion |
 | 10 | files | `find-file`, `save-buffer` and the save hooks |
@@ -142,7 +140,6 @@ Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows 
          "busiest":"tuned-tagbar--refresh-if-dirty","busiest-ms":340.4}}
 {"name":"key RET","cat":"keys","ph":"i","s":"t","ts":1299,"pid":123,"tid":13,
  "args":{"class":"named","command":"newline"}}
-{"name":"start typing Chinese","cat":"marks","ph":"i","s":"t","ts":60000,"pid":123,"tid":7}
 ```
 
 `cname` is a Chrome trace colour name. Perfetto draws `olive` for collections and `bad` (red) for a frame that missed its budget. There is no event for idle time: the gap between two slices is the idle time, and nothing in it can be selected.
@@ -282,16 +279,12 @@ Emacs has no post-redisplay hook. The track therefore builds the closest thing L
 - **Refusing the tracer's own functions** (prefix `tuned-perf-`).
 - **Non-local exits.** The advice body uses `unwind-protect`, so the span ends on error, and the error propagates as usual.
 
-### 8. Marks (`marks`)
-
-- `tuned-perf-trace-mark` produces an `i` instant event whose name is the text the user typed.
-
-### 9. Major-mode changes (`modes`)
+### 8. Major-mode changes (`modes`)
 
 - **Mechanism.** The hooks `change-major-mode-hook` and `after-change-major-mode-hook`, not advice, so every switch is timed: a file opened, a mode called directly (`org-mode`), or a mode switched in a buffer.
 - **Name.** `mode <new mode>`, with `from` and `to` as arguments.
 
-### 10. Completion (`completion`)
+### 9. Completion (`completion`)
 
 - **Mechanism.** `:around` advice on the completion entry points (Lisp):
   - `completion-at-point`: one call runs every function in `completion-at-point-functions` (cape, ispell, ...).
@@ -313,19 +306,19 @@ Emacs has no post-redisplay hook. The track therefore builds the closest thing L
   `completion menu` span while typing means the idle timer opened the menu at
   that point; fast typing shows no scan because the timer keeps moving.
 
-### 11. Chinese input (`input`)
+### 10. Chinese input (`input`)
 
 - **Mechanism.** `:around` advice on four pyim functions (Lisp). A composition enters `pyim-input-method`, which reads keys until the text is committed; each key rebuilds the candidate list in `pyim-process-run`, which redraws the popup through `pyim-page--refresh`, and the commit runs `pyim-select-word`. pyim is loaded when recording starts if it was not loaded yet.
 - **Name.** `pyim-input-method` (one span per composition), `pyim-process-run` (per key), `pyim-page--refresh` (the popup), `pyim-select-word` (the insert and the `after-change` hooks that follow).
 - **Arguments.** `candidates` (the count only) on `pyim-process-run`, and the buffer and mode on the composition span unless names are off. The pinyin and the text are never recorded.
 - **Watch for.** This fills a gap the command track cannot see: while the input method reads keys, no command runs, so without this category typing Chinese looks like idle time between commands. A slow composition shows in `pyim-process-run` (dictionary lookup and candidate generation), in `pyim-page--refresh` (posframe drawing), or in `pyim-select-word` (the buffer's `after-change` hooks, for example Org's element cache).
 
-### 12. Files (`files`)
+### 11. Files (`files`)
 
 - **Mechanism.** `:around` advice on `find-file-noselect` and `save-buffer` (both Lisp). The save hooks `before-save-hook` and `after-save-hook` are timed separately, so a slow format-on-save shows as its own span.
 - **Name.** `find-file`, `save-buffer`, `before-save-hook`, `after-save-hook`.
 
-### 13. Counters (`counters`)
+### 12. Counters (`counters`)
 
 - The only counter is the redisplay frame counter described in item 6: one `C` event per recorded frame with `ms`, `interval-ms`, `windows` and, when non-zero, `coalesced`.
 - Memory and object counters are not recorded. The first version sampled `memory-use-counts` after each GC and once a second, but those curves did not answer the questions the trace is used for, so they were removed.

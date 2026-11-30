@@ -400,11 +400,6 @@ unless native compilation is unavailable.
 "Stop tracing FUNCTION, now and in later recordings.  A Lisp API.
 
 (fn FUNCTION)")
-(autoload 'tuned-perf-trace-mark "tuned-perf-trace"
-"Put a mark named TEXT on the timeline.
-This is always recorded, whatever `tuned-perf-trace-categories' says.
-
-(fn TEXT)" t)
 (autoload 'tuned-perf-trace-open-directory "tuned-perf-trace"
 "Open the trace output folder in Dired, creating it if it is missing." t)
 (autoload 'tuned-perf-trace-browse "tuned-perf-trace"
@@ -444,14 +439,13 @@ either customize it (see the info node `Easy Customization')
 or call the function `tuned-windows-mode'.")
 (custom-autoload 'tuned-windows-mode "tuned-windows" nil)
 (autoload 'tuned-windows-mode "tuned-windows"
-"Keep source files and special buffers in their own windows.
+"Keep the Git status, Dired, tagbar and eshell windows to themselves.
 
 While the mode is on, `display-buffer' follows `tuned-windows':
-a source buffer is shown in an existing source window when there
-is one, and Git status, dired, the tagbar, eshell, lookup, help,
-jobs and the monitors reuse only a window of their own role (or the
-roles a caller gives), never the window of another special buffer.
-A new window is split off the source area.
+the roles in `tuned-windows-respected-roles' never take each other's
+window, and a buffer of the same role may reuse its own window.  Every
+other window, source files included, is reusable.  A new window is
+split off the source area.
 
 This is a global minor mode.  If called interactively, toggle the
 `Tuned-Windows mode' mode.  If the prefix argument is positive, enable

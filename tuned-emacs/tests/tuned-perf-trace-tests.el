@@ -1019,7 +1019,7 @@ used to make one anonymous command cover whole seconds of idle time."
           (should (>= (gethash "dur" event) 0))))
       (dolist (track '((1 . "commands") (2 . "timers") (3 . "processes")
                        (4 . "gc") (5 . "redisplay") (6 . "functions")
-                       (7 . "marks") (8 . "modes") (9 . "completion")
+                       (8 . "modes") (9 . "completion")
                        (10 . "files") (11 . "input") (12 . "main")
                        (13 . "keys")))
         (let ((metadata (seq-find (lambda (event)
