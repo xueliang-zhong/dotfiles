@@ -1143,10 +1143,10 @@ or shows the commit at point."
     (tuned-git-status--ensure-watching buffer root)
     (tuned-git-status--load buffer root)))
 
-(require 'evil nil t) ; a macro below: loaded now, or it is compiled as a call
+(require 'evil nil t) ; evil-define-key* below is a function, safe in compiled code
 ;; Evil's normal state would otherwise take TAB, s, u, X, S, U, p, P and RET first.
 (with-eval-after-load 'evil
-  (evil-define-key 'normal tuned-git-status-mode-map
+  (evil-define-key* 'normal tuned-git-status-mode-map
     (kbd "TAB") #'tuned-git-status-toggle
     (kbd "<backtab>") #'tuned-git-status-toggle-files
     "s" #'tuned-git-status-stage

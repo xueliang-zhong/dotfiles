@@ -46,7 +46,7 @@
 (require 'tuned-async)   ; owned processes
 (require 'tuned-spinner) ; the loader
 (require 'tuned-windows) ; source and special windows do not mix
-(require 'evil nil t)    ; optional: extra normal-state bindings
+(require 'evil nil t)    ; optional: the normal-state bindings below
 
 ;; `tuned-jobs' loads on the first task, not at startup.
 (autoload 'tuned-jobs-register "tuned-jobs" nil nil)
@@ -874,7 +874,7 @@ preview window and `g' loads the file again."
 (with-eval-after-load 'evil
   (evil-set-initial-state 'tuned-dired-mode 'normal)
   (evil-set-initial-state 'tuned-dired-preview-mode 'normal)
-  (evil-define-key 'normal tuned-dired-mode-map
+  (evil-define-key* 'normal tuned-dired-mode-map
     "h"             #'tuned-dired-up-directory
     "l"             #'tuned-dired-open
     (kbd "RET")     #'tuned-dired-open
@@ -882,7 +882,7 @@ preview window and `g' loads the file again."
     (kbd "TAB")     #'tuned-dired-preview
     "q"             #'quit-window
     "g"             #'revert-buffer)
-  (evil-define-key 'normal tuned-dired-preview-mode-map
+  (evil-define-key* 'normal tuned-dired-preview-mode-map
     "q" #'tuned-dired-preview-quit
     "g" #'revert-buffer))
 

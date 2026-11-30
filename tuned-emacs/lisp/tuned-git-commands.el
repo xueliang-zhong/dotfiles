@@ -436,9 +436,9 @@ blocking.
   (tuned-spinner-mode-line-install))
 
 ;; Evil's normal state would otherwise take RET, g and q first.
-(require 'evil nil t) ; a macro below: loaded now, or it is compiled as a call
+(require 'evil nil t) ; evil-define-key* below is a function, safe in compiled code
 (with-eval-after-load 'evil
-  (evil-define-key 'normal tuned-gblame-mode-map
+  (evil-define-key* 'normal tuned-gblame-mode-map
     (kbd "RET") #'tuned-gblame-show-commit
     (kbd "<return>") #'tuned-gblame-show-commit
     "g" #'tuned-gblame-refresh

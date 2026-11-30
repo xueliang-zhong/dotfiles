@@ -800,7 +800,7 @@ needs only its headings, which are cheaper to find without it."
 (require 'evil nil t)
 (with-eval-after-load 'evil
   (evil-set-initial-state 'tuned-tagbar-mode 'normal)
-  (evil-define-key 'normal tuned-tagbar-mode-map
+  (evil-define-key* 'normal tuned-tagbar-mode-map
     (kbd "RET") #'tuned-tagbar--jump-at-point
     (kbd "<return>") #'tuned-tagbar--jump-at-point
     (kbd "TAB") #'tuned-tagbar--toggle-at-point

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Runtime Evil keymaps survive a compile without Evil loaded.** The
+  `with-eval-after-load 'evil` forms in `tuned-dired`, `tuned-tagbar`,
+  `tuned-git-status` and `tuned-git-commands` used the `evil-define-key`
+  macro, which a `.elc` compiled outside a loaded profile turned into a
+  function call; loading it failed with `invalid-function: evil-define-key`.
+  They now use the function `evil-define-key*`, which is safe either way.
+  The smoke suite's function-key check also follows the current author
+  config (F7 tagbar, F8 imenu or Org today, F11 tagbar).
 - **The home screen's tool links have letter keys.** `a`, `e`, `p` and `t`
   open Tuned Async Jobs, the Eln-opt native compilation report, the Perfetto
   trace folder and the tuned-emacs source folder; they are shown as `[a]`,
