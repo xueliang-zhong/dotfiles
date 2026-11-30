@@ -1,32 +1,32 @@
-avy 0.5.0
-cape 2.10
-consult 3.10
-denote 4.3.1
-diff-hl 1.11.2
-doom-themes 2.3.0
-embark 1.2
-embark-consult 1.2
-evil 20261116.845
-evil-collection 20261113.1808
-evil-escape 3.16
-evil-nerd-commenter 3.6.1
-evil-org 20261031.1837
-evil-surround 1.0.4
-golden-ratio 1.0.1
-graphviz-dot-mode 0.5.0
-just-mode 0.1.9
-magit 4.7.2
-marginalia 2.13
-markdown-mode 2.8
-orderless 1.8
-org-appear 0.3.1
-org-superstar 1.7.0
-persistent-scratch 0.3.9
-posframe 1.5.4
-pyim 5.3.6
-pyim-basedict 0.5.5
-spacemacs-theme 0.2
-vertico 2.15
-winum 2.1.0
-yasnippet 0.14.3
-yasnippet-snippets 1.0
+avy 0.5.0 31
+cape 2.10 31
+consult 3.10 31
+denote 4.3.1 31
+diff-hl 1.11.2 31
+doom-themes 2.3.0 31
+embark 1.2 31
+embark-consult 1.2 31
+evil 20261116.845 31
+evil-collection 20261113.1808 31
+evil-escape 3.16 31
+evil-nerd-commenter 3.6.1 31
+evil-org 20261031.1837 31
+evil-surround 1.0.4 31
+golden-ratio 1.0.1 31
+graphviz-dot-mode 0.5.0 31
+just-mode 0.1.9 31
+magit 4.7.2 31
+marginalia 2.13 31
+markdown-mode 2.8 31
+orderless 1.8 31
+org-appear 0.3.1 31
+org-superstar 1.7.0 31
+persistent-scratch 0.3.9 31
+posframe 1.5.4 31
+pyim 5.3.6 31
+pyim-basedict 0.5.5 31
+spacemacs-theme 0.2 31
+vertico 2.15 31
+winum 2.1.0 31
+yasnippet 0.14.3 31
+yasnippet-snippets 1.0 31

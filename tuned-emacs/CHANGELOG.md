@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`packages.lock` is scoped to the Emacs major version, and drift is
+  classified.** A lock line may carry a third field, the Emacs major version it
+  was recorded on, because a package can differ between Emacs 30 and 31:
+  `lua-mode` is built into Emacs 31 and comes from the archive on 30. Relocking
+  keeps the other version's lines. `tuned doctor` now fails only for a selected
+  package with no lock line for this Emacs (it was never reviewed), and warns
+  when the archive has a newer version than the lock or a locked package is not
+  installed. A package built into this Emacs is skipped. Previously every
+  version difference failed, which made a fresh install on a newer archive
+  report a failure with exit 1.
 - **Org blocks with `:async yes` run in the background for every user, and
   ask first.** When shell is not in `org-babel-load-languages` (the default),
   ob-shell is not loaded, the option that decides whether a block's results

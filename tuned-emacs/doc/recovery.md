@@ -54,10 +54,15 @@ the summary.
 
 ## packages.lock
 
-`tuned-emacs/packages.lock` holds one `PACKAGE VERSION` line per installed
-external package, sorted by name. It is written by `tuned relock` and, on a
-profile that has no lock yet, by `tuned sync`. It is meant to be committed
-with the dotfiles, so a checkout describes the versions its setup expects.
+`tuned-emacs/packages.lock` holds one `PACKAGE VERSION EMACS-MAJOR` line per
+installed external package, sorted by name. The third field is the Emacs major
+version the line was recorded on (`31`, `30`). A line without it applies to
+every Emacs. The field exists because the same package can differ between
+Emacs versions: `lua-mode` is built into Emacs 31 and comes from the archive on
+Emacs 30, and dependency sets differ. Relocking on one Emacs keeps the lines of
+the other version. `tuned relock` writes the lock and, on a profile that has
+no lock yet, `tuned sync` does. It is meant to be committed with the dotfiles,
+so a checkout describes the versions its setup expects for each Emacs.
 
 The checks:
 
@@ -65,19 +70,23 @@ The checks:
   startup and messages drift, without failing startup;
 - `tuned sync` compares the installed versions with the lock and prints a
   diff (`TUNED_STRICT_LOCK=1` makes the step fail instead);
-- `tuned doctor` reports a failure for every package whose version differs or
-  is missing.
+- `tuned doctor` fails for a selected package that has no lock line for this
+  Emacs: it was never reviewed. A version that differs from the lock, or a
+  locked package that is not installed, is a warning. A package built into
+  this Emacs is skipped, since no archive installs it.
 
 `tuned relock` accepts the installed versions. `tuned rollback` restores the
 lock from the snapshot together with the packages.
 
 The lock is not a pin. `package.el` installs the current archive version and
-cannot be asked for an old one; MELPA keeps only the current build. A new
-machine therefore installs the current MELPA HEAD even when the lock names an
-older build, and the drift check says so. Dependency sets also differ between
-Emacs 30 and 31, so a lock written on one version can drift on the other. If
-exact reproduction matters, take a snapshot on a known-good machine and
-restore it, or install that machine's `elpa-*` directory.
+cannot be asked for an old one; MELPA keeps only the current build, and the
+ELPA archives keep little more. A new machine therefore installs the current
+archive version, which may be newer than the lock, and the doctor shows that as
+a warning, not a failure. What the lock does guarantee: every package this
+setup selects has been reviewed for each Emacs version it runs on, so a new
+package cannot enter silently. If exact reproduction matters, take a snapshot
+on a known-good machine and restore it, or install that machine's `elpa-*`
+directory.
 
 ## Snapshots and rollback
 
