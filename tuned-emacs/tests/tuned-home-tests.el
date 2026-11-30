@@ -3,7 +3,6 @@
 ;; Run without the profile:
 ;;   emacs --batch -Q -L tuned-emacs/lisp -l tuned-emacs/tests/tuned-home-tests.el \
 ;;         -f ert-run-tests-batch-and-exit
-;; Batch Emacs has no graphical frame, so these draw the text logo.
 
 (require 'ert)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
@@ -33,17 +32,12 @@
       (should-not (string-match-p "Crafted" (buffer-string)))
       (should buffer-read-only))))
 
-(ert-deftest tuned-home-uses-the-text-logo-without-graphics ()
-  "In a terminal (and in batch) the logo is text: the sun over broken lines."
+(ert-deftest tuned-home-starts-with-the-greeting ()
+  "The screen opens with the greeting, without a logo above it."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (dolist (line (last tuned-home-ascii-logo 3))
-        (should (string-match-p (regexp-quote line) (buffer-string)))))))
-
-(ert-deftest tuned-home-logo-file-exists ()
-  "The SVG logo ships with the distribution, next to lisp/."
-  (should (file-readable-p tuned-home-logo-file))
-  (should (string-suffix-p "assets/tuned-emacs-logo.svg" tuned-home-logo-file)))
+      (goto-char (point-min))
+      (should (looking-at-p "[ \t]*Welcome to Tuned Emacs!")))))
 
 (ert-deftest tuned-home-lists-recent-files-with-digit-keys ()
   "At most nine distinct files, numbered, and digit N opens the Nth."

@@ -25,31 +25,15 @@
   "The tuned-emacs home screen."
   :group 'convenience)
 
-(defcustom tuned-home-logo-file
-  (expand-file-name "../assets/tuned-emacs-logo.svg"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "The image shown at the top of the home screen in a graphical frame."
-  :type 'file)
-
 (defcustom tuned-home-recent-count 9
   "How many recent files the home screen lists.  At most 9 have a key."
   :type 'natnum)
 
 (defface tuned-home-greeting
   '((t (:inherit font-lock-comment-face :weight bold :height 1.5)))
-  "The greeting under the logo.")
+  "The greeting at the top of the home screen.")
 
 (defconst tuned-home-buffer-name "*Tuned Emacs*")
-
-;; The logo in text, for terminals: the sun over Kun's broken lines.
-(defconst tuned-home-ascii-logo
-  '("  \\    |    /  "
-    "──   ╭───╮   ──"
-    "━━━━ ━━━━━━ ━━━"
-    "━━ ━━ ━━━━━━ ━━"
-    " ━━━━ ━━━ ━━━━ "
-    "     ━ ━━━     "
-    "      ━━ ━     "))
 
 ;; ============================================================
 ;; Drawing
@@ -64,24 +48,8 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
     (insert (propertize " " 'display `(space :align-to (- center (,(/ width 2))))))
     (insert (propertize text 'face face) "\n")))
 
-(defun tuned-home--insert-logo ()
-  "Insert the logo: the image in a graphical frame, text otherwise."
-  (let ((image (and (display-graphic-p)
-                    (image-type-available-p 'svg)
-                    (file-readable-p tuned-home-logo-file)
-                    (create-image tuned-home-logo-file 'svg nil :ascent 'center))))
-    (if image
-        (progn
-          (insert (propertize " " 'display
-                              `(space :align-to (+ center (-0.5 . ,image)))))
-          (insert-image image "Tuned Emacs")
-          (insert "\n"))
-      (dolist (line tuned-home-ascii-logo)
-        (tuned-home--insert-centered line 'fixed-pitch)))))
-
 (defun tuned-home--insert-head ()
-  "Insert the logo and the greeting."
-  (tuned-home--insert-logo)
+  "Insert the greeting."
   (tuned-home--insert-centered "Welcome to Tuned Emacs!" 'tuned-home-greeting))
 
 (defun tuned-home--insert-recent ()

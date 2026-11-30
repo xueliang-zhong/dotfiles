@@ -70,9 +70,9 @@ Measured on a MacBook Air M1:
   (`tuned-spinner`) shows every asynchronous task: the mode-line spinner, the
   centre loader, and the progress lines of background work.
 - **Spacemacs-style keys and a home page.** `SPC` trees, a `,` major-mode
-  leader, a Tuned Emacs home screen with its own logo, recent files numbered
-  1-9 and letter-keyed tool links, and a restart command that returns to the
-  same file and point.
+  leader, a Tuned Emacs home screen with recent files numbered 1-9 and
+  letter-keyed tool links, and a restart command that returns to the same
+  file and point.
 - **Tested without a GUI.** ERT suites for each module run in `emacs --batch`.
 - **Fault-isolated startup.** Every module, the package bootstrap and the
   user's `local.el`, `packages.el` and `config.el` load through a wrapper
@@ -175,13 +175,12 @@ tuned-emacs/
 │   ├── xueliang-config.el       The author's config.el (loaded with TUNED_AUTHOR_CONFIG=1)
 │   ├── xueliang-packages.el     The author's packages.el
 │   └── xueliang-utils.el        Helpers behind the author's bindings
-├── assets/                  tuned-emacs-logo.svg, the home screen logo
 ├── lisp/                    Modules loaded with `require'
 │   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
 │   ├── tuned-core.el               Version, paths, progress, fault isolation, packages.lock
 │   ├── tuned-crafted.el            The only file that names Crafted
 │   ├── tuned-key-bindings.el       Spacemacs-style key bindings (`SPC` tree, `M-m`, ...)
-│   ├── tuned-home.el               The home screen: logo, recent files 1-9, links, jobs, startup time
+│   ├── tuned-home.el               The home screen: greeting, recent files 1-9, links, jobs, startup time
 │   ├── tuned-bootstrap.el          Package installation: refresh, fetch, retry, lock check
 │   ├── tuned-async.el              Asynchronous processes: ownership, slots, queues
 │   ├── tuned-spinner.el            Shared loader: kernel and mode-line slot
@@ -357,7 +356,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-spinner-tests.el`, `tests/tuned-consult-spinner-tests.el` | Loader frames and mode-line slot, Consult indicator |
 | `tests/tuned-git-status-tests.el`, `tests/tuned-git-commands-tests.el` | Git status, auto refresh, the write queue, GBlame |
 | `tests/tuned-org-babel-async-tests.el` | `:async yes` Org blocks |
-| `tests/tuned-home-tests.el` | Home screen branding, text logo, recent files and digit keys, redraw, the jobs link |
+| `tests/tuned-home-tests.el` | Home screen branding, greeting, recent files and digit keys, redraw, the jobs link |
 | `tests/tuned-dired-tests.el` | Asynchronous Dired listings and previews |
 | `tests/tuned-windows-tests.el` | Window roles, source-window reuse and special-window isolation |
 | `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, logs and child pool |

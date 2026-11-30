@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The home screen no longer shows a logo.** `tuned-home` opens with the
+  greeting and the recent files; the SVG asset, its ASCII fallback and the
+  `tuned-home-logo-file` option are gone.
 - **Task logs are hidden buffers again.** `tuned-jobs` renames each task's
   output buffer to ` *tuned-jobs: LABEL*`, with the leading space that the
   design calls for. Logs for Git writes, Dired listings, lookups and the
