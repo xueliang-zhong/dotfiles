@@ -32,7 +32,7 @@ limits plainly.
 
 | Dimension | Assessment | Evidence |
 | --- | --- | --- |
-| Stability | Good | 620 ERT tests; startup, Git, Dired, Org and package paths have failure tests; every suite passes in `emacs --batch` |
+| Stability | Good | 706 ERT tests; startup, Git, Dired, Org and package paths have failure tests; every suite passes in `emacs --batch` |
 | Robustness | Good after this audit | Malformed state, directories in place of files, broken queue jobs, failed child starts and CRLF lock files are now handled and tested |
 | Security | Reasonable, with explicit trust boundaries | Argv commands, no `sh -c` in the distribution layer, GPG verification, trusted-root checks, symlink refusal; package installation still executes upstream code |
 | Performance | Good, measured | UI work is asynchronous; parallel fetch is bounded; compile/trace overhead is off by default; no blocking reads in the tested views |

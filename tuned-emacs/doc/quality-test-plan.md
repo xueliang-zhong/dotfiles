@@ -1,6 +1,6 @@
 # Quality test development: design for implementation
 
-Status: in progress. WP1, WP2, WP4, WP5 and WP7 have landed; WP3 has the invariants, core/show suites and Gwrite/Gcommit tests, with the fault rows and Git model still to add; WP6 has the conformance kit and Org tail fix, with more module callers to add; WP8 has the harness and a first case set.
+Status: in progress. WP1, WP2, WP4, WP5 and WP7 have landed; WP3 has the invariants, core/show suites and Gwrite/Gcommit tests, with the fault rows and Git model still to add; WP6 has the conformance kit and Org tail fix, with more module callers to add; WP8 has the harness and a first case set.  Remaining after this round: the WP3 fault rows and model, the WP4 install fault rows and exact rollback check, conformance callers for the other responsive modules, the full WP8 command matrix and shellcheck, and the WP7 pid-lock race test.
 
 Audience: the agent (or person) who implements it. Every work package names
 the files to create or change, the functions to add, the tests to write and
@@ -50,7 +50,7 @@ how the async work was done. They are not optional.
 5. **Tags.** Long tests carry `:tags '(:stress)`, fault-injection tests
    `:tags '(:fault)`, large volumes `:tags '(:deep)`. Untagged tests form the
    quick tier, which must stay under about 150 s for the whole repository
-   (it is about 124 s today).
+   (it is about 138 s today).
 6. **Leak-clean.** Every untagged test must pass the leak fixture
    (`tests/tuned-test-fixture.el`): no async task, queue, slot or layer timer
    left behind. Tagged tests check their own leaks with
