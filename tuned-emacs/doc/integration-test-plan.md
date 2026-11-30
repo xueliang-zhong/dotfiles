@@ -1,6 +1,6 @@
 # Integration and system tests: design for implementation
 
-Status: in progress. P0 is complete. P1 is complete: private TMPDIR isolation, `tests/tuned-system-kit.el`, the `--system` runner, and J1/J2; ten rounds and two simultaneous runs pass. P2 has the `--integration` runner, C1.1–C1.5, C2.1–C2.3, C3.1, C3.3, C4.1 and C4.2; C2.4, C3.2, C4.3, C5, C6, C7 and P3 to P7 remain.
+Status: in progress. P0 is complete. P1 is complete: private TMPDIR isolation, `tests/tuned-system-kit.el`, the `--system` runner, and J1/J2; ten rounds and two simultaneous runs pass. P2 has the `--integration` runner, C1.1–C1.5, C2.1–C2.3, C2.4 as an expected-failing regression for a window-policy defect, C3.1, C3.3, C4.1 and C4.2; C3.2, C4.3, C5, C6, C7 and P3 to P7 remain.
 
 Audience: the agent (or person) who implements it. It follows the same
 rules as [quality-test-plan.md](quality-test-plan.md) ("Rules for the

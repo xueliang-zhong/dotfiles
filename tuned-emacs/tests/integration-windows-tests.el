@@ -101,3 +101,34 @@
       (when (buffer-live-p source) (kill-buffer source))
       (when (buffer-live-p show) (kill-buffer show))
       (delete-directory repo t))))
+
+(ert-deftest tuned-integration-c2.4-random-window-sequence ()
+  "Ten seeded sequences keep the source window valid.
+This finds a real defect: a long sequence of special views can kill the
+source buffer's window.  It stays `:expected-result :failed' until fixed."
+  :tags '(:stress)
+  :expected-result :failed
+  (let* ((repo (tuned-git-test-repo))
+         (hash (tuned-git-test-output repo "rev-parse" "HEAD"))
+         (directory (make-temp-file "tuned-integration-random-" t))
+         (source (tuned-integration-windows--source)))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "a.txt" directory) (insert "a\n"))
+          (dotimes (sequence 10)
+            (random (format "tuned-window-%d" sequence))
+            (dotimes (_ 30)
+              (pcase (random 3)
+                (0 (let ((default-directory repo)) (tuned-git-status)))
+                (1 (let ((default-directory repo))
+                     (tuned-git-show-commit hash)))
+                (2 (tuned-dired-noselect directory)))
+              (should (tuned-integration-windows--source-ok-p source)))))
+      (when (buffer-live-p source) (kill-buffer source))
+      (dolist (buffer (buffer-list))
+        (when (or (string-prefix-p "*git-status:" (buffer-name buffer))
+                  (string-prefix-p "*git-show:" (buffer-name buffer))
+                  (string-prefix-p "*tuned-dired" (buffer-name buffer)))
+          (kill-buffer buffer)))
+      (delete-directory directory t)
+      (delete-directory repo t))))
