@@ -8,6 +8,14 @@
   background native compilation no longer appear in `switch-to-buffer`,
   `list-buffers` or the completion lists, while `RET` in `SPC a j` still
   shows them. `tuned-windows` gives the hidden logs the `jobs` role.
+- **Quality test work package 1 has landed.** The Git suites share one
+  fixture kit (`tests/tuned-git-test-kit.el`), a static suite refuses shell
+  strings, raw processes, eval-of-read-data and new test sleeps
+  (`tests/tuned-static-tests.el`), the leak fixture also catches temporary
+  folders, the stall meter lives in the async kit, and `tuned test --repeat N`
+  repeats a run until the first failure. The next work packages in
+  `doc/quality-test-plan.md` are coverage, the Git write path, packages,
+  startup, responsive modules, security and the CLI.
 - **The async layer is tested to a product standard, and five defects are
   fixed.** `doc/tuned-async-testing.md` now has its test kit, scripted child,
   interleaving and seeded model suites, stress and fault suites, a leak

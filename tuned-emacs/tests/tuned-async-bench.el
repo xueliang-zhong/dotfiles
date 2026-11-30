@@ -10,6 +10,7 @@
 (require 'seq)
 (require 'tuned-async)
 (require 'tuned-async-evaluate)
+(require 'tuned-async-test-kit)
 
 (defconst tuned-async-bench--budgets
   '((start-call-ms . 5.0)
@@ -71,24 +72,15 @@
 (defun tuned-async-bench-throughput ()
   "Measure output throughput and the worst main-thread stall."
   (let* ((size (* 50 1024 1024))
-         (stall 0)
-         (last (float-time))
-         (timer (run-with-timer
-                 0.01 0.01
-                 (lambda ()
-                   (let ((now (float-time)))
-                     (setq stall (max stall (* 1000 (- now last 0.01))))
-                     (setq last now)))))
          (start (float-time))
          (proc (tuned-async-start
-                (list "sh" "-c" (format "yes x | head -c %d" size)))))
-    (unwind-protect
-        (progn
-          (tuned-async-bench--wait proc)
-          (let ((seconds (- (float-time) start)))
-            (list (cons 'throughput-mb-s (/ (/ size 1024.0 1024.0) seconds))
-                  (cons 'stall-ms stall))))
-      (cancel-timer timer))))
+                (list "sh" "-c" (format "yes x | head -c %d" size))))
+         (meter
+          (tuned-async-test-with-stall-meter meter
+            (tuned-async-bench--wait proc))))
+    (let ((seconds (- (float-time) start)))
+      (list (cons 'throughput-mb-s (/ (/ size 1024.0 1024.0) seconds))
+            (cons 'stall-ms (car meter))))))
 
 (defun tuned-async-bench-evaluate ()
   "Measure one evaluate round trip in a fresh child Emacs."

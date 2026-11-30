@@ -349,6 +349,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-async-regression-tests.el`, `tests/tuned-async-interleaving-tests.el`, `tests/tuned-async-model-tests.el` | Defects D1 to D5, every order of one task's events, seeded model sequences |
 | `tests/tuned-async-stress-tests.el`, `tests/tuned-async-fault-tests.el` | Scale (tag `:stress`) and fault injection (tag `:fault`) |
 | `tests/tuned-test-fixture.el` | Leak check around every suite, loaded by `tuned test` |
+| `tests/tuned-git-test-kit.el`, `tests/tuned-static-tests.el` | Shared Git fixtures and the static no-shell/no-raw-process/no-sleep rules |
 | `tests/tuned-spinner-tests.el`, `tests/tuned-consult-spinner-tests.el` | Loader frames and mode-line slot, Consult indicator |
 | `tests/tuned-git-status-tests.el`, `tests/tuned-git-commands-tests.el` | Git status, auto refresh, the write queue, GBlame |
 | `tests/tuned-org-babel-async-tests.el` | `:async yes` Org blocks |
@@ -380,7 +381,8 @@ through the throwaway profile to exercise the real startup path.
 `bin/tuned test` runs every suite even when one fails, then exits non-zero,
 so a single failure no longer hides the rest. The quick tier skips tests
 tagged `:stress`, `:fault` and `:deep`; run them with `tuned test --stress`,
-`--fault`, `--deep` or `--all`. `tuned bench async` records the L6 async
+`--fault`, `--deep` or `--all`. `tuned test --repeat N` repeats the run and
+stops at the first failing round. `tuned bench async` records the L6 async
 budgets in `reports/async-bench.json` and fails when one is broken.
 
 The smoke suite loads the source (`load-prefer-newer`), never a stale `.elc`
@@ -420,6 +422,7 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/windows.md](doc/windows.md) | Windows setup, platform differences, line endings |
 | [doc/tuned-async.md](doc/tuned-async.md) | The asynchronous process layer |
 | [doc/tuned-async-testing.md](doc/tuned-async-testing.md) | Test plan for the async layer: invariants, interleaving, model-based, stress, fault and performance tests; the five defects it found and fixed |
+| [doc/quality-test-plan.md](doc/quality-test-plan.md) | The work packages that extend that discipline to the rest of the distribution |
 | [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md) | Background native compilation: sources, verdicts, the child, reports |
 | [doc/tuned-perf-trace.md](doc/tuned-perf-trace.md) | Chrome JSON timelines of Lisp work |
 | [doc/tuned-perf-trace-prompt.md](doc/tuned-perf-trace-prompt.md) | Prompt for generating trace-based investigations |
@@ -427,5 +430,6 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/distro-design.md](doc/distro-design.md) | Proposed distribution packaging with a flat `lisp/`: user folder, CLI, doctor, versioning, migration phases |
 | [doc/tuned-jobs-design.md](doc/tuned-jobs-design.md) | Proposed job coordination: task kinds, a registry and policy table, `M-x tuned-jobs`, stall handling, the child Emacs pool |
 | [doc/quality-audit.md](doc/quality-audit.md) | Stability, robustness, security and performance review: findings, fixes, coverage and residual risks |
+| [doc/quality-test-plan.md](doc/quality-test-plan.md) | Implementation design for quality tests across the distribution: shared test kits, static checks, coverage, Git, package, startup, conformance and CLI tests |
 
 New documents go in `doc/`. Documents are written in English.

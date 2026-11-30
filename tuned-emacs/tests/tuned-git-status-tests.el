@@ -9,6 +9,7 @@
 (require 'tuned-async)
 (require 'tuned-spinner)
 (require 'tuned-git-status)
+(require 'tuned-git-test-kit)
 
 (defmacro tuned-test-with-temp-dir (var &rest body)
   "Bind VAR to a fresh temporary directory and run BODY."
@@ -23,74 +24,10 @@
   (with-temp-buffer
     (insert-file-contents path)
     (buffer-string)))
-(defun tuned-test--git-repo ()
-  "Create a temporary git repo with commits, edits and an untracked file."
-  (let ((dir (make-temp-file "tuned-test-git-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (dotimes (i 8)
-        (with-temp-file (expand-file-name (format "file-%d.txt" i) dir)
-          (insert (format "line %d\n" i))))
-      (run "add" ".")
-      (run "commit" "-qm" "initial")
-      (dotimes (i 3)
-        (with-temp-file (expand-file-name (format "file-%d.txt" i) dir)
-          (insert "changed\n")))
-      (with-temp-file (expand-file-name "untracked.txt" dir)
-        (insert "new\n")))
-    dir))
-(defun tuned-test--git-output (dir &rest args)
-  "Run git ARGS in DIR and return its trimmed output."
-  (with-temp-buffer
-    (let ((code (apply #'call-process "git" nil t nil "-C" dir args)))
-      (should (zerop code))
-      (string-trim (buffer-string)))))
-(defun tuned-test--git-repo-hunks ()
-  "Create a repository whose file.txt has two separate unstaged hunks."
-  (let ((dir (make-temp-file "tuned-test-git-hunks-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (dotimes (i 20)
-          (insert (format "line %d\n" i))))
-      (run "add" "file.txt")
-      (run "commit" "-qm" "initial")
-      ;; Lines 1 and 18 are far enough apart to stay in separate hunks.
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (dotimes (i 20)
-          (insert (if (memq i '(1 18))
-                      (format "changed %d\n" i)
-                    (format "line %d\n" i))))))
-    dir))
-(defun tuned-test--wait-for-git-status (buffer)
-  "Wait until the Git status BUFFER has rendered and its queue is empty.
-A file-watch refresh waits `tuned-git-status-refresh-delay' after the last
-event, so a pending one counts as work: otherwise the test looks before it
-has moved the buffer."
-  (with-current-buffer buffer
-    (let ((key (tuned-git-core-queue-key))
-          (end (+ (float-time) 10)))
-      (while (and (or (not buffer-read-only)
-                      (tuned-async-queue-busy-p key)
-                      (tuned-async-busy-p nil buffer)
-                      (timerp (bound-and-true-p tuned-git-status--watch-timer)))
-                  (< (float-time) end))
-        (accept-process-output nil 0.05))
-      (should buffer-read-only)
-      (should-not (tuned-async-queue-busy-p key))
-      (should-not (tuned-async-busy-p nil buffer)))))
+
+
+
+
 (defun tuned-test--slot-show-now (buffer)
   "Make BUFFER's waiting mode-line loader appear now.
 It is what happens when the operation outlives `tuned-spinner-show-delay'."
@@ -113,28 +50,6 @@ It is what happens when the operation outlives `tuned-spinner-show-delay'."
                   (< (float-time) end))
         (accept-process-output nil 0.05)))
     (should-not (tuned-async-busy-p 'show buffer))))
-(defun tuned-test--remote-with-peer ()
-  "Return (REPO . PEER) sharing a bare remote; REPO tracks it, PEER pushes.
-PEER commits `peer.txt' and pushes it, so REPO is one commit behind."
-  (let* ((remote (make-temp-file "tuned-test-remote-" t))
-         (repo (tuned-test--git-repo))
-         (peer (make-temp-file "tuned-test-peer-" t))
-         (branch (tuned-test--git-output repo "rev-parse" "--abbrev-ref" "HEAD")))
-    (cl-flet ((git (dir &rest args)
-                (should (zerop (apply #'call-process "git" nil nil nil
-                                      "-C" dir
-                                      "-c" "user.email=test@example.com"
-                                      "-c" "user.name=Test" args)))))
-      (git remote "init" "--bare" "-q")
-      (git repo "remote" "add" "origin" remote)
-      (git repo "push" "-q" "-u" "origin" branch)
-      ;; The peer clones the remote and pushes one more commit.
-      (git peer "clone" "-q" remote ".")
-      (with-temp-file (expand-file-name "peer.txt" peer) (insert "peer\n"))
-      (git peer "add" "peer.txt")
-      (git peer "commit" "-qm" "from the peer")
-      (git peer "push" "-q" "origin" branch))
-    (cons repo peer)))
 
 (ert-deftest tuned-git-status-parses-nul-separated-status ()
   "`-z' status gives raw paths: spaces stay unquoted, renames use the new path."
@@ -232,7 +147,7 @@ rewrite .git/index and retrigger the auto refresh."
 (ert-deftest tuned-git-status-lists-files-and-log ()
   "The status buffer shows the head, changed files and recent commits."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (let ((default-directory (file-name-as-directory
@@ -318,7 +233,7 @@ The buffer stays empty: the middle loader is an overlay's before-string.
 Both go when the status is rendered."
   (skip-unless (executable-find "git"))
   (let* ((tuned-spinner-show-delay 0)
-         (repo (tuned-test--git-repo))
+         (repo (tuned-git-test-repo))
          (name (format "*git-status: %s*"
                        (file-name-nondirectory (directory-file-name repo))))
          (buffer nil))
@@ -340,7 +255,7 @@ Both go when the status is rendered."
               (should-not (equal first (overlay-get tuned-git-status--center
                                                     'before-string))))
             (should (= 0 (buffer-size))))
-          (tuned-test--wait-for-git-status buffer)
+          (tuned-git-test-wait-for-status buffer)
           (with-current-buffer buffer
             (should-not tuned-git-status--blank)
             (should-not tuned-git-status--center)
@@ -352,14 +267,14 @@ Both go when the status is rendered."
 (ert-deftest tuned-git-status-refreshes-without-blanking ()
   "A refresh keeps the old status on screen until the new one is ready."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (let ((before (buffer-string)))
                 ;; The load is stubbed, so only the buffer handling runs.
@@ -376,14 +291,14 @@ Both go when the status is rendered."
 (ert-deftest tuned-git-status-says-refreshing-after-a-job ()
   "The queue's loader keeps running under `Refreshing' while reloading."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (should (search-forward "modified   file-0.txt" nil t))
@@ -458,23 +373,23 @@ Both go when the status is rendered."
 (ert-deftest tuned-git-status-stages-and-unstages ()
   "`s' stages the file at point and `u' puts it back in the index."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               ;; file-0.txt is unstaged: stage it.
               (goto-char (point-min))
               (should (search-forward "modified   file-0.txt" nil t))
               (beginning-of-line)
               (tuned-git-status-stage)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               (should (equal "file-0.txt"
-                             (tuned-test--git-output repo "diff" "--cached"
+                             (tuned-git-test-output repo "diff" "--cached"
                                                   "--name-only")))
               ;; It is under Staged changes now: unstage it again.
               (goto-char (point-min))
@@ -482,8 +397,8 @@ Both go when the status is rendered."
               (should (search-forward "modified   file-0.txt" nil t))
               (beginning-of-line)
               (tuned-git-status-unstage)
-              (tuned-test--wait-for-git-status buffer)
-              (should (equal "" (tuned-test--git-output repo "diff" "--cached"
+              (tuned-git-test-wait-for-status buffer)
+              (should (equal "" (tuned-git-test-output repo "diff" "--cached"
                                                       "--name-only"))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory repo t))))
@@ -491,27 +406,27 @@ Both go when the status is rendered."
 (ert-deftest tuned-git-status-keeps-point-on-a-staged-file ()
   "`s' leaves point on the file, which now sits under Staged changes."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (should (search-forward "modified   file-0.txt" nil t))
               (beginning-of-line)
               (tuned-git-status-stage)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               ;; The refresh moved the file, not point: same path, now staged.
               (should (looking-at "modified +file-0\\.txt"))
               (should (eq (plist-get (tuned-git-status--section-at-point) :status)
                           'staged))
               ;; Unstaging brings point back with the file.
               (tuned-git-status-unstage)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               (should (looking-at "modified +file-0\\.txt"))
               (should (eq (plist-get (tuned-git-status--section-at-point) :status)
                           'unstaged)))))
@@ -522,14 +437,14 @@ Both go when the status is rendered."
   "`s' on a hunk follows the hunk into Staged changes.
 The staged file diff is unfolded so the restored line is visible."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo-hunks))
+  (let ((repo (tuned-git-test-repo-hunks))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (should (search-forward "file.txt" nil t))
@@ -539,7 +454,7 @@ The staged file diff is unfolded so the restored line is visible."
               (should (search-forward "+changed 1" nil t))
               (beginning-of-line)
               (tuned-git-status-stage)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               ;; Same line of the same hunk, now under Staged changes.
               (should (looking-at "\\+changed 1"))
               (should (eq (plist-get (tuned-git-status--section-at-point) :status)
@@ -586,14 +501,14 @@ The staged file diff is unfolded so the restored line is visible."
   "Rapid `s' presses run one git command at a time, then refresh once.
 The loader is visible while the queue runs."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (should (search-forward "modified   file-0.txt" nil t))
@@ -618,10 +533,10 @@ The loader is visible while the queue runs."
               (should (search-forward "modified   file-1.txt" nil t))
               (beginning-of-line)
               (tuned-git-status-stage))
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (should (equal '("file-0.txt" "file-1.txt")
                            (sort (split-string
-                                  (tuned-test--git-output repo "diff" "--cached"
+                                  (tuned-git-test-output repo "diff" "--cached"
                                                        "--name-only")
                                   "\n" t)
                                  #'string<)))))
@@ -631,9 +546,9 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-status-pushes ()
   "The push menu pushes to the push remote and to the upstream."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo))
+  (let* ((repo (tuned-git-test-repo))
          (remote (make-temp-file "tuned-test-remote-" t))
-         (branch (tuned-test--git-output repo "rev-parse" "--abbrev-ref" "HEAD"))
+         (branch (tuned-git-test-output repo "rev-parse" "--abbrev-ref" "HEAD"))
          (buffer nil))
     (unwind-protect
         (progn
@@ -647,7 +562,7 @@ The loader is visible while the queue runs."
             (cl-letf (((symbol-function 'display-buffer)
                        (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
               (tuned-git-status)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               ;; The render remembers what the push menu offers.
               (with-current-buffer buffer
                 (should (equal branch tuned-git-status--head-branch))
@@ -695,12 +610,12 @@ The loader is visible while the queue runs."
                   (should (equal (format " %s Pushing %s to origin "
                                          (tuned-spinner-current-frame) branch)
                                  tuned-spinner-mode-line)))))
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (tuned-test--wait-for-slot buffer)
             (with-current-buffer buffer
               (should-not tuned-spinner-mode-line))
-            (should (equal (tuned-test--git-output repo "rev-parse" branch)
-                           (tuned-test--git-output remote "rev-parse" branch)))
+            (should (equal (tuned-git-test-output repo "rev-parse" branch)
+                           (tuned-git-test-output remote "rev-parse" branch)))
             ;; A third commit goes out through the upstream choice.
             (with-temp-file (expand-file-name "file-0.txt" repo)
               (insert "changed once more\n"))
@@ -712,9 +627,9 @@ The loader is visible while the queue runs."
               (tuned-git-status-push-to-upstream)
               (should (equal (format "Pushing to origin/%s" branch)
                              tuned-git-status--queue-action)))
-            (tuned-test--wait-for-git-status buffer)
-            (should (equal (tuned-test--git-output repo "rev-parse" branch)
-                           (tuned-test--git-output remote "rev-parse" branch)))))
+            (tuned-git-test-wait-for-status buffer)
+            (should (equal (tuned-git-test-output repo "rev-parse" branch)
+                           (tuned-git-test-output remote "rev-parse" branch)))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory repo t)
       (delete-directory remote t))))
@@ -722,9 +637,9 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-status-pushes-elsewhere ()
   "The `e' choice asks for a remote and branch, then pushes there."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo))
+  (let* ((repo (tuned-git-test-repo))
          (remote (make-temp-file "tuned-test-remote-" t))
-         (branch (tuned-test--git-output repo "rev-parse" "--abbrev-ref" "HEAD"))
+         (branch (tuned-git-test-output repo "rev-parse" "--abbrev-ref" "HEAD"))
          (buffer nil))
     (unwind-protect
         (progn
@@ -738,7 +653,7 @@ The loader is visible while the queue runs."
             (cl-letf (((symbol-function 'display-buffer)
                        (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
               (tuned-git-status)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               (with-temp-file (expand-file-name "file-0.txt" repo)
                 (insert "changed again\n"))
               (should (zerop (call-process "git" nil nil nil "-C" repo
@@ -753,9 +668,9 @@ The loader is visible while the queue runs."
                   (tuned-git-status-push-elsewhere))
                 (should (equal "Pushing to origin/elsewhere"
                                tuned-git-status--queue-action))))
-            (tuned-test--wait-for-git-status buffer)
-            (should (equal (tuned-test--git-output repo "rev-parse" branch)
-                           (tuned-test--git-output remote "rev-parse"
+            (tuned-git-test-wait-for-status buffer)
+            (should (equal (tuned-git-test-output repo "rev-parse" branch)
+                           (tuned-git-test-output remote "rev-parse"
                                                 "elsewhere")))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory repo t)
@@ -764,7 +679,7 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-status-visits-files-and-commits ()
   "`RET' opens the file at point and shows the commit at point."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil)
         (opened nil)
         (commit nil))
@@ -777,7 +692,7 @@ The loader is visible while the queue runs."
                    (lambda (hash) (setq commit hash))))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (should (search-forward "modified   file-0.txt" nil t))
@@ -795,7 +710,7 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-status-visits-a-hunk-line ()
   "`RET' on a hunk opens its file at the line the hunk line maps to."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo-hunks))
+  (let* ((repo (tuned-git-test-repo-hunks))
          (buffer nil)
          (path (expand-file-name "file.txt" repo)))
     (unwind-protect
@@ -805,7 +720,7 @@ The loader is visible while the queue runs."
           (cl-letf (((symbol-function 'display-buffer)
                      (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
             (tuned-git-status))
-          (tuned-test--wait-for-git-status buffer)
+          (tuned-git-test-wait-for-status buffer)
           (with-current-buffer buffer
             (goto-char (point-min))
             (search-forward "modified   file.txt")
@@ -837,7 +752,7 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-show-uses-the-status-faces ()
   "The commit buffer reuses the status buffer's faces for headers and diffs."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo-hunks))
+  (let ((repo (tuned-git-test-repo-hunks))
         (buffer nil))
     (unwind-protect
         (progn
@@ -883,7 +798,7 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-show-opens-before-git-answers ()
   "The commit buffer appears with a loader, then the diff replaces it."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo-hunks))
+  (let ((repo (tuned-git-test-repo-hunks))
         (buffer nil))
     (unwind-protect
         (progn
@@ -927,14 +842,14 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-status-folds-sections ()
   "File diffs start folded, TAB toggles hunks, and refreshes keep the state."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo-hunks))
+  (let ((repo (tuned-git-test-repo-hunks))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (let* ((hunk-heading
                       (lambda ()
@@ -977,7 +892,7 @@ The loader is visible while the queue runs."
                 (should (invisible-p (funcall hunk-body)))
                 ;; A refresh keeps the file open and the hunk folded.
                 (tuned-git-status)
-                (tuned-test--wait-for-git-status buffer)
+                (tuned-git-test-wait-for-status buffer)
                 (should-not (invisible-p (funcall hunk-heading)))
                 (should (invisible-p (funcall hunk-body)))
                 ;; S-TAB folds every file diff, then unfolds it again.
@@ -991,14 +906,14 @@ The loader is visible while the queue runs."
 (ert-deftest tuned-git-status-stages-one-hunk ()
   "`s' on a hunk stages that hunk and leaves the other one unstaged."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo-hunks))
+  (let ((repo (tuned-git-test-repo-hunks))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (search-forward "modified   file.txt")
@@ -1008,10 +923,10 @@ The loader is visible while the queue runs."
               (re-search-forward "^@@")
               (beginning-of-line)
               (tuned-git-status-stage))
-            (tuned-test--wait-for-git-status buffer)
-            (let ((cached (tuned-test--git-output repo "diff" "--cached"
+            (tuned-git-test-wait-for-status buffer)
+            (let ((cached (tuned-git-test-output repo "diff" "--cached"
                                                "--unified=0"))
-                  (unstaged (tuned-test--git-output repo "diff" "--unified=0"))
+                  (unstaged (tuned-git-test-output repo "diff" "--unified=0"))
                   (worktree (tuned-test--read-file (expand-file-name "file.txt" repo))))
               (should (string-match-p "changed 1\\b" cached))
               (should-not (string-match-p "changed 18" cached))
@@ -1023,89 +938,72 @@ The loader is visible while the queue runs."
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory repo t))))
 
-(defun tuned-test--remote-with-peer ()
-  "Return (REPO . PEER) sharing a bare remote; REPO tracks it, PEER pushes.
-PEER commits `peer.txt' and pushes it, so REPO is one commit behind."
-  (let* ((remote (make-temp-file "tuned-test-remote-" t))
-         (repo (tuned-test--git-repo))
-         (peer (make-temp-file "tuned-test-peer-" t))
-         (branch (tuned-test--git-output repo "rev-parse" "--abbrev-ref" "HEAD")))
-    (cl-flet ((git (dir &rest args)
-                (should (zerop (apply #'call-process "git" nil nil nil
-                                      "-C" dir
-                                      "-c" "user.email=test@example.com"
-                                      "-c" "user.name=Test" args)))))
-      (git remote "init" "--bare" "-q")
-      (git repo "remote" "add" "origin" remote)
-      (git repo "push" "-q" "-u" "origin" branch)
-      ;; The peer clones the remote and pushes one more commit.
-      (git peer "clone" "-q" remote ".")
-      (with-temp-file (expand-file-name "peer.txt" peer) (insert "peer\n"))
-      (git peer "add" "peer.txt")
-      (git peer "commit" "-qm" "from the peer")
-      (git peer "push" "-q" "origin" branch))
-    (cons repo peer)))
+
 
 (ert-deftest tuned-git-status-fetch-updates-the-remote-branch ()
   "`f' fetches the upstream: the remote-tracking ref moves, the branch does not."
   (skip-unless (executable-find "git"))
-  (let* ((pair (tuned-test--remote-with-peer))
-         (repo (car pair))
-         (before (tuned-test--git-output repo "rev-parse" "HEAD"))
+  (let* ((fixture (tuned-git-test-remote-with-peer))
+         (repo (plist-get fixture :repo))
+         (before (tuned-git-test-output repo "rev-parse" "HEAD"))
          (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (tuned-git-status-fetch)
               (should (tuned-async-queue-busy-p (tuned-git-core-queue-key))))
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             ;; The branch stays where it was; only origin/<branch> moved.
-            (should (equal before (tuned-test--git-output repo "rev-parse" "HEAD")))
+            (should (equal before (tuned-git-test-output repo "rev-parse" "HEAD")))
             (should-not (equal before
-                               (tuned-test--git-output repo "rev-parse" "@{u}")))))
+                               (tuned-git-test-output repo "rev-parse" "@{u}")))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
-      (delete-directory repo t)
-      (delete-directory (cdr pair) t))))
+      (dolist (directory (list (plist-get fixture :repo)
+                               (plist-get fixture :peer)
+                               (plist-get fixture :remote)))
+        (delete-directory directory t)))))
 
 (ert-deftest tuned-git-status-pull-fast-forwards-the-branch ()
   "`F' fast-forwards the branch to its upstream and refreshes the status."
   (skip-unless (executable-find "git"))
-  (let* ((pair (tuned-test--remote-with-peer))
-         (repo (car pair))
+  (let* ((fixture (tuned-git-test-remote-with-peer))
+         (repo (plist-get fixture :repo))
          (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             ;; The peer's commit only adds peer.txt, so the local edits to
             ;; file-N.txt do not get in the way of a fast-forward.
             (with-current-buffer buffer
               (tuned-git-status-pull))
-            (tuned-test--wait-for-git-status buffer)
-            (should (equal (tuned-test--git-output repo "rev-parse" "HEAD")
-                           (tuned-test--git-output repo "rev-parse" "@{u}")))
+            (tuned-git-test-wait-for-status buffer)
+            (should (equal (tuned-git-test-output repo "rev-parse" "HEAD")
+                           (tuned-git-test-output repo "rev-parse" "@{u}")))
             (should (file-exists-p (expand-file-name "peer.txt" repo)))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
-      (delete-directory repo t)
-      (delete-directory (cdr pair) t))))
+      (dolist (directory (list (plist-get fixture :repo)
+                               (plist-get fixture :peer)
+                               (plist-get fixture :remote)))
+        (delete-directory directory t)))))
 
 (ert-deftest tuned-git-status-pull-refuses-without-an-upstream ()
   "`F' on a branch with no upstream says so, instead of running git."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (should-error (tuned-git-status-pull) :type 'user-error)
               (should-not (tuned-async-queue-busy-p
@@ -1134,7 +1032,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
                      (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
             (let ((default-directory (file-name-as-directory repo)))
               (tuned-git-status)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               (with-current-buffer buffer
                 (goto-char (point-min))
                 (should (search-forward "modified   a b.txt" nil t))
@@ -1146,9 +1044,9 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
                 (search-forward "modified   a b.txt")
                 (beginning-of-line)
                 (tuned-git-status-stage))
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               (should (equal "a b.txt"
-                             (tuned-test--git-output repo "diff" "--cached"
+                             (tuned-git-test-output repo "diff" "--cached"
                                                   "--name-only"))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory repo t))))
@@ -1156,7 +1054,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
 (ert-deftest tuned-git-status-unstages-one-hunk ()
   "`u' on a staged hunk takes just that hunk out of the index."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo-hunks))
+  (let ((repo (tuned-git-test-repo-hunks))
         (buffer nil))
     (unwind-protect
         (progn
@@ -1166,7 +1064,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
                      (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
             (let ((default-directory (file-name-as-directory repo)))
               (tuned-git-status)
-              (tuned-test--wait-for-git-status buffer)
+              (tuned-git-test-wait-for-status buffer)
               (with-current-buffer buffer
                 (goto-char (point-min))
                 (search-forward "Staged changes")
@@ -1177,10 +1075,10 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
                 (re-search-forward "^@@")
                 (beginning-of-line)
                 (tuned-git-status-unstage))
-              (tuned-test--wait-for-git-status buffer)
-              (let ((cached (tuned-test--git-output repo "diff" "--cached"
+              (tuned-git-test-wait-for-status buffer)
+              (let ((cached (tuned-git-test-output repo "diff" "--cached"
                                                  "--unified=0"))
-                    (unstaged (tuned-test--git-output repo "diff" "--unified=0")))
+                    (unstaged (tuned-git-test-output repo "diff" "--unified=0")))
                 (should-not (string-match-p "changed 1\\b" cached))
                 (should (string-match-p "changed 18" cached))
                 (should (string-match-p "changed 1\\b" unstaged))
@@ -1191,7 +1089,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
 (ert-deftest tuned-git-status-discards-a-hunk ()
   "`X' reverts one hunk in the working tree after confirmation."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo-hunks))
+  (let ((repo (tuned-git-test-repo-hunks))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
@@ -1200,7 +1098,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
                    (lambda (&rest _) t)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (search-forward "modified   file.txt")
@@ -1212,13 +1110,13 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
               (re-search-forward "^@@")
               (beginning-of-line)
               (tuned-git-status-discard))
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (let ((worktree (tuned-test--read-file (expand-file-name "file.txt" repo))))
               (should (string-match-p "changed 1\\b" worktree))
               (should-not (string-match-p "changed 18" worktree))
-              (should (equal "" (tuned-test--git-output repo "diff" "--cached"
+              (should (equal "" (tuned-git-test-output repo "diff" "--cached"
                                                      "--name-only")))
-              (let ((unstaged (tuned-test--git-output repo "diff" "--unified=0")))
+              (let ((unstaged (tuned-git-test-output repo "diff" "--unified=0")))
                 (should (string-match-p "changed 1\\b" unstaged))
                 (should-not (string-match-p "changed 18" unstaged))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
@@ -1227,7 +1125,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
 (ert-deftest tuned-git-status-deletes-untracked-with-y-or-n ()
   "Deleting an untracked file asks with `y-or-n-p', not `yes-or-no-p'."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo))
+  (let* ((repo (tuned-git-test-repo))
          (file (expand-file-name "untracked.txt" repo))
          (buffer nil)
          asked)
@@ -1241,7 +1139,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
                      (error "git-status delete must use y-or-n-p"))))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (search-forward "untracked  untracked.txt")
@@ -1249,7 +1147,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
               (tuned-git-status-discard))
             (should (string-match-p "Delete" asked))
             (should-not (file-exists-p file))
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (should-not (string-match-p "untracked.txt" (buffer-string))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
@@ -1258,33 +1156,33 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
 (ert-deftest tuned-git-status-stages-and-unstages-a-section ()
   "`s' on a section heading stages all its files; S and U act globally."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo))
+  (let ((repo (tuned-git-test-repo))
         (buffer nil))
     (unwind-protect
         (cl-letf (((symbol-function 'display-buffer)
                    (lambda (b &rest _) (setq buffer b) (set-window-buffer (selected-window) b) b)))
           (let ((default-directory (file-name-as-directory repo)))
             (tuned-git-status)
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (with-current-buffer buffer
               (goto-char (point-min))
               (search-forward "Unstaged changes")
               (beginning-of-line)
               (tuned-git-status-stage))
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (should (equal "file-0.txt\nfile-1.txt\nfile-2.txt"
-                           (tuned-test--git-output repo "diff" "--cached"
+                           (tuned-git-test-output repo "diff" "--cached"
                                                 "--name-only")))
             (with-current-buffer buffer
               (tuned-git-status-stage-all))
-            (tuned-test--wait-for-git-status buffer)
+            (tuned-git-test-wait-for-status buffer)
             (should (string-match-p "untracked\\.txt"
-                                    (tuned-test--git-output repo "diff" "--cached"
+                                    (tuned-git-test-output repo "diff" "--cached"
                                                          "--name-only")))
             (with-current-buffer buffer
               (tuned-git-status-unstage-all))
-            (tuned-test--wait-for-git-status buffer)
-            (should (equal "" (tuned-test--git-output repo "diff" "--cached"
+            (tuned-git-test-wait-for-status buffer)
+            (should (equal "" (tuned-git-test-output repo "diff" "--cached"
                                                     "--name-only")))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory repo t))))
@@ -1293,7 +1191,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
 (ert-deftest tuned-git-cancel-stops-a-hanging-push-and-runs-the-next-job ()
   "A push whose ssh never answers is stopped by cancel; the queue moves on."
   (skip-unless (and (executable-find "git") (not (eq system-type 'windows-nt))))
-  (let* ((repo (tuned-test--git-repo))
+  (let* ((repo (tuned-git-test-repo))
          (ssh (make-temp-file "tuned-hang-ssh-" nil ".sh" "#!/bin/sh\nexec sleep 30\n"))
          (process-environment (cons (concat "GIT_SSH_COMMAND=" ssh) process-environment))
          (messages nil)
@@ -1335,7 +1233,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
 (ert-deftest tuned-git-cancel-with-all-drops-waiting-jobs ()
   "With ALL, the waiting writes never start and the queue still drains once."
   (skip-unless (and (executable-find "git") (not (eq system-type 'windows-nt))))
-  (let* ((repo (tuned-test--git-repo))
+  (let* ((repo (tuned-git-test-repo))
          (ssh (make-temp-file "tuned-hang-ssh-" nil ".sh" "#!/bin/sh\nexec sleep 30\n"))
          (process-environment (cons (concat "GIT_SSH_COMMAND=" ssh) process-environment))
          (second-ran nil)
@@ -1364,7 +1262,7 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
 (ert-deftest tuned-git-status-cancel-is-bound-and-reports-an-idle-repository ()
   "`C-c C-k' cancels; with nothing running it says so."
   (should (eq (keymap-lookup tuned-git-status-mode-map "C-c C-k") #'tuned-git-status-cancel))
-  (let ((repo (tuned-test--git-repo)))
+  (let ((repo (tuned-git-test-repo)))
     (unwind-protect
         (let ((default-directory (file-name-as-directory repo)))
           (should-error (tuned-git-status-cancel) :type 'user-error))

@@ -24,6 +24,10 @@ HEADER is added to the block's header line.  Point is in the block."
         (insert (format "* Test\n\n#+begin_src bash %s\n%s\n#+end_src\n\nafter\n"
                         (or header ":async yes") body))
         (org-mode)
+        ;; The buffer owns the temporary folder; killing it removes both.
+        (add-hook 'kill-buffer-hook
+                  (lambda () (ignore-errors (delete-directory dir t)))
+                  nil t)
         (goto-char (point-min))
         (re-search-forward "^#\\+begin_src")
         (forward-line 1))
@@ -116,7 +120,8 @@ HEADER is added to the block's header line.  Point is in the block."
           (should (string-match-p "^: one$" (tuned-test-org-text buffer)))
           (should (string-match-p "^: two$" (tuned-test-org-text buffer))))
       (with-current-buffer buffer (set-buffer-modified-p nil))
-      (kill-buffer buffer))))
+      (kill-buffer buffer)
+      (ignore-errors (delete-directory dir t)))))
 
 (ert-deftest tuned-org-babel-async-returns-at-once-and-fills-results ()
   "An `:async yes' block returns before it ends; its results come after."

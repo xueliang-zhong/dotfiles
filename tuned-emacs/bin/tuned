@@ -395,6 +395,7 @@ run_smoke_suite() {
     PROFILE_DIR=$TEST_PROFILE emacs_batch \
         --eval '(setq load-prefer-newer t)' \
         -L "$DOTFILES/tuned-emacs/configs" \
+        -L "$DOTFILES/tuned-emacs/tests" \
         --eval "(unless (featurep 'xueliang-utils) \
                   (load \"$DOTFILES/tuned-emacs/configs/xueliang-packages.el\" nil t) \
                   (load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t))" \
@@ -417,38 +418,56 @@ cmd_test() {
     start_test_run
     local name=
     local selector=$QUICK_SELECTOR
+    local repeat=1
     while [ "$#" -gt 0 ]; do
         case $1 in
             --stress) selector='(tag :stress)' ;;
             --fault) selector='(tag :fault)' ;;
             --deep) selector='(tag :deep)' ;;
             --all) selector='t' ;;
+            --repeat)
+                shift
+                [ "$#" -gt 0 ] || die "--repeat needs a count"
+                repeat=$1
+                case $repeat in
+                    ''|*[!0-9]*) die "--repeat needs a positive number" ;;
+                esac
+                [ "$repeat" -ge 1 ] || die "--repeat needs a positive number"
+                ;;
             *) name=$1 ;;
         esac
         shift
     done
-    # A failing suite must not hide the rest.  Run every requested suite,
-    # remember that one failed, and exit non-zero once they have all run.
-    local failed=0
-    if [ -n "$name" ]; then
-        if [ "$name" = smoke ]; then
-            run_smoke_suite "$selector" || failed=1
+    # A failing suite must not hide the rest within a round.  Between rounds,
+    # stop at the first failure: the repeat run is the local flake hunt.
+    local round=1
+    while [ "$round" -le "$repeat" ]; do
+        local failed=0
+        if [ -n "$name" ]; then
+            if [ "$name" = smoke ]; then
+                run_smoke_suite "$selector" || failed=1
+            else
+                local base=${name#tuned-}
+                local suite="$DOTFILES/tuned-emacs/tests/tuned-$base-tests.el"
+                [ -r "$suite" ] || die "no test suite: $suite"
+                run_module_suite "$suite" "$selector" || failed=1
+            fi
         else
-            local base=${name#tuned-}
-            local suite="$DOTFILES/tuned-emacs/tests/tuned-$base-tests.el"
-            [ -r "$suite" ] || die "no test suite: $suite"
-            run_module_suite "$suite" "$selector" || failed=1
+            # Every suite, with the profile-level checks first.  The module
+            # glob means a new suite needs no change here.
+            run_smoke_suite "$selector" || failed=1
+            local suite
+            for suite in "$DOTFILES"/tuned-emacs/tests/tuned-*-tests.el; do
+                run_module_suite "$suite" "$selector" || failed=1
+            done
         fi
-        return "$failed"
-    fi
-    # Every suite, with the profile-level checks first.  The module glob means
-    # a new suite needs no change here.
-    run_smoke_suite "$selector" || failed=1
-    local suite
-    for suite in "$DOTFILES"/tuned-emacs/tests/tuned-*-tests.el; do
-        run_module_suite "$suite" "$selector" || failed=1
+        if [ "$failed" -ne 0 ]; then
+            say "tuned: round $round of $repeat failed"
+            return 1
+        fi
+        round=$((round + 1))
     done
-    return "$failed"
+    return 0
 }
 
 # L6 performance budgets.  `tuned bench async' writes
@@ -992,9 +1011,10 @@ install:
   sync                   install packages, autoloads, byte-compile, trampolines,
                          check packages.lock
   doctor                 explain what is wrong on this machine
-  test [NAME] [--stress|--fault|--deep|--all]
+  test [NAME] [--stress|--fault|--deep|--all] [--repeat N]
                          run every ERT suite, or tests/tuned-NAME-tests.el;
-                         the quick tier skips tagged stress/fault/deep tests
+                         the quick tier skips tagged stress/fault/deep tests;
+                         --repeat N stops at the first failing round
   bench async            run the L6 async benchmarks and check their budgets
   upgrade                snapshot packages, pull the dotfiles, move Crafted to
                          the new pin, sync, relock

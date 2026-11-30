@@ -9,6 +9,7 @@
 (require 'ert)
 (require 'seq)
 (require 'cl-lib)
+(require 'tuned-git-test-kit)
 
 (defconst tuned-jobs-loaded-at-start (featurep 'tuned-jobs)
   "Whether the job registry was loaded by startup.
@@ -37,101 +38,10 @@ It must be nil: the registry loads on the first task, not at init.")
         (push (cons n line) lines)))
     (nreverse lines)))
 
-(defun tuned-test--git-repo ()
-  "Create a temporary git repo with commits, edits and an untracked file."
-  (let ((dir (make-temp-file "tuned-test-git-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (dotimes (i 8)
-        (with-temp-file (expand-file-name (format "file-%d.txt" i) dir)
-          (insert (format "line %d\n" i))))
-      (run "add" ".")
-      (run "commit" "-qm" "initial")
-      (dotimes (i 3)
-        (with-temp-file (expand-file-name (format "file-%d.txt" i) dir)
-          (insert "changed\n")))
-      (with-temp-file (expand-file-name "untracked.txt" dir)
-        (insert "new\n")))
-    dir))
 
-(defun tuned-test--git-output (dir &rest args)
-  "Run git ARGS in DIR and return its trimmed output."
-  (with-temp-buffer
-    (let ((code (apply #'call-process "git" nil t nil "-C" dir args)))
-      (should (zerop code))
-      (string-trim (buffer-string)))))
 
-(defun tuned-test--git-repo-hunks ()
-  "Create a repository whose file.txt has two separate unstaged hunks."
-  (let ((dir (make-temp-file "tuned-test-git-hunks-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (dotimes (i 20)
-          (insert (format "line %d\n" i))))
-      (run "add" "file.txt")
-      (run "commit" "-qm" "initial")
-      ;; Lines 1 and 18 are far enough apart to stay in separate hunks.
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (dotimes (i 20)
-          (insert (if (memq i '(1 18))
-                      (format "changed %d\n" i)
-                    (format "line %d\n" i))))))
-    dir))
 
-(defun tuned-test--git-repo-blame ()
-  "Create a repository where file.txt spans two commits plus one edit."
-  (let ((dir (make-temp-file "tuned-test-git-blame-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (insert "one\ntwo\nthree\nfour\n"))
-      (run "add" "file.txt")
-      (run "commit" "-qm" "initial")
-      ;; A second commit owns the last two lines.
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (insert "one\ntwo\nTHREE\nFOUR\n"))
-      (run "commit" "-qam" "second")
-      ;; The first line is then edited but not committed.
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (insert "ONE\ntwo\nTHREE\nFOUR\n")))
-    dir))
 
-(defun tuned-test--wait-for-git-status (buffer)
-  "Wait until the Git status BUFFER has rendered and its queue is empty.
-A file-watch refresh waits `tuned-git-status-refresh-delay' after the last
-event, so a pending one counts as work: otherwise the test looks before it
-has moved the buffer."
-  (with-current-buffer buffer
-    (let ((key (tuned-git-core-queue-key))
-          (end (+ (float-time) 10)))
-      (while (and (or (not buffer-read-only)
-                      (tuned-async-queue-busy-p key)
-                      (tuned-async-busy-p nil buffer)
-                      (timerp (bound-and-true-p tuned-git-status--watch-timer)))
-                  (< (float-time) end))
-        (accept-process-output nil 0.05))
-      (should buffer-read-only)
-      (should-not (tuned-async-queue-busy-p key))
-      (should-not (tuned-async-busy-p nil buffer)))))
 
 (defun tuned-test--slot-show-now (buffer)
   "Make BUFFER's waiting mode-line loader appear now.
@@ -695,7 +605,7 @@ The TAB command would otherwise insert two spaces, so it delegates to
 (ert-deftest tuned-magit-status-buffer ()
   "Magit status opens and shows the head branch even without log sections."
   (skip-unless (executable-find "git"))
-  (let ((repo (tuned-test--git-repo)))
+  (let ((repo (tuned-git-test-repo)))
     (unwind-protect
         (progn
           (require 'magit-status)
@@ -1675,13 +1585,13 @@ The queue key is the repository, so they serialize with a pull."
 Both run on the repository queue, so the add finishes before the commit
 instead of the two racing over `.git/index.lock'."
   (skip-unless (executable-find "git"))
-  (let ((dir (tuned-test--git-repo)))
+  (let ((dir (tuned-git-test-repo)))
     (unwind-protect
         (let ((file (expand-file-name "file-0.txt" dir))
               (key (tuned-git-core-queue-key
                     (file-name-as-directory dir))))
-          (tuned-test--git-output dir "config" "user.email" "test@example.com")
-          (tuned-test--git-output dir "config" "user.name" "Test")
+          (tuned-git-test-output dir "config" "user.email" "test@example.com")
+          (tuned-git-test-output dir "config" "user.name" "Test")
           (with-temp-file file
             (insert "changed by the test\n"))
           (with-temp-buffer
@@ -1694,12 +1604,12 @@ instead of the two racing over `.git/index.lock'."
                         (< (float-time) deadline))
               (accept-process-output nil 0.02)))
           (should-not (tuned-async-queue-busy-p key))
-          (should (equal (tuned-test--git-output dir "log" "-1" "--format=%s")
+          (should (equal (tuned-git-test-output dir "log" "-1" "--format=%s")
                          "Update file-0.txt"))
           ;; The staged file was committed; the other edits are untouched.
           (should-not (string-match-p
                        "file-0\\.txt"
-                       (tuned-test--git-output dir "status" "--porcelain"))))
+                       (tuned-git-test-output dir "status" "--porcelain"))))
       (delete-directory dir t))))
 
 (ert-deftest tuned-git-status-queue-key-is-per-repository ()

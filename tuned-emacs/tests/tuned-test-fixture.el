@@ -25,15 +25,34 @@
   "Return non-nil when TEST checks its own leaks."
   (seq-intersection (ert-test-tags test) '(:stress :fault :deep)))
 
+(defun tuned-test-fixture--temp-names ()
+  "Return the tuned-* names in `temporary-file-directory'."
+  (seq-filter (lambda (name) (string-prefix-p "tuned-" name))
+              (directory-files temporary-file-directory nil "\\`tuned-")))
+
+(defun tuned-test-fixture--check-temp-dirs (before test)
+  "Fail when TEST left a new tuned-* temporary file or folder behind."
+  (let ((known (make-hash-table :test #'equal))
+        new)
+    (dolist (name before) (puthash name t known))
+    (dolist (name (tuned-test-fixture--temp-names))
+      (unless (gethash name known)
+        (push name new)))
+    (when new
+      (error "temporary files leaked by %s: %S"
+             (ert-test-name test) (nreverse new)))))
+
 (defun tuned-test-fixture--around-run (orig info)
   "Check for async leaks around one ERT test."
   (let ((test (ert--test-execution-info-test info)))
     (if (tuned-test-fixture--tagged-p test)
         (funcall orig info)
       (tuned-test-fixture--warm)
-      (let ((before (tuned-async-test-snapshot)))
+      (let ((before (tuned-async-test-snapshot))
+            (temp-before (tuned-test-fixture--temp-names)))
         (prog1 (funcall orig info)
           (tuned-async-test-settle 10)
+          (tuned-test-fixture--check-temp-dirs temp-before test)
           (let ((leaks (tuned-async-test-leaks before)))
             ;; A caller that still calls `make-process' itself can leave a
             ;; pipe descriptor; the async layer's own suites check fds.

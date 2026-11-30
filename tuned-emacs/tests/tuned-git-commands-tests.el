@@ -8,75 +8,11 @@
 (require 'tuned-spinner)
 (require 'tuned-git-status)
 (require 'tuned-git-commands)
+(require 'tuned-git-test-kit)
 
-(defun tuned-test--git-repo ()
-  "Create a temporary git repo with commits, edits and an untracked file."
-  (let ((dir (make-temp-file "tuned-test-git-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (dotimes (i 8)
-        (with-temp-file (expand-file-name (format "file-%d.txt" i) dir)
-          (insert (format "line %d\n" i))))
-      (run "add" ".")
-      (run "commit" "-qm" "initial")
-      (dotimes (i 3)
-        (with-temp-file (expand-file-name (format "file-%d.txt" i) dir)
-          (insert "changed\n")))
-      (with-temp-file (expand-file-name "untracked.txt" dir)
-        (insert "new\n")))
-    dir))
-(defun tuned-test--git-repo-hunks ()
-  "Create a repository whose file.txt has two separate unstaged hunks."
-  (let ((dir (make-temp-file "tuned-test-git-hunks-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (dotimes (i 20)
-          (insert (format "line %d\n" i))))
-      (run "add" "file.txt")
-      (run "commit" "-qm" "initial")
-      ;; Lines 1 and 18 are far enough apart to stay in separate hunks.
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (dotimes (i 20)
-          (insert (if (memq i '(1 18))
-                      (format "changed %d\n" i)
-                    (format "line %d\n" i))))))
-    dir))
-(defun tuned-test--git-repo-blame ()
-  "Create a repository where file.txt spans two commits plus one edit."
-  (let ((dir (make-temp-file "tuned-test-git-blame-" t))
-        (git (executable-find "git")))
-    (unless git
-      (error "git is not installed"))
-    (cl-flet ((run (&rest args)
-                (apply #'call-process git nil nil nil
-                       "-C" dir "-c" "user.email=test@example.com"
-                       "-c" "user.name=Test" args)))
-      (run "init" "-q")
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (insert "one\ntwo\nthree\nfour\n"))
-      (run "add" "file.txt")
-      (run "commit" "-qm" "initial")
-      ;; A second commit owns the last two lines.
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (insert "one\ntwo\nTHREE\nFOUR\n"))
-      (run "commit" "-qam" "second")
-      ;; The first line is then edited but not committed.
-      (with-temp-file (expand-file-name "file.txt" dir)
-        (insert "ONE\ntwo\nTHREE\nFOUR\n")))
-    dir))
+
+
+
 (defun tuned-test--wait-for-gblame (buffer)
   "Wait until the GBlame BUFFER has finished loading."
   (with-current-buffer buffer
@@ -96,7 +32,7 @@
 (ert-deftest tuned-gblame-shows-and-syncs ()
   "GBlame lists one blame line per source line and follows the window."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo-hunks))
+  (let* ((repo (tuned-git-test-repo-hunks))
          (file (expand-file-name "file.txt" repo))
          (buf (find-file-noselect file)))
     (unwind-protect
@@ -195,7 +131,7 @@ aligned.  It goes as soon as the blame is in, and a refresh of a window
 that shows blame has the mode-line loader only."
   (skip-unless (executable-find "git"))
   (let* ((tuned-spinner-show-delay 0)
-         (repo (tuned-test--git-repo-blame))
+         (repo (tuned-git-test-repo-blame))
          (file (expand-file-name "file.txt" repo))
          (buf (find-file-noselect file)))
     (unwind-protect
@@ -237,7 +173,7 @@ that shows blame has the mode-line loader only."
 (ert-deftest tuned-gblame-loads-asynchronously ()
   "GBlame returns at once: placeholders and a loader, then the blame."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo-blame))
+  (let* ((repo (tuned-git-test-repo-blame))
          (file (expand-file-name "file.txt" repo))
          (buf (find-file-noselect file)))
     (unwind-protect
@@ -270,7 +206,7 @@ that shows blame has the mode-line loader only."
 (ert-deftest tuned-gblame-reports-failures-in-the-mode-line ()
   "A failed `git blame' keeps the error at the left of the mode line."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo))
+  (let* ((repo (tuned-git-test-repo))
          (buf (find-file-noselect (expand-file-name "untracked.txt" repo))))
     (unwind-protect
         (progn
@@ -293,7 +229,7 @@ that shows blame has the mode-line loader only."
 (ert-deftest tuned-gblame-colours-different-commits ()
   "Neighbouring commits get different hash faces; one commit keeps one."
   (skip-unless (executable-find "git"))
-  (let* ((repo (tuned-test--git-repo-blame))
+  (let* ((repo (tuned-git-test-repo-blame))
          (file (expand-file-name "file.txt" repo))
          (buf (find-file-noselect file)))
     (unwind-protect

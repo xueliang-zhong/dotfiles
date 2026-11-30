@@ -1,1 +1,1 @@
-{"emacs":"31.1","system":"darwin","when":"2026-11-30T10:27:38+0000","start-true-p50-ms":1.127004623413086,"start-true-p99-ms":1.8248558044433594,"start-call-ms":0.35500526428222656,"throughput-mb-s":64.47155448804166,"stall-ms":11.010160446166992,"evaluate-ms":136.87705993652344}
+{"emacs":"31.1","system":"darwin","when":"2026-11-30T11:07:47+0000","start-true-p50-ms":1.0101795196533203,"start-true-p99-ms":1.8188953399658203,"start-call-ms":0.2779960632324219,"throughput-mb-s":72.73542006776356,"stall-ms":10.352840423583984,"evaluate-ms":153.06496620178223}

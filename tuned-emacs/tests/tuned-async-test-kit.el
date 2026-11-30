@@ -98,6 +98,33 @@ Fail the test after SECONDS (default 30) instead of hanging."
                (tuned-async-test-permutations (remove item items))))
      items)))
 
+(defvar tuned-async-test--stall-state nil
+  "The (WORST LAST) cons of the active stall meter.")
+
+(defun tuned-async-test--stall-tick ()
+  "Record one stall-meter sample."
+  (when tuned-async-test--stall-state
+    (let* ((state tuned-async-test--stall-state)
+           (now (float-time))
+           (lateness (* 1000 (- now (cadr state) 0.01))))
+      (setcar state (max (car state) lateness))
+      (setcar (cdr state) now))))
+
+(defmacro tuned-async-test-with-stall-meter (var &rest body)
+  "Run BODY while a 10 ms repeating timer measures the main thread.
+Bind VAR to a cons whose car is updated to the worst lateness in ms.
+Return VAR."
+  (declare (indent 1) (debug t))
+  `(let ((,var (list 0.0 (float-time)))
+         (tuned-async-test--stall-state nil))
+     (setq tuned-async-test--stall-state ,var)
+     (let ((timer (run-with-timer 0.01 0.01
+                                  #'tuned-async-test--stall-tick)))
+       (unwind-protect
+           (progn ,@body)
+         (cancel-timer timer)))
+     ,var))
+
 (defmacro tuned-async-test-with-shallow-stack (&rest body)
   "Run BODY with a small Lisp stack, so nesting fails at a small N."
   (declare (indent 0) (debug t))

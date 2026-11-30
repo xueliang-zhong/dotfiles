@@ -9,7 +9,9 @@
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
-(setq recentf-save-file (make-temp-file "tuned-home-recentf-" nil ".eld"))
+(let ((file (make-temp-file "tuned-home-recentf-" nil ".eld")))
+  (setq recentf-save-file file)
+  (add-hook 'kill-emacs-hook (lambda () (ignore-errors (delete-file file)))))
 (require 'tuned-home)
 
 (defvar tuned-dotfiles "/tmp/")
