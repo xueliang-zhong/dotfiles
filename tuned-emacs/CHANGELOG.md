@@ -20,6 +20,9 @@
   in a background child through `tuned-async` and maps them when it ends.
   No language server, completion backend or key binding is added. See
   `doc/tuned-languages.md`.
+- **The Tagbar no longer asks Consult for an imenu index a mode cannot
+  build.** Buffers such as the home screen and file formats without a usable
+  imenu backend show no tags and no repeated "Cannot create Imenu" message.
 - **The integration plan's test-volume ratchet has landed.** Atoms, not
   lines, compare each module's own tests with its code; the current debt
   list is explicit and may only shrink. Six guards cover line length,

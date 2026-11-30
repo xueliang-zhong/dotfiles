@@ -19,7 +19,9 @@ symbol, find its references, copy it, and so on.
 
 Any buffer with an imenu backend works. In Emacs Lisp the sections are
 Functions, Variables, Macros and the like; in Org the list is the heading
-tree. A buffer without imenu shows `No tags in this buffer`.
+tree. A buffer without a usable imenu backend, such as the home screen or a
+file whose mode has none, shows `No tags in this buffer` and does not ask
+Consult, so it produces no warning.
 
 ```
 ▾ 𝑥 Variables

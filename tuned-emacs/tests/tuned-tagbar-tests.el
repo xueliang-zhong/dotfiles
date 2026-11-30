@@ -2,6 +2,7 @@
 ;; Run: emacs --batch -Q -L tuned-emacs/lisp -l tuned-emacs/tests/tuned-tagbar-tests.el \
 ;;        -f ert-run-tests-batch-and-exit
 
+(require 'cl-lib)
 (require 'ert)
 (require 'tuned-tagbar)
 
@@ -60,6 +61,28 @@ with their stars."
 
 (defconst tuned-tagbar-tests--two-definitions
   "(defvar my-var 1)\n\n(defun my-fun ()\n  \"Doc.\"\n  (interactive)\n  (message \"hi\"))\n")
+
+(ert-deftest tuned-tagbar-items-skip-buffers-without-imenu ()
+  "A buffer with no imenu backend has no tags and no message.
+The home buffer and formats without a mode used to make consult message
+\"Cannot create Imenu\" on every refresh."
+  (with-temp-buffer
+    (fundamental-mode)
+    (should-not (tuned-tagbar--imenu-available-p))
+    (cl-letf (((symbol-function 'consult-imenu--items-safe)
+               (lambda ()
+                 (ert-fail "consult was asked for an unusable imenu index"))))
+      (should-not (tuned-tagbar--items)))))
+
+(ert-deftest tuned-tagbar-items-use-a-custom-imenu ()
+  "A mode with its own index function still reaches consult."
+  (with-temp-buffer
+    (fundamental-mode)
+    (setq-local imenu-create-index-function (lambda () nil))
+    (should (tuned-tagbar--imenu-available-p))
+    (cl-letf (((symbol-function 'consult-imenu--items-safe)
+               (lambda () '((tag . 1)))))
+      (should (equal (tuned-tagbar--items) '((tag . 1)))))))
 
 (ert-deftest tuned-tagbar-lists-sections-and-tags ()
   "The tagbar lists the imenu sections and their tags, read-only."

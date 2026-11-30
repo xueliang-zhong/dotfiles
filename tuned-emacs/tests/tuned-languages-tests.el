@@ -5,6 +5,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'imenu)
 (require 'tuned-async)
 (require 'tuned-async-evaluate)
 (require 'tuned-languages)
@@ -44,11 +45,11 @@
        (when (boundp 'treesit-enabled-modes)
          (set-default 'treesit-enabled-modes saved-treesit-modes)))))
 
-(defun tuned-languages-tests--all-grammars (_language)
+(defun tuned-languages-tests--all-grammars (&rest _)
   "Pretend every grammar is installed."
   t)
 
-(defun tuned-languages-tests--no-grammars (_language)
+(defun tuned-languages-tests--no-grammars (&rest _)
   "Pretend no grammar is installed."
   nil)
 
@@ -90,7 +91,7 @@
   (tuned-languages-tests--with-state
     (setq major-mode-remap-alist nil)
     (cl-letf (((symbol-function 'treesit-language-available-p)
-               (lambda (language) (eq language 'python))))
+               (lambda (language &rest _) (eq language 'python))))
       (should (equal (tuned-languages--wanted-remaps)
                      '((python-mode . python-ts-mode))))
       (tuned-languages-enable)
@@ -174,7 +175,7 @@
 (ert-deftest tuned-languages-missing-languages ()
   "Only grammars that are not installed are reported missing."
   (cl-letf (((symbol-function 'treesit-language-available-p)
-             (lambda (language) (eq language 'python))))
+             (lambda (language &rest _) (eq language 'python))))
     (let ((missing (tuned-languages--missing-languages)))
       (should-not (memq 'python missing))
       (should (memq 'c missing))
@@ -234,6 +235,58 @@
       (tuned-languages--install-finished '(python) "no compiler\n" 1)
       (with-current-buffer "*tuned-languages-install*"
         (should (string-match-p "no compiler" (buffer-string)))))))
+
+(ert-deftest tuned-languages-unsupported-format-stays-quiet ()
+  "A .yml without its grammar uses a safe mode and the tagbar is quiet.
+This is the reported case: `*Tuned Emacs*' and `.appveyor.yml' made
+consult print \"Cannot create Imenu\" on every refresh."
+  (require 'tuned-tagbar)
+  (tuned-languages-tests--with-state
+    (setq major-mode-remap-alist nil)
+    (cl-letf (((symbol-function 'treesit-language-available-p)
+               #'tuned-languages-tests--no-grammars))
+      (tuned-languages-enable)
+      (let ((file (make-temp-file "tuned-check-" nil ".yml")))
+        (unwind-protect
+            (progn
+              (with-temp-file file (insert "image: test\n"))
+              (let ((buffer (find-file-noselect file)))
+                (unwind-protect
+                    (with-current-buffer buffer
+                      (should-not (derived-mode-p 'yaml-ts-mode))
+                      (let (messages)
+                        (cl-letf (((symbol-function 'message)
+                                   (lambda (format-string &rest args)
+                                     (push (apply #'format format-string args)
+                                           messages))))
+                          (tuned-tagbar--items))
+                        (should-not
+                         (seq-some (lambda (message)
+                                     (string-match-p "Cannot create Imenu"
+                                                     message))
+                                   messages))))
+                  (kill-buffer buffer))))
+          (delete-file file))))))
+
+(ert-deftest tuned-languages-yaml-uses-ts-mode-when-installed ()
+  "A .yml uses yaml-ts-mode and imenu when the grammar is installed.
+The YAML grammar is optional; this test skips on a machine without it."
+  (skip-unless (treesit-language-available-p 'yaml))
+  (let ((file (make-temp-file "tuned-check-" nil ".yml")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert "image: test\nbuild_script:\n  - echo hi\n"))
+          (let ((buffer (find-file-noselect file)))
+            (unwind-protect
+                (with-current-buffer buffer
+                  (should (derived-mode-p 'yaml-ts-mode))
+                  (should (eq imenu-create-index-function
+                              #'treesit-simple-imenu))
+                  (should (member "image"
+                                  (mapcar #'car (imenu--make-index-alist)))))
+              (kill-buffer buffer))))
+      (delete-file file))))
 
 (ert-deftest tuned-languages-ts-modes-have-imenu ()
   "Tree-sitter modes provide the imenu index the tagbar reads."

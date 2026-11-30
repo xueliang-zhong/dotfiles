@@ -388,13 +388,29 @@ what `tuned-tagbar--item-kind' looks at."
             (push (cons name (copy-marker start)) items)))
         (nreverse items)))))
 
+(defun tuned-tagbar--imenu-available-p ()
+  "Return non-nil when the current buffer has a usable imenu backend.
+`imenu-default-create-index-function' signals when a mode supplies
+neither an index function of its own nor the two scanning functions;
+consult would then message on every tagbar refresh."
+  (or (not (eq imenu-create-index-function
+               #'imenu-default-create-index-function))
+      imenu-generic-expression
+      (and imenu-prev-index-position-function
+           imenu-extract-index-name-function)))
+
 (defun tuned-tagbar--items ()
   "Return the tags of the current buffer, by the cheapest route.
 Other modes keep `consult-imenu', whose backends and cache fit them; Org
-needs only its headings, which are cheaper to find without it."
-  (if (derived-mode-p 'org-mode)
-      (tuned-tagbar--org-items)
-    (consult-imenu--items-safe)))
+needs only its headings, which are cheaper to find without it.  A buffer
+with no usable imenu backend returns nil without asking consult, so an
+unsupported mode does not produce a message on every refresh."
+  (cond
+   ((derived-mode-p 'org-mode)
+    (tuned-tagbar--org-items))
+   ((tuned-tagbar--imenu-available-p)
+    (consult-imenu--items-safe))
+   (t nil)))
 
 (defun tuned-tagbar-refresh ()
   "Rebuild the tagbar from its source buffer."
