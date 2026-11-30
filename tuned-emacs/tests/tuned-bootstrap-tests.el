@@ -132,11 +132,40 @@
     (should (= refreshed 2))
     (should (= installs 2))))
 
+(ert-deftest tuned-bootstrap-unsigned-retry-is-opt-in ()
+  "Without TUNED_ALLOW_UNSIGNED, no unsigned retry runs."
+  (let ((error nil)
+        (refreshed 0)
+        (installs 0)
+        (package-selected-packages '(one two))
+        (package-check-signature t)
+        (process-environment (cons "TUNED_ALLOW_UNSIGNED=0" process-environment)))
+    (tuned-bootstrap-test--silent
+      (cl-letf (((symbol-function 'tuned-package-present-p) #'ignore)
+                ((symbol-function 'package-installed-p)
+                 (lambda (&rest _) nil))
+                ((symbol-function 'tuned-refresh-archives)
+                 (lambda () (cl-incf refreshed)))
+                ((symbol-function 'tuned-fetch-packages) #'ignore)
+                ((symbol-function 'tuned-refresh-package-keyring) #'ignore)
+                ((symbol-function 'tuned-install-packages)
+                 (lambda (_names) (cl-incf installs))))
+        (condition-case err
+            (tuned-install-missing-packages)
+          (error (setq error err)))))
+    (should error)
+    (should (= refreshed 2))
+    (should (= installs 2))
+    (should (string-match-p "TUNED_ALLOW_UNSIGNED=1"
+                            (error-message-string error)))))
+
 (ert-deftest tuned-bootstrap-last-resort-turns-off-signature-checks ()
-  "Only the third install attempt runs with `package-check-signature' nil."
+  "Only the explicit opt-in runs the third attempt with signatures off."
   (let ((refreshed 0) (installs 0) (seen nil) (ready nil)
          (package-selected-packages '(one two))
-         (package-check-signature t))
+         (package-check-signature t)
+         (process-environment (cons "TUNED_ALLOW_UNSIGNED=1"
+                                    process-environment)))
     (tuned-bootstrap-test--silent
       (cl-letf (((symbol-function 'tuned-package-present-p) #'ignore)
                 ((symbol-function 'package-installed-p)

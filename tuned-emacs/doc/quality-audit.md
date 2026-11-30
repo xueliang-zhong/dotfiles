@@ -146,11 +146,9 @@ instrument every macro; treat them as a relative guide.
 
 These are known and accepted, or deliberately left for a later change:
 
-1. **Unsigned packages as a last resort.** `tuned-install-missing-packages`
-   retries once with `package-check-signature` nil when a machine has no
-   usable GPG.  This is documented in `doc/startup.md`, but an industrial
-   product would make it opt-in (for example `TUNED_ALLOW_UNSIGNED=1`) and
-   refuse by default.
+1. **Unsigned packages are opt-in.** `tuned-install-missing-packages`
+   refuses by default and retries with `package-check-signature` nil only
+   when `TUNED_ALLOW_UNSIGNED=1` is set for that start.
 2. **Packages execute code.** Any package installed by Emacs runs with the
    user's privileges.  GPG verification and HTTPS reduce the risk; they do
    not remove the trust decision.

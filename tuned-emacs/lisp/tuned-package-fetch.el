@@ -14,20 +14,35 @@
 (require 'seq)
 (require 'cl-lib)
 (require 'epg)
+(require 'tuned-async)
 
 (defvar tuned-fetch-max-jobs (* 2 (max 1 (num-processors)))
   "Most downloads or gpg checks that run at the same time: twice the CPU count.
 They mostly wait on the network, so more than one per CPU keeps them busy.")
+
+(defcustom tuned-fetch-timeout 120
+  "Seconds one download or gpg check may run before it is stopped.
+The whole batch gets `tuned-fetch-timeout' per round of jobs, plus a
+margin, so a dead remote cannot keep the install path waiting forever."
+  :type 'natnum
+  :group 'package)
 
 (defun tuned-fetch--run (commands &optional on-done)
   "Run COMMANDS (argv lists) in parallel and wait for all of them.
 At most `tuned-fetch-max-jobs' run at once.  Return a list of
 \(EXIT-CODE . OUTPUT), one per command, in the order of COMMANDS.
 ON-DONE, when given, is called as (ON-DONE INDEX RESULT) as each command
-finishes, with RESULT the (EXIT-CODE . OUTPUT) of that command."
+finishes, with RESULT the (EXIT-CODE . OUTPUT) of that command.
+Each task uses the async layer, so a lost sentinel is reaped and a hung
+command ends at `tuned-fetch-timeout'."
   (let* ((count (length commands))
          (results (make-vector count nil))
+         (tasks (make-vector count nil))
          (queue (number-sequence 0 (1- count)))
+         (rounds (ceiling count (max 1 tuned-fetch-max-jobs)))
+         (deadline (+ (float-time)
+                      (* tuned-fetch-timeout rounds)
+                      tuned-fetch-timeout))
          (running 0)
          (done 0))
     (cl-labels ((notify (index result)
@@ -40,38 +55,44 @@ finishes, with RESULT the (EXIT-CODE . OUTPUT) of that command."
                        (message "tuned-fetch: progress callback failed: %s"
                                 (error-message-string err))))))
                 (launch ()
-                  (while (and queue (< running tuned-fetch-max-jobs))
-                    (let* ((index (pop queue))
-                           (buffer (generate-new-buffer " *tuned-fetch*")))
+                  (while (and queue (< running tuned-fetch-max-jobs)
+                              (< (float-time) deadline))
+                    (let ((index (pop queue)))
                       (condition-case err
-                          (progn
-                            (make-process
-                             :name "tuned-fetch" :buffer buffer :noquery t
-                             :command (nth index commands)
-                             :sentinel
-                             (lambda (proc _event)
-                               (unless (process-live-p proc)
-                                 (aset results index
-                                       (cons (process-exit-status proc)
-                                             (with-current-buffer buffer
-                                               (buffer-string))))
-                                 (kill-buffer buffer)
-                                 (cl-decf running)
-                                 (cl-incf done)
-                                 (notify index (aref results index))
-                                 (launch))))
-                            (cl-incf running))
+                          (let ((proc (tuned-async-start
+                                       (nth index commands))))
+                            (tuned-async-timeout proc tuned-fetch-timeout)
+                            (aset tasks index proc)
+                            (cl-incf running)
+                            (tuned-async-on-exit
+                             proc
+                             (lambda (p)
+                               (aset results index
+                                     (cons (tuned-async-exit-code p)
+                                           (tuned-async-output p)))
+                               (cl-decf running)
+                               (cl-incf done)
+                               (notify index (aref results index))
+                               (launch))))
                         (error
                          ;; A command that cannot start is one failed job, not
                          ;; an error that leaves the wait loop spinning.
-                         (kill-buffer buffer)
                          (aset results index
                                (cons 127 (error-message-string err)))
                          (cl-incf done)
                          (notify index (aref results index))))))))
       (launch)
-      (while (< done count)
+      (while (and (< done count) (< (float-time) deadline))
         (accept-process-output nil 0.1))
+      ;; Whatever is still running when the deadline passes is a failed
+      ;; attempt, not a reason to hang the installer.
+      (dotimes (index count)
+        (unless (aref results index)
+          (let ((proc (aref tasks index)))
+            (when (tuned-async-live-p proc) (tuned-async-abort proc))
+            (aset results index
+                  (cons 124 (format "tuned-fetch: timed out after %s s"
+                                    tuned-fetch-timeout))))))
       (append results nil))))
 
 (defun tuned-fetch--wanted (names)

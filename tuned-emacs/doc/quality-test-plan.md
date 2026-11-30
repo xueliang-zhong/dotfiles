@@ -1,6 +1,6 @@
 # Quality test development: design for implementation
 
-Status: in progress. WP1, WP2, WP5 and WP7 have landed; WP6 has the conformance kit and Org tail fix, with more module callers to add; WP3, WP4 and WP8 remain.
+Status: in progress. WP1, WP2, WP4, WP5 and WP7 have landed; WP6 has the conformance kit and Org tail fix, with more module callers to add; WP3 and WP8 remain.
 
 Audience: the agent (or person) who implements it. Every work package names
 the files to create or change, the functions to add, the tests to write and

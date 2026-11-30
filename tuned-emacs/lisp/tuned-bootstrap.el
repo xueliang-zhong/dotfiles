@@ -152,24 +152,33 @@ session."
       (tuned-refresh-archives)
       (tuned-install-packages (seq-remove #'package-installed-p package-selected-packages))
       (when-let* ((still (seq-remove #'package-installed-p package-selected-packages)))
-        ;; Last resort for machines without a usable gpg: download over
-        ;; HTTPS without checking the archive signatures for this session.
-        (message "Still missing %S; retrying without ELPA signature verification"
-                 still)
-        (tuned-report "retrying without signature verification")
-        (let ((package-check-signature nil))
-          (tuned-refresh-archives)
-          (tuned-install-packages
-           (seq-remove #'package-installed-p package-selected-packages)))
-        (when-let* ((still (seq-remove #'package-installed-p package-selected-packages)))
-          (let ((unavailable (seq-remove
-                              (lambda (pkg) (assoc pkg package-archive-contents))
-                              still)))
-            (error "Still missing after refreshing (and rebuilding the ELPA keyring): %S%s.  Check `package-archives' and gpg (`package-check-signature'); a broken GNU ELPA keyring hides its packages."
-                   still
-                   (if unavailable
-                       (format " (not offered by any archive: %S)" unavailable)
-                     ""))))))))
+        (if (equal (getenv "TUNED_ALLOW_UNSIGNED") "1")
+            ;; Explicit opt-in for machines without a usable gpg: download
+            ;; over HTTPS without checking the archive signatures for this
+            ;; session.
+            (progn
+              (message "Still missing %S; retrying without ELPA signature verification"
+                       still)
+              (tuned-report "retrying without signature verification")
+              (let ((package-check-signature nil))
+                (tuned-refresh-archives)
+                (tuned-install-packages
+                 (seq-remove #'package-installed-p package-selected-packages)))
+              (when-let* ((still (seq-remove #'package-installed-p
+                                             package-selected-packages)))
+                (tuned-bootstrap--still-missing still)))
+          (tuned-bootstrap--still-missing still))))))
+
+(defun tuned-bootstrap--still-missing (still)
+  "Signal the final install error for STILL, with the gpg guidance."
+  (let ((unavailable (seq-remove
+                      (lambda (pkg) (assoc pkg package-archive-contents))
+                      still)))
+    (error "Still missing after refreshing (and rebuilding the ELPA keyring): %S%s.  Check `package-archives' and gpg (`package-check-signature'); a broken GNU ELPA keyring hides its packages.  Fix gpg, or set TUNED_ALLOW_UNSIGNED=1 for one run to retry without signature checks."
+           still
+           (if unavailable
+               (format " (not offered by any archive: %S)" unavailable)
+             ""))))
 
 (defconst tuned-vc-packages nil
   "Git packages the distribution itself needs, pinned by URL and commit.

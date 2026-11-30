@@ -32,6 +32,15 @@
   "An empty list of commands returns at once, with no results."
   (should-not (tuned-fetch--run nil)))
 
+(ert-deftest tuned-fetch-run-stops-a-hung-command-at-the-timeout ()
+  "A command that never exits becomes a 124 result, not a stuck install."
+  (let* ((tuned-fetch-timeout 0.2)
+         (start (float-time))
+         (results (tuned-fetch--run (list (list "sleep" "30"))))
+         (elapsed (- (float-time) start)))
+    (should (= (car (car results)) tuned-async-timeout-code))
+    (should (< elapsed 5.0))))
+
 (ert-deftest tuned-fetch-run-never-exceeds-the-job-limit ()
   "With a limit of 2, four sleeping jobs take at least two rounds."
   (let* ((tuned-fetch-max-jobs 2)

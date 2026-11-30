@@ -24,8 +24,7 @@
   "Files allowed to mention a shell construct.")
 
 (defconst tuned-static-no-raw-processes-allowlist
-  '(("tuned-async.el" . "the one process starter")
-    ("tuned-package-fetch.el" . "removed by WP4"))
+  '(("tuned-async.el" . "the one process starter"))
   "Files allowed to start a process themselves.")
 
 (defconst tuned-static-no-eval-of-read-data-allowlist

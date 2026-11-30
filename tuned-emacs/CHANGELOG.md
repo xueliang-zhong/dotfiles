@@ -16,6 +16,12 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **Package downloads use the async layer, and unsigned installs are
+  opt-in.** `tuned-fetch--run` now starts one owned task per download or gpg
+  check, gives each `tuned-fetch-timeout` (120 s) and the batch an overall
+  deadline, and turns a command that cannot start into a `127` result.
+  `TUNED_ALLOW_UNSIGNED=1` is the only way to retry without signature
+  checks; the default error explains how to fix gpg.
 - **Org Babel redraws only the tail.** The live output tail now scans back
   from the end of the buffer instead of copying it, and a `:stress` scaling
   test keeps a 4 MB output within 1.5 times the cost of 1 MB. A conformance
