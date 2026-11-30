@@ -420,6 +420,16 @@ run_smoke_suite() {
 #   tuned test --all        everything
 QUICK_SELECTOR='(not (or (tag :stress) (tag :fault) (tag :deep)))'
 
+run_system_suite() {
+    local suite=$1 selector=${2:-t}
+    TUNED_SYSTEM_PROFILE="$TEST_PROFILE" \
+        "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/lisp" \
+        -L "$DOTFILES/tuned-emacs/tests" \
+        --eval '(setq load-prefer-newer t)' \
+        -l "$suite" \
+        --eval "(ert-run-tests-batch-and-exit '$selector)"
+}
+
 cmd_test() {
     if [ "${1:-}" = cli ]; then
         shift
@@ -432,12 +442,16 @@ cmd_test() {
     local name=
     local selector=$QUICK_SELECTOR
     local repeat=1
+    local tier=
     while [ "$#" -gt 0 ]; do
         case $1 in
             --stress) selector='(tag :stress)' ;;
             --fault) selector='(tag :fault)' ;;
             --deep) selector='(tag :deep)' ;;
             --all) selector='t' ;;
+            --system) tier=system; selector='(tag :system)' ;;
+            --integration) tier=integration; selector='t' ;;
+            --lifecycle) tier=lifecycle; selector='t' ;;
             --repeat)
                 shift
                 [ "$#" -gt 0 ] || die "--repeat needs a count"
@@ -466,14 +480,20 @@ cmd_test() {
                 run_module_suite "$suite" "$selector" || failed=1
             fi
         else
-            # Every suite, with the profile-level checks first.  The module
-            # glob means a new suite needs no change here.
-            run_smoke_suite "$selector" || failed=1
             local suite
-            for suite in "$DOTFILES"/tuned-emacs/tests/tuned-*-tests.el; do
-                run_module_suite "$suite" "$selector" || failed=1
-            done
-            "$DOTFILES/tuned-emacs/tests/cli/run.sh" || failed=1
+            if [ "$tier" = system ]; then
+                for suite in "$DOTFILES"/tuned-emacs/tests/system-*-tests.el; do
+                    [ -r "$suite" ] && run_system_suite "$suite" "$selector" ||
+                        failed=1
+                done
+            else
+                # Every suite, with the profile-level checks first.
+                run_smoke_suite "$selector" || failed=1
+                for suite in "$DOTFILES"/tuned-emacs/tests/tuned-*-tests.el; do
+                    run_module_suite "$suite" "$selector" || failed=1
+                done
+                "$DOTFILES/tuned-emacs/tests/cli/run.sh" || failed=1
+            fi
         fi
         if [ "$failed" -ne 0 ]; then
             say "tuned: round $round of $repeat failed"

@@ -1,6 +1,6 @@
 # Integration and system tests: design for implementation
 
-Status: in progress. P0 is complete: the six static checks, the test-volume ratchet, all six guards, and the sleep-to-condition-wait conversion. P1 has its private TMPDIR isolation; the system kit, journeys and P2 to P7 remain.
+Status: in progress. P0 is complete. P1 is complete: private TMPDIR isolation, `tests/tuned-system-kit.el`, the `--system` runner, and J1/J2; ten rounds and two simultaneous runs pass. P2 to P7 remain.
 
 Audience: the agent (or person) who implements it. It follows the same
 rules as [quality-test-plan.md](quality-test-plan.md) ("Rules for the
