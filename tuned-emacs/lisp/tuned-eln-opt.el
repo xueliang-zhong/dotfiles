@@ -61,34 +61,47 @@
 (defun tuned-eln-opt--state (name)
   (expand-file-name name tuned-eln-opt-state-dir))
 
+(defcustom tuned-eln-opt-state-max-bytes (* 8 1024 1024)
+  "Largest history or recentf file `tuned-eln-opt--read-setq' will read.
+A bigger file is ignored with one message, so a corrupt or runaway state
+file cannot make startup spend unbounded time and memory."
+  :type 'natnum
+  :group 'tuned-eln-opt)
+
 (defun tuned-eln-opt--read-setq (file var)
   "The value of VAR in FILE, a file of `setq' forms written by savehist or
-recentf.  Read, never evaluated; nil when absent."
+recentf.  Read, never evaluated; nil when absent or too large."
   (when (file-regular-p file)
-    (with-temp-buffer
-      (insert-file-contents file)
-      (goto-char (point-min))
-      (let ((found nil))
-        (condition-case nil
-            (while (not found)
-              (let ((form (read (current-buffer))))
-                (when (and (consp form) (eq (car form) 'setq)
-                           ;; A circular or dotted pair list would make the
-                           ;; walk below loop or signal; it is not history.
-                           (proper-list-p (cdr form)))
-                  (let ((pairs (cdr form)))
-                    (while pairs
-                      (when (eq (car pairs) var)
-                        (let* ((v (cadr pairs))
-                               ;; savehist and recentf write 'VALUE: unquote it.
-                               (value (if (eq (car-safe v) 'quote) (cadr v) v)))
-                          ;; Only proper lists are usable by the callers, which
-                          ;; map over the value.  A circular list is corrupt.
-                          (when (or (not (listp value)) (proper-list-p value))
-                            (setq found (list value)))))
-                      (setq pairs (cddr pairs)))))))
-          (error nil))
-        (car found)))))
+    (let ((size (file-attribute-size (file-attributes file))))
+      (if (> size tuned-eln-opt-state-max-bytes)
+          (progn
+            (message "tuned-eln-opt: ignoring %s: %d bytes, limit is %d"
+                     file size tuned-eln-opt-state-max-bytes)
+            nil)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (let ((found nil))
+          (condition-case nil
+              (while (not found)
+                (let ((form (read (current-buffer))))
+                  (when (and (consp form) (eq (car form) 'setq)
+                             ;; A circular or dotted pair list would make the
+                             ;; walk below loop or signal; it is not history.
+                             (proper-list-p (cdr form)))
+                    (let ((pairs (cdr form)))
+                      (while pairs
+                        (when (eq (car pairs) var)
+                          (let* ((v (cadr pairs))
+                                 ;; savehist and recentf write 'VALUE: unquote it.
+                                 (value (if (eq (car-safe v) 'quote) (cadr v) v)))
+                            ;; Only proper lists are usable by the callers, which
+                            ;; map over the value.  A circular list is corrupt.
+                            (when (or (not (listp value)) (proper-list-p value))
+                              (setq found (list value)))))
+                        (setq pairs (cddr pairs)))))))
+            (error nil))
+          (car found)))))))
 
 (defun tuned-eln-opt--roots ()
   "Folders whose sources may be compiled: Emacs's library folder, the package

@@ -12,6 +12,7 @@
 
 (require 'ert)
 (require 'cl-lib)
+(require 'seq)
 (require 'tuned-eln-opt)
 
 ;; Make the paths special even when savehist and recentf are not loaded, so
@@ -50,6 +51,21 @@ The state folder and the facts cache are fresh too."
                      '("find-file" "magit-status")))
       (should (equal (tuned-eln-opt--read-setq file 'savehist-minibuffer-history-variables) '(a)))
       (should-not (tuned-eln-opt--read-setq file 'no-such-variable)))))
+
+(ert-deftest tuned-eln-opt-read-setq-ignores-an-oversized-file ()
+  "A state file over the limit is ignored with one message."
+  (tuned-eln-opt-test--with-root root
+    (let* ((file (tuned-eln-opt-test--write
+                  (expand-file-name "history" root)
+                  "(setq extended-command-history '(\"a\"))"))
+           (tuned-eln-opt-state-max-bytes 4)
+           (messages nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (push (apply #'format fmt args) messages))))
+        (should-not (tuned-eln-opt--read-setq file 'extended-command-history)))
+      (should (= 1 (seq-count (lambda (m) (string-match-p "ignoring" m))
+                              messages))))))
 
 (ert-deftest tuned-eln-opt-read-setq-never-evaluates ()
   "A form in the file is read as data: nothing in it runs."

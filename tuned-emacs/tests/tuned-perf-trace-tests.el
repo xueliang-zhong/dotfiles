@@ -221,6 +221,14 @@ FIELD values are compared with `equal'."
                                    'timer-event-handler))
       (should-not tuned-perf--auto-stop-timer))))
 
+(ert-deftest tuned-perf-trace-file-is-private ()
+  "A trace holds names, so the written file is mode 0600."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((file (tuned-perf-trace-stop)))
+      (should (file-exists-p file))
+      (should (= (logand (file-modes file) #o777) #o600)))))
+
 ;;; ============================================================
 ;;; Commands, timers, GC and processes
 ;;; ============================================================

@@ -16,6 +16,11 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **Trace files are private and state files are size-bounded.** A written
+  trace is now mode 0600 because it can contain command, buffer and file
+  names. `tuned-eln-opt--read-setq` ignores a history or recentf file over
+  `tuned-eln-opt-state-max-bytes` (8 MB) with one message, so a runaway
+  state file cannot make startup spend unbounded time or memory.
 - **`tuned coverage` reports testcover form coverage.** `tuned coverage`
   instruments each module before its suite loads, writes
   `reports/coverage.json`, and `--check` compares it with

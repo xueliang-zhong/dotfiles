@@ -6,6 +6,8 @@ Status: implemented (2026-11-25); redisplay frames added (2026-11-28); the main 
 
 Record what Emacs does at the Lisp level over a period of time: commands, timers, process callbacks, asynchronous tasks from tuned-async, garbage collection, font-lock, redisplay frames with jank, and any functions you name. The result is a Chrome JSON trace file. Open it at [ui.perfetto.dev](https://ui.perfetto.dev) to see the timeline and where the time went.
 
+A trace can contain command, buffer and file names, so the writer creates it with mode 0600.
+
 **Read the `main` track first.** Emacs Lisp is single-threaded, so one track can say what held the main thread at every instant: a command, a timer, a process callback, a redisplay frame, a collection, or idle while Emacs waited for input. That is the equivalent of the CPU rows in a systrace and the answer to "what did the user actually feel". Every other track explains a slice of it.
 
 **Motivation.** During a slow Chinese input-method session, guessing and batch measurements found that every commit ran an `ispell-completion-at-point` for about 230 ms. A timeline shows that directly.

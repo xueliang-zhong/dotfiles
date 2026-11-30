@@ -615,7 +615,9 @@ recording never leaves a half-written trace behind."
          (text (tuned-perf--json)))
     (unwind-protect
         (progn
-          (with-temp-file temp (insert text))
+          ;; A trace can hold command, buffer and file names; keep it private.
+          (with-file-modes #o600
+            (with-temp-file temp (insert text)))
           (rename-file temp file t)
           (setq tuned-perf--last-file file
                 tuned-perf--last-count (+ (length tuned-perf--meta-events)

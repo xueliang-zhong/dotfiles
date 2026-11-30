@@ -21,7 +21,7 @@ Emacs can native-compile your Lisp in two ways, and both are poor fits for a per
 | Major modes of recent files | `auto-mode-alist`, applied to the names in `recentf-list` | The `symbol-file` of each mode |
 | Recent Emacs Lisp files | `recentf-list` | The file itself (`.el` or `.el.gz`) |
 
-- The savehist and recentf files are read as data, with `read-eval` bound to nil. Nothing in them is evaluated.
+- The savehist and recentf files are read as data, with `read-eval` bound to nil. Nothing in them is evaluated. A file larger than `tuned-eln-opt-state-max-bytes` (8 MB) is ignored with one message, so a runaway state file cannot make startup spend unbounded time and memory.
 - Minor modes are recorded by `savehist-save-hook`, which lists the modes enabled globally or in some buffer at each save. The list keeps at most 200 names. A mode that is enabled during a session is therefore known to tuned-eln-opt only after the next save.
 - A function's source is the `.el` (or `.el.gz`) next to the file that defines it. A C primitive has no Lisp source and is skipped.
 

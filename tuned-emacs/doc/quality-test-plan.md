@@ -1,6 +1,6 @@
 # Quality test development: design for implementation
 
-Status: in progress. WP1 and WP2 have landed; WP3 to WP8 remain.
+Status: in progress. WP1, WP2 and WP7 have landed; WP3 to WP6 and WP8 remain.
 
 Audience: the agent (or person) who implements it. Every work package names
 the files to create or change, the functions to add, the tests to write and

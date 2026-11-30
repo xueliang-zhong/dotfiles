@@ -157,13 +157,11 @@ These are known and accepted, or deliberately left for a later change:
 3. **Advisory pid lock.** `tuned-eln-opt` uses a pid file to keep one child
    alive.  A race between two Emacsen starting at the same moment is
    possible; the consequence is duplicate compilation, not corruption.
-4. **`read` of state files is eval-free but not size-bounded.**  The
-   history, recentf and state files are read as data.  Circular and dotted
-   values are rejected, but a very large file can still cost memory and
-   time.
-5. **Trace privacy.** Trace files can contain command, buffer and file
-   names.  They follow the umask; a stricter mode (0600) would be better
-   for shared machines.
+4. **State files are size-bounded.**  The history, recentf and state files
+   are read as data; circular and dotted values are rejected, and a file
+   over `tuned-eln-opt-state-max-bytes` (8 MB) is ignored with one message.
+5. **Trace files are private.**  A trace can contain command, buffer and
+   file names; it is written with mode 0600.
 6. **Large Org Babel output is copied in full for each live redraw.**  The
    final file is bounded, but the live tail still reads the whole output
    buffer every redraw.  Very large, long-running blocks can do quadratic
