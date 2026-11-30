@@ -160,3 +160,25 @@
                          (tuned-git-test-output repo "rev-parse" "HEAD"))))
       (tuned-jobs-clear-history)
       (delete-directory repo t))))
+
+(ert-deftest tuned-git-core-stages-unusual-paths-exactly ()
+  "Spaces, a leading dash, non-ASCII, glob characters and a newline survive."
+  (let* ((repo (tuned-git-test-repo))
+         (key (tuned-git-core-queue-key repo))
+         (names '("a b.txt" "-dash.txt" "é.txt" "glob*.txt" "line\nbreak.txt")))
+    (unwind-protect
+        (progn
+          (dolist (name names)
+            (with-temp-file (expand-file-name name repo) (insert "x\n")))
+          (dolist (name names)
+            (tuned-git-core-enqueue
+             (list :root repo :action "add"
+                   :attempts (list (list "add" "--"
+                                         (expand-file-name name repo))))))
+          (should (tuned-async-test-wait-until
+                   (lambda () (not (tuned-async-queue-busy-p key))) 20))
+          (let ((status (tuned-git-test-output repo "status" "--porcelain" "-z")))
+            (dolist (name names)
+              (should (string-match-p (regexp-quote name) status)))))
+      (tuned-jobs-clear-history)
+      (delete-directory repo t))))
