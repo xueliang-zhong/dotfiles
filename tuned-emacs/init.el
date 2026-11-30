@@ -87,6 +87,7 @@
 ;; The distribution's modules
 ;; ============================================================
 (tuned-load-module 'tuned-key-bindings)
+(tuned-load-module 'tuned-languages)  ; tree-sitter modes, no language server
 (tuned-load-module 'tuned-windows) ; source and special buffers keep their windows
 (when (featurep 'tuned-windows)
   (tuned-protect "tuned-windows-mode" (lambda () (tuned-windows-mode 1))))
@@ -111,6 +112,12 @@
 (let ((config (tuned-user-file "config.el")))
   (when (and config (file-exists-p config))
     (tuned-load-file config "config.el")))
+
+;; Language modes start last, so the user's `config.el' can set
+;; `tuned-languages-enabled-modes' and `tuned-languages-auto-install' with
+;; plain `setq' before the tree-sitter mappings are built.
+(when (fboundp 'tuned-languages-enable)
+  (tuned-protect "tuned-languages-enable" #'tuned-languages-enable))
 
 ;; ============================================================
 ;; Keep the package list complete

@@ -51,6 +51,15 @@ Measured on a MacBook Air M1:
   icons and following point. The candidates come from Consult's imenu and
   Embark acts on the tag at point. See
   [doc/tuned-tagbar.md](doc/tuned-tagbar.md).
+- **Lightweight language support (`tuned-languages`).** Emacs's own
+  tree-sitter modes replace the classic modes for syntax highlighting,
+  indentation and imenu in C/C++, C#, Java, Python, JavaScript/TypeScript,
+  Go, Rust, Ruby, PHP, Bash, Lua and more. Only grammars that are already
+  installed are used, so opening a file never prompts or blocks; a missing
+  grammar is built in a background child by
+  `M-x tuned-languages-install-grammars`. There is no language server,
+  completion backend or key binding. See
+  [doc/tuned-languages.md](doc/tuned-languages.md).
 - **One window policy (`tuned-windows`).** Git status, Dired, the tagbar and
   eshell never take each other's windows; every other window, source files
   included, can be reused. `tuned-windows-respected-roles` is the list of
@@ -134,7 +143,9 @@ Everything is described in [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 
 ## Requirements
 
-- Emacs 30 or later (developed and tested on Emacs 31.1).
+- Emacs 30 or later (developed and tested on Emacs 31.1). A build with
+  tree-sitter is needed for `tuned-languages`; its background installer
+  needs `git` and a C compiler.
 - `git`, `curl` and `gpg` for package installation. `gpg` is needed for
   signature checks on GNU ELPA.
 - `aspell`, `hunspell` or `ispell` for `tuned-consult-spell`; Emacs has no
@@ -192,6 +203,7 @@ tuned-emacs/
 │   ├── tuned-consult-spinner.el    Spinner for asynchronous Consult lists
 │   ├── tuned-consult-spell.el      Spell checks in a Consult list
 │   ├── tuned-tagbar.el             Tagbar-style imenu sidebar (F8)
+│   ├── tuned-languages.el          Tree-sitter modes for programming languages
 │   ├── tuned-org-babel-async.el    `:async yes` for Org source blocks
 │   ├── tuned-dired.el              Asynchronous Dired listings and previews
 │   ├── tuned-windows.el            Roles and one display policy for windows
@@ -361,6 +373,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-windows-tests.el` | Window roles, source-window reuse and special-window isolation |
 | `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, logs and child pool |
 | `tests/tuned-tagbar-tests.el` | Tagbar sections, jumping, folding, refresh and the Embark target |
+| `tests/tuned-languages-tests.el` | Tree-sitter mappings for installed grammars only, the background installer, imenu and the no-IDE promise |
 | `tests/tuned-perf-trace-tests.el` | Trace recording and JSON output |
 | `tests/tuned-package-fetch-tests.el` | Parallel job runner, dependency plan, unsigned-archive policy, gpg check, missing tools and failed downloads |
 | `tests/tuned-bootstrap-tests.el` | Package presence, per-package failures, keyring rebuild and retry, the unsigned last resort, VC packages and step order |
@@ -405,6 +418,7 @@ Emacs 30.1 (Linux/aarch64).
 | Change a personal key binding or command | The user folder's `config.el` |
 | Change the Spacemacs-style default bindings | `lisp/tuned-key-bindings.el` |
 | Add or remove a Crafted module | The `require` lines in `init.el` |
+| Change tree-sitter modes or install grammars | `tuned-languages-enabled-modes` and `M-x tuned-languages-install-grammars` (see [doc/tuned-languages.md](doc/tuned-languages.md)) |
 | Upgrade Crafted | Change the commit in `crafted.lock`, then run `just emacs-crafted-install` |
 | Change startup settings (GC, native-compilation settings, package directories) | `lisp/tuned-early.el` |
 | After upgrading Emacs or rebuilding a profile | Run `tuned sync` to rebuild the trampolines |
@@ -422,6 +436,7 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/tuned-consult-spell.md](doc/tuned-consult-spell.md) | Asynchronous buffer and region spell checks in a Consult list |
 | [doc/tuned-lookup.md](doc/tuned-lookup.md) | Asynchronous `K`: symbol help or a man page without blocking |
 | [doc/tuned-tagbar.md](doc/tuned-tagbar.md) | The Tagbar-style imenu sidebar: keys, refresh, folding, Embark |
+| [doc/tuned-languages.md](doc/tuned-languages.md) | Lightweight tree-sitter modes, installed-grammar gating and the background installer |
 | [doc/tuned-windows.md](doc/tuned-windows.md) | Window roles and the display policy for source and special buffers |
 | [doc/tuned-jobs.md](doc/tuned-jobs.md) | Task registry, policy, list, logs, stalls and Git network limits |
 | [doc/tuned-git-write-queue.md](doc/tuned-git-write-queue.md) | One serial Git write queue per repository: Gwrite and Gcommit with pull |

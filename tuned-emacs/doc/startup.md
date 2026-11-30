@@ -10,8 +10,8 @@ This document covers what happens when Emacs starts: the files involved, the ord
 | `lisp/tuned-early.el` | 163 | Early startup settings, package archives |
 | `lisp/tuned-core.el` | 322 | Version, paths, progress reporting, fault isolation and `packages.lock` helpers |
 | `lisp/tuned-crafted.el` | 70 | Crafted's base, package sets and modules |
-| `init.el` | 129 | The manifest: packages and load order, each step protected |
-| `configs/config.el` | 37 | Starting point for a user folder |
+| `init.el` | 136 | The manifest: packages and load order, each step protected |
+| `configs/config.el` | 40 | Starting point for a user folder |
 | `configs/xueliang-config.el` | 551 | The author's opinionated configuration |
 | `lisp/tuned-key-bindings.el` | 376 | Spacemacs-style key bindings |
 | `lisp/tuned-completion.el` | 771 | Vim-like completion menu |
@@ -44,8 +44,17 @@ The loads deliberately carry no `.el` suffix: `load` takes an explicit suffix li
 8. `tuned-crafted-load-modules` loads Crafted's defaults, completion, evil and Org modules. Completion covers vertico, consult, marginalia, orderless, embark and cape; `tuned-completion` is required next and adds the in-buffer menu. Corfu is not selected.
 9. `tuned-crafted-load-modules` restores a few Crafted defaults that conflict with this setup: `C-h` stays the help prefix in insert state, spell checking is off globally, and `consult-preview-at-point-mode` is removed from `embark-collect-mode-hook`, where Consult 3.4 no longer defines it.
 10. `tuned-key-bindings` loads, then `tuned-windows` and its global `tuned-windows-mode` install the display policy for source and special windows. `tuned-completion`, `tuned-git-status`, `tuned-git-commands` and the other modules load with `require`; `tuned-jobs` stays autoloaded until the first task registers.
-11. The user folder's `config.el` loads last, so its bindings win over the defaults. No user folder is not an error: Emacs starts with the distribution defaults and `tuned doctor` says how to create one.
-12. Startup finishes and the tuned home screen (`lisp/tuned-home.el`) appears. If the session started from `SPC q r`, the previous file or dired listing is restored instead.
+11. The user folder's `config.el` loads last, so its bindings win over the
+    defaults. No user folder is not an error: Emacs starts with the
+    distribution defaults and `tuned doctor` says how to create one.
+12. `tuned-languages-enable` runs after the user configuration, so a plain
+    `setq` of `tuned-languages-enabled-modes` in `config.el` reaches the
+    tree-sitter mappings. It maps only modes whose grammar is already
+    installed, pins `treesit-auto-install-grammar` to `never` and
+    `treesit-enabled-modes` to nil, and never installs or prompts.
+    `M-x tuned-languages-install-grammars` builds missing grammars in a
+    child Emacs. See [tuned-languages.md](tuned-languages.md).
+13. Startup finishes and the tuned home screen (`lisp/tuned-home.el`) appears. If the session started from `SPC q r`, the previous file or dired listing is restored instead.
 
 Every module, the Crafted phases, the package bootstrap and the user's `local.el`, `packages.el` and `config.el` load through the fault-isolation wrappers in `lisp/tuned-core.el`: `tuned-load-module`, `tuned-load-file` and `tuned-protect`. An error is recorded in `tuned-load-failures`, the next step still runs, and the last line of `init.el` names the failed steps and points at `M-x tuned-doctor`. Only `tuned-core` itself is unguarded, because no later step can run without it. See [recovery.md](recovery.md).
 

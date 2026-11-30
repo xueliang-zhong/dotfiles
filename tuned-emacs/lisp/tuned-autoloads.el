@@ -297,6 +297,30 @@ A failure stays counted as unseen until this buffer has shown it." t)
 (register-definition-prefixes "tuned-key-bindings" '("tuned-"))
 
 
+;;; Generated autoloads from tuned-languages.el
+
+(autoload 'tuned-languages-enable "tuned-languages"
+"Use tree-sitter major modes whose grammars are already installed.
+The command never installs a grammar and never prompts.  It also pins
+`treesit-auto-install-grammar' to `never' and `treesit-enabled-modes' to
+nil so Emacs's own lazy installation cannot prompt from a mode body." t)
+(autoload 'tuned-languages-disable "tuned-languages"
+"Return to the classic regexp-based major modes.
+Only the mappings this module added are removed; unrelated mappings the
+user made stay." t)
+(autoload 'tuned-languages-toggle "tuned-languages"
+"Toggle between tree-sitter and classic major modes." t)
+(autoload 'tuned-languages-install-grammars "tuned-languages"
+"Install missing tree-sitter grammars in a child Emacs.
+With no argument install every missing catalog grammar.  With a prefix
+argument, or LANGUAGE, install one language.  The child runs in the
+background, so editing and batch jobs never block; when it ends, the new
+grammars are mapped for files opened afterwards.
+
+(fn &optional LANGUAGE)" t)
+(register-definition-prefixes "tuned-languages" '("tuned-languages-"))
+
+
 ;;; Generated autoloads from tuned-lookup.el
 
 (autoload 'tuned-lookup-man "tuned-lookup"

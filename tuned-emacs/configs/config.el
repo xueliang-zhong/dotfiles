@@ -22,6 +22,9 @@
 ;; - `SPC f e d` opens this file, or a copy of it when no user folder exists.
 ;; - Put machine-specific paths in local.el, not here.
 ;; - Put extra packages in packages.el as `tuned-user-packages'.
+;; - Language modes use installed tree-sitter grammars only.  Build missing
+;;   grammars with `M-x tuned-languages-install-grammars'; it runs in the
+;;   background and never prompts while you open a file.
 ;;
 ;; Rules that keep this file safe to edit:
 ;; - Use only plain Emacs APIs and the modules in tuned-emacs/lisp/.

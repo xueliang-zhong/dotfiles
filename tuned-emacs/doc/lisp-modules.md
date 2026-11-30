@@ -113,6 +113,27 @@ Blocks run in parallel and are not queued. Blocks that depend on each other must
 
 Asynchronous consult lists such as `consult-ripgrep` and `consult-find` show a status character before the prompt: `*` while running and `:` when done. This module replaces the running character with a pulsing dot (`·` `•` `●` `•`, one frame every 0.15 s, a 0.6 s cycle; `. o O o` when the font cannot draw dots). The frames come from `tuned-spinner.el`. The width does not change, so typed text does not move. It wraps `consult--async-indicator`, so only asynchronous lists are affected.
 
+## Languages: `lisp/tuned-languages.el`
+
+Emacs's own tree-sitter modes replace the classic regexp-based modes for
+syntax highlighting, indentation and imenu. The module has no language
+server and no key bindings.
+
+A classic mode is mapped to its tree-sitter version only when the grammar
+is already installed and the mode is selected by
+`tuned-languages-enabled-modes` (default `t`). A missing grammar therefore
+leaves the classic mode in place: opening a file never prompts, never builds
+anything, and never blocks a batch run. The module also pins
+`treesit-auto-install-grammar` to `never` and `treesit-enabled-modes` to
+nil, so Emacs's own lazy installation cannot reintroduce the prompt.
+
+`M-x tuned-languages-install-grammars` builds every missing catalog grammar
+in a child Emacs; a prefix argument installs one language. The command
+returns at once, and when the child ends the new grammars are mapped for
+files opened afterwards. `M-x tuned-languages-enable`,
+`tuned-languages-disable` and `tuned-languages-toggle` change the mapping at
+runtime. See [tuned-languages.md](tuned-languages.md).
+
 ## Tagbar sidebar: `lisp/tuned-tagbar.el`
 
 `F8` opens a Tagbar-like sidebar: a dedicated side window on the right that lists the imenu tags of the buffer in the watched window, grouped into sections such as Functions and Variables.

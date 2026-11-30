@@ -11,6 +11,15 @@
   along with `lisp/`, so an edit is active at the next start while the idle
   child builds the `.eln`. The report's loaded snapshot also names a
   defun-less source file as `lisp` instead of leaving its kind unknown.
+- **Lightweight language support has landed.** `tuned-languages` uses Emacs's
+  own tree-sitter modes for syntax highlighting, indentation and imenu in C,
+  C++, C#, Java, JavaScript, TypeScript, Python, Ruby, PHP, Go, Rust, Bash,
+  Lua and the other modes Emacs ships. A classic mode is mapped only when
+  its grammar is already installed, so opening a file never prompts, builds
+  or blocks. `M-x tuned-languages-install-grammars` builds missing grammars
+  in a background child through `tuned-async` and maps them when it ends.
+  No language server, completion backend or key binding is added. See
+  `doc/tuned-languages.md`.
 - **The integration plan's test-volume ratchet has landed.** Atoms, not
   lines, compare each module's own tests with its code; the current debt
   list is explicit and may only shrink. Six guards cover line length,
