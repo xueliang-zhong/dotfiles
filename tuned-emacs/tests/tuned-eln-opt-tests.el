@@ -574,16 +574,23 @@ Without this check a recycled pid would stop the background compile for good."
     (let* ((source (tuned-eln-opt-test--write
                     (expand-file-name "snap-source.el" root)
                     "(defun tuned-eln-snap-source () nil)\n"))
+           ;; A source with no defun gives the kind detector nothing to
+           ;; inspect; the name still says it was read as source.
+           (plain (tuned-eln-opt-test--write
+                   (expand-file-name "snap-plain.el" root)
+                   "(setq tuned-eln-snap-plain t)\n"))
            (byte (tuned-eln-opt-test--write
                   (expand-file-name "snap-byte.el" root)
                   "(defun tuned-eln-snap-byte () nil)\n"))
            (byte-elc (concat byte "c"))
            (byte-compile-verbose nil))
       (load source nil t)
+      (load plain nil t)
       (byte-compile-file byte)
       (load byte-elc nil t)
       (let ((snapshot (tuned-eln-opt--loaded-snapshot)))
         (should (equal (cdr (assoc source snapshot)) "lisp"))
+        (should (equal (cdr (assoc plain snapshot)) "lisp"))
         (should (equal (cdr (assoc byte snapshot)) "elc"))))))
 
 (ert-deftest tuned-eln-opt-report-form-carries-this-sessions-state ()

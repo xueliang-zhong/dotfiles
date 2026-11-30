@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`init` and `early-init` now run native, like the modules.** The profile
+  stubs used `(load ".../init.el")`; an explicit suffix makes `load` read that
+  exact file, so the `.elc`/`.eln` beside it were never used and the
+  `tuned-eln-opt` report showed `init` as `eln ready` ("reboot to switch to
+  eln") after every restart. The stubs now load `init` and `early-init`
+  without the suffix, and `tuned sync` byte-compiles both top-level files
+  along with `lisp/`, so an edit is active at the next start while the idle
+  child builds the `.eln`. The report's loaded snapshot also names a
+  defun-less source file as `lisp` instead of leaving its kind unknown.
 - **The integration plan's test-volume ratchet has landed.** Atoms, not
   lines, compare each module's own tests with its code; the current debt
   list is explicit and may only shrink. Six guards cover line length,

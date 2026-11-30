@@ -24,18 +24,20 @@ Counts are from `wc -l`.
 Emacs starts from `~/.emacs-profiles/tuned-emacs`, which holds two stub files written by `bin/tuned install`. Each stub defines where the dotfiles and Crafted live, then loads the real file:
 
 ```
-~/.emacs-profiles/tuned-emacs/early-init.el  ->  tuned-emacs/early-init.el
-~/.emacs-profiles/tuned-emacs/init.el        ->  tuned-emacs/init.el
+~/.emacs-profiles/tuned-emacs/early-init.el  ->  tuned-emacs/early-init
+~/.emacs-profiles/tuned-emacs/init.el        ->  tuned-emacs/init
 ```
+
+The loads deliberately carry no `.el` suffix: `load` takes an explicit suffix literally and reads exactly that file, so `init.el` would run as source even when a current `.elc` or `.eln` exists. Without the suffix Emacs picks the compiled form; `tuned sync` byte-compiles these two files along with `lisp/`, so an edit is active at the next start while the idle child builds the `.eln`.
 
 `~/.emacs.d` is a symbolic link to `~/.emacs-profiles/tuned-emacs` on macOS and Linux. On Windows it is a directory holding copies of the two stubs, because Git Bash's `ln -s` copies instead of linking. The old `~/.emacs-profiles/crafted` path is a symlink to the new profile for one version.
 
 ## Load order
 
-1. Emacs reads the stub `early-init.el`, which loads `tuned-emacs/early-init.el`.
+1. Emacs reads the stub `early-init.el`, which loads `tuned-emacs/early-init` (compiled when it is byte- or native-compiled).
 2. `tuned-emacs/early-init.el` puts `lisp/` on `load-path` and loads `lisp/tuned-early.el` by path. That file turns off the GC during startup, hides the menu, tool and scroll bars, sets the package archives and priorities, and loads nothing heavy.
 3. Emacs runs `before-init-hook`. Crafted checks whether its package list is empty and refreshes if it is.
-4. Emacs reads the stub `init.el`, which loads `tuned-emacs/init.el`.
+4. Emacs reads the stub `init.el`, which loads `tuned-emacs/init` (compiled when it is byte- or native-compiled).
 5. `init.el` checks the Emacs version, loads `tuned-core` (version, paths and progress reporting), resolves the user folder, and loads its `local.el` if there is one. Then it loads `custom.el` (where Customize writes).
 6. The user folder's `packages.el` loads before selection and can add `tuned-user-packages` and `tuned-user-vc-packages`. `tuned-crafted-select-packages` loads `crafted-init-config`, which puts the Crafted module folder on the load path, and the Crafted package sets. `init.el` adds `tuned-packages`, activates the installed packages, adds `lisp/` to the load path, then calls `tuned-bootstrap` (see "Package installation").
 7. `lisp/tuned-autoloads.el`, generated from the `;;;###autoload` cookies, is loaded. Commands such as `tuned-dired`, `tuned-tagbar-toggle` and `tuned-perf-trace-start` stay undefined until first use.

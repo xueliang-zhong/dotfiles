@@ -790,7 +790,11 @@ Nil when DEFS names no function."
       (when (and (consp entry) (stringp (car entry)))
         (let ((src (tuned-eln-opt--loaded-source (car entry))))
           (when (and src (not (gethash src table)))
-            (let ((kind (tuned-eln-opt--loaded-kind (cdr entry))))
+            (let ((kind (or (tuned-eln-opt--loaded-kind (cdr entry))
+                            ;; A file with no defun gives nothing to inspect;
+                            ;; its name still says it was read as source.
+                            (and (string-match-p "\\.el\\(\\.gz\\)?\\'" (car entry))
+                                 "lisp"))))
               (when kind (puthash src kind table)))))))
     (maphash (lambda (src kind) (push (cons src kind) out)) table)
     out))

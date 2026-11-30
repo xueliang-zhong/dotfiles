@@ -67,6 +67,7 @@ A forced compile ignores the failed list and the size limit. It does not ignore 
 
 - Status line: how many sources come from the history, how many entries have no source, and how many files the next run compiles.
 - A table with one row per source: its name without `.el` or `.el.gz`, its size in KB, its status (what this Emacs runs for it: `eln` native, `eln ready` when a current `.eln` exists but this session still runs an older `.elc` or `.el`, `elc` bytecode, `lisp` interpreted; or `failed`, `skipped`), the history entries that use it, and the force command with its full path.
+- A file reaches `eln` only if it is loaded without an explicit suffix. `(load ".../init.el")` always reads that source, so its `.elc` and `.eln` are never used; the profile stubs load `init` and `early-init` without the suffix for this reason (see [startup.md](startup.md)).
 - The report child loads the profile afresh, so on its own it would call every current `.eln` `eln`. `tuned-eln-opt-report` passes it a snapshot of the main Emacs's `load-history`, one kind per loaded source, and the child uses that snapshot for the status. A source that this session has not loaded yet reports the form the next load will use.
 - A row whose status is `eln ready` says `reboot to switch to eln` in the last column instead of a compile command: the `.eln` is already built, and only a restart can replace the code this session runs.
 - "Not compiled, and why": the skipped and failed sources, with their reasons.
@@ -100,7 +101,7 @@ The default is all five, which is what tuned-eln-opt did before the option exist
 
 ## Known limits
 
-- Verified in batch: a fresh `require` of a distro file loads the native function once its `.elc` and `.eln` are in place. Not yet verified: the same after a GUI restart.
+- Verified in batch and in a real startup (a daemon, which follows the same startup path as the GUI): a fresh load of a distro file runs the native function once its `.elc` and `.eln` are in place. A file whose load names an explicit `.el` suffix stays interpreted, because `load` then reads exactly that file; the profile stubs avoid the suffix for this reason (see [startup.md](startup.md)).
 - The first advice on a primitive whose trampoline is not cached still compiles it on the main thread, about a second. The child cannot prevent that first one; it makes every later start use the cache. `startup-slow.log` lists the trampolines built during a slow start.
 - The minor-mode list changes only when savehist saves.
 - The idle check runs once per session. A long session is not re-checked until the next start.
