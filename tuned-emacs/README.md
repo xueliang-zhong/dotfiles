@@ -60,10 +60,10 @@ Measured on a MacBook Air M1:
   [doc/tuned-windows.md](doc/tuned-windows.md).
 - **Task coordination (`tuned-jobs`).** One registry and policy for
   asynchronous work: `view`, `operation`, `maintenance` and `speculative`
-  tasks; silent success, one failure message and a lasting record; a mode-line
-  `⟳N`/`!N` indicator; `SPC a j` lists, cancels and shows the log of every
-  task; Git network commands fail by themselves with Git's low-speed limits
-  and SSH keepalives. See [doc/tuned-jobs.md](doc/tuned-jobs.md).
+  tasks; silent success, one failure message and a lasting record; `SPC a j`
+  lists, cancels and shows the log of every task; Git network commands fail
+  by themselves with Git's low-speed limits and SSH keepalives. See
+  [doc/tuned-jobs.md](doc/tuned-jobs.md).
 - **Shared asynchronous layer.** One composable process API (`tuned-async`)
   runs Git, Dired listings and previews, Org `:async` source blocks, and
   background Lisp evaluation.
@@ -192,7 +192,7 @@ tuned-emacs/
 │   ├── tuned-org-babel-async.el    `:async yes` for Org source blocks
 │   ├── tuned-dired.el              Asynchronous Dired listings and previews
 │   ├── tuned-windows.el            Roles and one display policy for windows
-│   ├── tuned-jobs.el               Task registry, policy, list and indicator
+│   ├── tuned-jobs.el               Task registry, policy, list and logs
 │   ├── tuned-perf-trace.el         Chrome JSON timelines of Lisp work
 │   ├── tuned-perf-probes.el        Its probes for tuned-async, Vertico, tuned-completion, pyim
 │   ├── tuned-package-fetch.el      Parallel download and signature check of packages
@@ -340,7 +340,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-home-tests.el` | Home screen branding, text logo, recent files and digit keys, redraw, the jobs link |
 | `tests/tuned-dired-tests.el` | Asynchronous Dired listings and previews |
 | `tests/tuned-windows-tests.el` | Window roles, source-window reuse and special-window isolation |
-| `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, indicator and child pool |
+| `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, logs and child pool |
 | `tests/tuned-tagbar-tests.el` | Tagbar sections, jumping, folding, refresh and the Embark target |
 | `tests/tuned-perf-trace-tests.el` | Trace recording and JSON output |
 | `tests/tuned-package-fetch-tests.el` | Parallel job runner, dependency plan, unsigned-archive policy, gpg check, missing tools and failed downloads |
@@ -395,7 +395,7 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/tuned-lookup.md](doc/tuned-lookup.md) | Asynchronous `K`: symbol help or a man page without blocking |
 | [doc/tuned-tagbar.md](doc/tuned-tagbar.md) | The Tagbar-style imenu sidebar: keys, refresh, folding, Embark |
 | [doc/tuned-windows.md](doc/tuned-windows.md) | Window roles and the display policy for source and special buffers |
-| [doc/tuned-jobs.md](doc/tuned-jobs.md) | Task registry, policy, list, indicator, logs, stalls and Git network limits |
+| [doc/tuned-jobs.md](doc/tuned-jobs.md) | Task registry, policy, list, logs, stalls and Git network limits |
 | [doc/tuned-git-write-queue.md](doc/tuned-git-write-queue.md) | One serial Git write queue per repository: Gwrite and Gcommit with pull |
 | [doc/windows.md](doc/windows.md) | Windows setup, platform differences, line endings |
 | [doc/tuned-async.md](doc/tuned-async.md) | The asynchronous process layer |

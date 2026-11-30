@@ -52,8 +52,7 @@ HEADER is added to the block's header line.  Point is in the block."
          (tuned-async-abort (tuned-jobs--task-process task)))
        (let ((log (tuned-jobs--task-log task)))
          (when (buffer-live-p log) (kill-buffer log))))
-     (setq tuned-jobs--tasks nil)
-     (tuned-jobs--update-indicator)))
+     (setq tuned-jobs--tasks nil)))
 
 (ert-deftest tuned-org-babel-async-spinner-overlay-while-running ()
   "A running block shows a spinner on its #+RESULTS: line, not in the text."

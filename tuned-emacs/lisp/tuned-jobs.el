@@ -31,11 +31,10 @@
 ;; open a window, message on failure, keep a log, take a timeout, and show
 ;; a stall after so many seconds without output.  A successful operation or
 ;; maintenance task is silent; a failure is messaged once and stays in
-;; `M-x tuned-jobs' until it has been seen.  The mode line shows a small
-;; `⟳N' while tasks run and `!N' after unseen failures; clicking it opens
-;; the dashboard, which counts what is running, queued, stalled and unseen,
-;; shows the queues and the child pool, groups the failures apart from the
-;; recent successes, and keeps each failure's exit code and last output line.
+;; `M-x tuned-jobs' until it has been seen.  The dashboard counts what is
+;; running, queued, stalled and unseen, shows the queues and the child pool,
+;; groups the failures apart from the recent successes, and keeps each
+;; failure's exit code and last output line.
 ;; `M-x tuned-jobs-clear-history' forgets the finished tasks; a process no
 ;; feature registered is listed while it runs and dropped when it ends, so
 ;; it cannot fill the history.
@@ -78,11 +77,6 @@ A task policy may override this with `:stall'."
 A feature declares its kind and resource; this table decides the rest.
 The keys are read with `tuned-jobs-policy-for'; unknown keys are ignored."
   :type '(alist :key-type symbol :value-type plist)
-  :group 'tuned-jobs)
-
-(defcustom tuned-jobs-indicator t
-  "Non-nil puts the running and failed task counts in the mode line."
-  :type 'boolean
   :group 'tuned-jobs)
 
 (defcustom tuned-jobs-children 1
@@ -185,7 +179,6 @@ Return the task, which `tuned-jobs-adopt' and `tuned-jobs-finish' take."
       (tuned-jobs-adopt task process))
     (tuned-jobs--install)
     (tuned-jobs--trim)
-    (tuned-jobs--update-indicator)
     task))
 
 ;;;###autoload
@@ -217,7 +210,6 @@ it, so only the current one settles the task."
                          (lambda (p)
                            (when (eq p (tuned-jobs--task-process task))
                              (tuned-jobs--settle task p))))
-    (tuned-jobs--update-indicator)
     (tuned-jobs--refresh-list))
   task)
 
@@ -250,7 +242,6 @@ is harmless: the first result wins."
     (tuned-jobs--store-output task output)
     (tuned-jobs--notify task)
     (tuned-jobs--trim)
-    (tuned-jobs--update-indicator)
     (tuned-jobs--refresh-list))
   task)
 
@@ -368,12 +359,11 @@ process is marked cancelled here."
 
 ;;;###autoload
 (defun tuned-jobs-acknowledge ()
-  "Mark every finished failure as seen, so the mode line stops showing it."
+  "Mark every finished failure as seen so it is no longer counted unseen."
   (interactive)
   (dolist (task tuned-jobs--tasks)
     (when (memq (tuned-jobs--task-result task) '(failed timeout))
       (setf (tuned-jobs--task-seen task) t)))
-  (tuned-jobs--update-indicator)
   (tuned-jobs--refresh-list))
 
 ;;; ============================================================
@@ -436,45 +426,6 @@ A running task may be stalled; a finished one carries its exit code."
         (format "%d" (process-id process))
       "-")))
 
-(defconst tuned-jobs--indicator-keymap
-  (let ((map (make-sparse-keymap)))
-    (keymap-set map "<mouse-1>" #'tuned-jobs)
-    (keymap-set map "<down-mouse-1>" #'ignore)
-    map)
-  "Keymap of the mode-line task indicator.")
-
-(defun tuned-jobs-indicator ()
-  "Return the mode-line indicator string for running and failed tasks."
-  (if (not tuned-jobs-indicator)
-      ""
-    (let ((running (length (tuned-jobs-running)))
-          (failed (tuned-jobs--unseen-failures))
-          (stalled (tuned-jobs--stalled-count)))
-      (cond
-       ((and (zerop running) (zerop failed)) "")
-       (t
-        (concat
-         " "
-         (propertize
-          (concat (and (> running 0) (format "⟳%d" running))
-                  (and (> running 0) (> failed 0) " ")
-                  (and (> failed 0) (format "!%d" failed)))
-          'face (if (> failed 0) 'error 'mode-line-emphasis)
-          'help-echo (format "%d running, %d unseen failure%s%s\nmouse-1: list tasks"
-                             running failed
-                             (if (= failed 1) "" "s")
-                             (if (> stalled 0)
-                                 (format ", %d stalled" stalled)
-                               ""))
-          'mouse-face 'mode-line-highlight
-          'local-map tuned-jobs--indicator-keymap
-          'keymap tuned-jobs--indicator-keymap)
-         " "))))))
-
-(defun tuned-jobs--update-indicator ()
-  "Redraw the mode line indicator."
-  (force-mode-line-update t))
-
 (defun tuned-jobs--register-unknown (process)
   "Register PROCESS as a speculative task and return it.
 A feature that registers the same process afterwards replaces this
@@ -495,14 +446,7 @@ record with its own kind and label."
   process)
 
 (defun tuned-jobs--install ()
-  "Install the indicator, the stall timer and the process advice once."
-  (when tuned-jobs-indicator
-    (let ((current (if (listp global-mode-string)
-                       global-mode-string
-                     (list global-mode-string))))
-      (unless (member '(:eval (tuned-jobs-indicator)) current)
-        (setq global-mode-string
-              (append current '((:eval (tuned-jobs-indicator))))))))
+  "Install the stall timer and the process advice once."
   (unless (advice-member-p #'tuned-jobs--register-unknown
                            'tuned-async-start)
     (advice-add 'tuned-async-start :filter-return
@@ -526,7 +470,6 @@ record with its own kind and label."
             (setf (tuned-jobs--task-stalled task) t)
             (setq changed t)))))
     (when changed
-      (tuned-jobs--update-indicator)
       (tuned-jobs--refresh-list))))
 
 (defun tuned-jobs--drop (task)
@@ -555,13 +498,12 @@ history and pushes the tasks this module did start out of it."
 (defun tuned-jobs-clear-history ()
   "Forget every finished task, keeping the queued and running ones.
 A log buffer that is not on screen is killed with its task.  This also
-clears `!N': the failures it counted are gone from the registry."
+clears the unseen count: the failures it counted are gone from the registry."
   (interactive)
   (let ((count 0))
     (dolist (task (tuned-jobs-history))
       (tuned-jobs--drop task)
       (cl-incf count))
-    (tuned-jobs--update-indicator)
     (tuned-jobs--refresh-list)
     (when (called-interactively-p 'interactive)
       (message "Cleared %d finished task%s"
@@ -765,7 +707,7 @@ Only resources with queued or running work are named."
 The buffer opens with the counts, the queues and the child pool, then
 groups the tasks into running and queued, failures and recent; a failure
 keeps its exit code and the last line of its output.
-A failure stays marked in the mode line until this buffer has shown it."
+A failure stays counted as unseen until this buffer has shown it."
   (interactive)
   (let ((buffer (get-buffer-create "*Tuned Jobs*")))
     (with-current-buffer buffer

@@ -26,8 +26,8 @@
 ;; point.  Running the same block again cancels the run that is still going.
 ;;
 ;; Every async block is an `operation' task in `tuned-jobs': `M-x tuned-jobs'
-;; (or the mode line's `⟳N') lists it, its log is the output buffer, and `k'
-;; there stops it exactly as `C-c C-k' does.
+;; lists it, its log is the output buffer, and `k' there stops it exactly as
+;; `C-c C-k' does.
 ;;
 ;; Blocks with a `:session' cannot be asynchronous: they run as usual.
 ;; Blocks run in parallel, not in a queue: order them yourself if they

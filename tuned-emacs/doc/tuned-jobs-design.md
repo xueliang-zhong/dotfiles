@@ -6,10 +6,9 @@ feature decides for itself. This document proposes one thin policy layer on top
 of `tuned-async`, `tuned-spinner` and `tuned-windows`.
 
 Status: implemented in `lisp/tuned-jobs.el`; see
-[tuned-jobs.md](tuned-jobs.md). The registry, policy, list, indicator,
-failure retention, Git integration, monitor roles and the child pool API
-landed. Retry and wiring every child producer through the pool are still
-open.
+[tuned-jobs.md](tuned-jobs.md). The registry, policy, list, failure
+retention, Git integration, monitor roles and the child pool API landed.
+Retry and wiring every child producer through the pool are still open.
 
 ## Where we are
 
@@ -64,7 +63,7 @@ From least to most disruptive:
 | Level | Means | Used by |
 | --- | --- | --- |
 | 0 | Silent | `speculative`; `maintenance` on success |
-| 1 | Loader in the buffer, and the global indicator | `view`, `operation` while running; `maintenance` in the indicator only |
+| 1 | Loader in the buffer or its mode line | `view`, `operation` while running |
 | 2 | One line in the echo area when done | Not used for success: a successful push or pull is silent |
 | 3 | A lasting failure mark until it is seen | `operation` and `maintenance` failures |
 | 4 | A window opens | `view` only |
@@ -128,17 +127,13 @@ changing counts on a screen that is otherwise static.
 A feature declares its kind and resource; the table decides the rest. A user
 who wants pushes to be silent changes one entry, not the Git code.
 
-### Global indicator
+### No global indicator
 
-One fixed slot in the mode line: nothing when idle, `⟳2` while two operations
-or maintenance tasks run, `!1` after a failure until `tuned-jobs` has shown it.
-Clicking it, or `SPC a j`, opens `tuned-jobs`. It sits beside, not instead of,
-the loader each buffer shows for its own work: the Git status keeps its
-mode-line loader, lookup and Dired keep their centre loaders.
-
-Because a successful operation is silent, the indicator is how the user sees
-that a push is still running and that it ended: the count drops, and nothing
-else happens unless it failed.
+`tuned-jobs` adds nothing to the mode line. The loader each buffer shows for
+its own work remains: the Git status keeps its mode-line loader, lookup and
+Dired keep their centre loaders. Because a successful operation is silent,
+`SPC a j` is how the user sees that a push is still running and that it
+ended. The earlier global `⟳N`/`!N` slot was removed.
 
 ### Stalled network work
 
@@ -151,8 +146,8 @@ minutes. Two cheaper measures instead:
   through `GIT_SSH_COMMAND` when the user has not set one. An unreachable host
   then fails in seconds, with git's own message, and nobody has to cancel.
 - **Show a stall.** When an `operation` has written nothing for `:stall`
-  seconds, its label gains "stalled" and the global indicator says so, as a
-  hint that `k` may be wanted. Nothing is killed automatically.
+  seconds, its label gains "stalled" in the dashboard, as a hint that `k` may
+  be wanted. Nothing is killed automatically.
 
 ### Child Emacs pool
 
@@ -172,7 +167,7 @@ when the user starts them, as today: they are `view` tasks. What changes:
 - They open through `tuned-windows`, in a role of their own (`monitor`), so
   they never take the Git status, Dired or source window.
 - They are also the task's log, so `RET` in `tuned-jobs` reopens one after it
-  was closed, and the global indicator counts the task while it runs.
+  was closed.
 - A compile that tuned-eln-opt starts in the background stays `maintenance`
   and opens no monitor.
 
@@ -195,7 +190,7 @@ except what it names.
    N. A read-only `M-x tuned-jobs` built from what `tuned-async` already tracks
    (owners, slots, queues).
 2. **One entry point.** Cancel and log in `tuned-jobs`; the policy table; the
-   global indicator. Register the Git operations, lookup and Dired first.
+   dashboard. Register the Git operations, lookup and Dired first.
 3. **Resources.** The child Emacs pool; the `monitor` window role; stall
    display.
 4. **The rest.** Register Org Babel, the spell check, `tuned-async-evaluate` and
@@ -210,7 +205,7 @@ except what it names.
   appears in `tuned-jobs`.
 - A native compile or package install the user starts opens its monitor in
   the `monitor` role; one started by tuned-eln-opt opens nothing.
-- The indicator counts running tasks and shows a failure until it is seen,
+- The dashboard counts running tasks and keeps a failure until it is seen,
   while a buffer's own loader still runs.
 - Cancel from `tuned-jobs` stops a task and its children (reuse the hanging
   `ssh` stub of `tuned-git-cancel-stops-a-hanging-push-and-runs-the-next-job`).
@@ -228,7 +223,7 @@ Settled by the author:
 | Question | Decision |
 | --- | --- |
 | A successful push or pull | Silent. Only a failure is reported, and it stays in `tuned-jobs` |
-| The global indicator | Yes, in the mode line, beside each buffer's own loader |
+| The global indicator | None. The dashboard holds the counts, and each buffer keeps its own loader |
 | Native compile and package install monitors | Open at once when the user starts them, as today, through a `monitor` window role |
 
 Still open:

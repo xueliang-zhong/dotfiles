@@ -59,8 +59,8 @@ On a row:
 | `q` | Quit |
 
 `M-x tuned-jobs-clear-history` forgets every finished task and its log; it
-leaves the queued and running tasks alone and takes the `!N` with the
-failures it removes. A process no feature registered is listed as
+leaves the queued and running tasks alone and clears the unseen count with
+the failures it removes. A process no feature registered is listed as
 `speculative` while it runs and dropped when it ends, so the `file`, `head`
 and `git` helpers Emacs starts do not fill the history and push the real
 tasks out of it.
@@ -71,15 +71,8 @@ this buffer; the counts live here, not there.
 A queued Git operation can be cancelled too: its job is skipped when it
 reaches the front of the repository queue.
 
-A failure is messaged once and stays `!N` in the mode line until the buffer
-has shown it. `tuned-jobs-acknowledge` clears the mark by hand.
-
-## Mode-line indicator
-
-`tuned-jobs-indicator` returns `⟳N` while N tasks are queued or running and
-`!N` for N unseen failures. It is added to `global-mode-string` when the
-module loads. Clicking it opens the dashboard; the tooltip also counts
-stalled tasks. It sits beside, not instead of, each buffer's own spinner.
+A failure is messaged once and stays in the task list until the dashboard
+has shown it. `tuned-jobs-acknowledge` clears the unseen count by hand.
 
 ## Logs and stalls
 
@@ -133,10 +126,10 @@ status, Dired, tagbar or eshell window. See
 
 `tests/tuned-jobs-tests.el` covers the policy rows, silent success, a
 failure being messaged once and kept, cancel, history trimming, the
-indicator, the dashboard and its failure reason, the child pool limit,
-unknown-process registration, the Git network limits and a silent Git
-operation. The Org Babel suite covers an async block as an `operation`
-task and its cancel from the dashboard; the home suite covers the link and
-its counts. The Git suite covers the queue with the new task registration;
-the lookup, Dired and monitor suites cover their roles, and the smoke suite
-checks that startup does not load the registry.
+dashboard and its failure reason, the child pool limit, unknown-process
+registration, the Git network limits and a silent Git operation. The Org
+Babel suite covers an async block as an `operation` task and its cancel from
+the dashboard; the home suite covers the link and its counts. The Git suite
+covers the queue with the new task registration; the lookup, Dired and
+monitor suites cover their roles, and the smoke suite checks that startup
+does not load the registry.

@@ -25,8 +25,7 @@
          (tuned-async-abort (tuned-jobs--task-process task)))
        (let ((log (tuned-jobs--task-log task)))
          (when (buffer-live-p log) (kill-buffer log))))
-     (setq tuned-jobs--tasks nil)
-     (tuned-jobs--update-indicator)))
+     (setq tuned-jobs--tasks nil)))
 
 (defun tuned-jobs-test--run (script)
   "Start SCRIPT with `sh -c' as an unowned process and return it."
@@ -82,12 +81,11 @@
         (should (= 1 (tuned-jobs--unseen-failures)))
         (should (seq-some (lambda (m) (string-match-p "Broken operation failed: boom" m))
                           messages)))
-      (should (string-match-p "!1" (tuned-jobs-indicator)))
       (should (string-match-p "boom"
                               (with-current-buffer (tuned-jobs--task-log task)
                                 (buffer-string))))
       (tuned-jobs-acknowledge)
-      (should-not (string-match-p "!1" (tuned-jobs-indicator))))))
+      (should (zerop (tuned-jobs--unseen-failures))))))
 
 (ert-deftest tuned-jobs-cancel-is-not-a-failure ()
   "Cancelling a running task marks it cancelled without a failure mark."
@@ -100,8 +98,7 @@
       (should (tuned-jobs-test--wait
                (lambda () (tuned-jobs--finished-p task))))
       (should (eq 'cancelled (tuned-jobs--task-result task)))
-      (should (zerop (tuned-jobs--unseen-failures)))
-      (should-not (string-match-p "!" (tuned-jobs-indicator))))))
+      (should (zerop (tuned-jobs--unseen-failures))))))
 
 (ert-deftest tuned-jobs-history-keeps-the-newest-finished-tasks ()
   "Only `tuned-jobs-history-size' finished tasks stay in the registry."
@@ -144,18 +141,7 @@
         (should (equal (list queued running) (tuned-jobs-running)))
         (should-not (tuned-jobs-history))
         (should-not (buffer-live-p log))
-        (should (zerop (tuned-jobs--unseen-failures)))
-        (should-not (string-match-p "!" (tuned-jobs-indicator)))))))
-
-(ert-deftest tuned-jobs-indicator-counts-running-tasks ()
-  "The mode-line indicator shows queued work and nothing when idle."
-  (tuned-jobs-test--clean
-    (let ((task (tuned-jobs-register :kind 'operation
-                                     :label "Waiting"
-                                     :status 'queued)))
-      (should (string-match-p "⟳1" (tuned-jobs-indicator)))
-      (tuned-jobs-finish task 'done)
-      (should (equal "" (tuned-jobs-indicator))))))
+        (should (zerop (tuned-jobs--unseen-failures)))))))
 
 (ert-deftest tuned-jobs-list-shows-and-cancels-a-task ()
   "The list renders a task and finds it at point."

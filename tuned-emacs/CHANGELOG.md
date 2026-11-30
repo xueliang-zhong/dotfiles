@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The `tuned-jobs` mode-line indicator is gone.**  The `⟳N`/`!N` slot no
+  longer appears in the mode line.  The dashboard (`SPC a j`) still shows the
+  running, queued, stalled and unseen counts and every task's log.
 - **Quality hardening and a much larger failure-path test suite.** A
   stability/robustness/security/performance review is in
   `doc/quality-audit.md`. It fixed CRLF `packages.lock` parsing, a directory
