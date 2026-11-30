@@ -1,6 +1,6 @@
 # Integration and system tests: design for implementation
 
-Status: in progress. P0's six static checks, the test-volume ratchet and four of its guards (line length, form density, assertions, duplicate tests) have landed; the test-data and configs guards, the sleep conversion, and P1 to P7 remain.
+Status: in progress. P0's six static checks, the test-volume ratchet and all six of its guards have landed; the sleep conversion and P1 to P7 remain.
 
 Audience: the agent (or person) who implements it. It follows the same
 rules as [quality-test-plan.md](quality-test-plan.md) ("Rules for the
