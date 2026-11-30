@@ -16,6 +16,14 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **Startup has a fault matrix, an offline check and a budget.** Every
+  module named by `tuned-load-module` in `init.el` now has a `:fault` test
+  that shadows it with a signalling file and proves init still reaches
+  `config.el` and the last independent module. Startup is also checked to
+  make no network request with the packages installed, and `tuned bench
+  startup` records the median batch-start time, feature count and load
+  count in `reports/startup-bench.json`. New suites cover the key tables and
+  the slow-start recorder.
 - **Trace files are private and state files are size-bounded.** A written
   trace is now mode 0600 because it can contain command, buffer and file
   names. `tuned-eln-opt--read-setq` ignores a history or recentf file over

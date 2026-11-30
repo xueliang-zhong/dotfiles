@@ -487,8 +487,59 @@ cmd_bench() {
                 -l "$DOTFILES/tuned-emacs/tests/tuned-async-bench.el" \
                 --eval '(tuned-async-bench-write)'
             ;;
+        startup)
+            require_profile
+            local inits=() features=() loads=()
+            local output tag init feature load
+            for _ in 1 2 3 4 5; do
+                output=$(emacs_batch -L "$DOTFILES/tuned-emacs/tests" \
+                    -l "$DOTFILES/tuned-emacs/tests/tuned-startup-bench.el" \
+                    --eval '(tuned-startup-bench-print)' 2>/dev/null |
+                    grep '^TUNED-STARTUP')
+                read -r tag init feature load <<<"$output"
+                inits+=("$init")
+                features+=("$feature")
+                loads+=("$load")
+            done
+            median() { printf '%s\n' "$@" | sort -n | sed -n '3p'; }
+            local median_init median_features median_loads
+            median_init=$(median "${inits[@]}")
+            median_features=$(median "${features[@]}")
+            median_loads=$(median "${loads[@]}")
+            local budgets budget_init budget_features budget_loads
+            budgets=$("$EMACS" --batch -Q \
+                -L "$DOTFILES/tuned-emacs/tests" \
+                -l "$DOTFILES/tuned-emacs/tests/tuned-startup-bench.el" \
+                --eval '(tuned-startup-bench-print-budgets)')
+            budget_init=$(printf '%s' "$budgets" |
+                sed -n 's/.*(init \. \([0-9.]*\)).*/\1/p')
+            budget_features=$(printf '%s' "$budgets" |
+                sed -n 's/.*(features \. \([0-9.]*\)).*/\1/p')
+            budget_loads=$(printf '%s' "$budgets" |
+                sed -n 's/.*(load-history \. \([0-9.]*\)).*/\1/p')
+            local failed=0
+            for pair in "init_seconds:$median_init:$budget_init" \
+                        "features:$median_features:$budget_features" \
+                        "load_history:$median_loads:$budget_loads"; do
+                local key value budget
+                IFS=: read -r key value budget <<<"$pair"
+                if awk -v v="$value" -v b="$budget" 'BEGIN { exit !(v > b) }'; then
+                    say "startup budget broken: $key is $value, budget $budget"
+                    failed=1
+                fi
+            done
+            local report="$DOTFILES/tuned-emacs/reports/startup-bench.json"
+            mkdir -p "$DOTFILES/tuned-emacs/reports"
+            printf '{"emacs":"%s","when":"%s","init_seconds":%s,"features":%s,"load_history":%s,"budgets":{"init":%s,"features":%s,"load_history":%s}}\n' \
+                "$("$EMACS" --batch --eval '(princ emacs-version)')" \
+                "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                "$median_init" "$median_features" "$median_loads" \
+                "$budget_init" "$budget_features" "$budget_loads" >"$report"
+            say "startup benchmark: $report"
+            return "$failed"
+            ;;
         *)
-            die "usage: $0 bench async"
+            die "usage: $0 bench async|startup"
             ;;
     esac
 }
