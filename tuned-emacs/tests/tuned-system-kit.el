@@ -156,5 +156,36 @@ The profile, its files and its saved state stay in place."
   (tuned-system-stop handle)
   (tuned-system-start))
 
+(defun tuned-system-blank-profile (user-dir &optional source)
+  "Make a blank-configuration profile for USER-DIR.
+SOURCE defaults to the profile in TUNED_SYSTEM_PROFILE.  The copy
+symlinks the package folders and rewrites init.el to load USER-DIR
+instead of the author's configuration.  Return the new directory."
+  (let* ((source (or source (tuned-system--profile)))
+         (directory (make-temp-file "tuned-blank-profile-" t)))
+    (dolist (name '("early-init.el" "init.el" "custom.el"))
+      (let ((file (expand-file-name name source)))
+        (when (file-readable-p file)
+          (copy-file file (expand-file-name name directory) t))))
+    (dolist (entry (directory-files source t "\\`\\(?:elpa-\\|eln-cache\\|tree-sitter\\)"))
+      (make-symbolic-link entry
+                          (expand-file-name (file-name-nondirectory entry)
+                                            directory)))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "init.el" directory))
+      (goto-char (point-min))
+      (when (re-search-forward "^(setq tuned-load-author-config t)" nil t)
+        (replace-match "(setq tuned-load-author-config nil)"))
+      ;; A stub may already name a user folder; replace it.
+      (goto-char (point-min))
+      (when (re-search-forward "^(defvar tuned-user-dir [^\n]*)\n" nil t)
+        (replace-match ""))
+      (goto-char (point-max))
+      (insert (format "\n(defvar tuned-user-dir \"%s/\")\n"
+                      (directory-file-name user-dir)))
+      (write-region (point-min) (point-max)
+                    (expand-file-name "init.el" directory)))
+    directory))
+
 (provide 'tuned-system-kit)
 ;;; tuned-system-kit.el ends here

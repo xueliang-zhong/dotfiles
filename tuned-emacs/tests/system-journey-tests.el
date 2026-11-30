@@ -321,38 +321,11 @@
       (when handle (tuned-system-stop handle))
       (delete-directory directory t))))
 
-
-(defun tuned-system--blank-profile (user-dir)
-  "Make a blank-configuration copy of the test profile for USER-DIR.
-The copy symlinks the package folders and rewrites init.el to load
-USER-DIR instead of the author's configuration."
-  (let* ((source (getenv "TUNED_SYSTEM_PROFILE"))
-         (directory (make-temp-file "tuned-blank-profile-" t)))
-    (dolist (name '("early-init.el" "init.el" "custom.el"))
-      (let ((file (expand-file-name name source)))
-        (when (file-readable-p file)
-          (copy-file file (expand-file-name name directory) t))))
-    (dolist (entry (directory-files source t "\\`\\(?:elpa-\\|eln-cache\\|tree-sitter\\)"))
-      (make-symbolic-link entry
-                          (expand-file-name (file-name-nondirectory entry)
-                                            directory)))
-    (with-temp-buffer
-      (insert-file-contents (expand-file-name "init.el" directory))
-      (goto-char (point-min))
-      (when (re-search-forward "^(setq tuned-load-author-config t)" nil t)
-        (replace-match "(setq tuned-load-author-config nil)"))
-      (goto-char (point-max))
-      (insert (format "\n(defvar tuned-user-dir \"%s/\")\n"
-                      (directory-file-name user-dir)))
-      (write-region (point-min) (point-max)
-                    (expand-file-name "init.el" directory)))
-    directory))
-
 (ert-deftest tuned-system-j11-broken-config-still-works ()
   "A config.el that signals is reported, and the Git journey still works."
   :tags '(:system)
   (let* ((user (make-temp-file "tuned-j11-user-" t))
-         (profile (tuned-system--blank-profile user))
+         (profile (tuned-system-blank-profile user))
          (repo (tuned-git-test-repo)))
     (unwind-protect
         (progn
@@ -399,7 +372,7 @@ USER-DIR instead of the author's configuration."
   "A package that is not installed is reported, and Dired still works."
   :tags '(:system)
   (let* ((user (make-temp-file "tuned-j12-user-" t))
-         (profile (tuned-system--blank-profile user))
+         (profile (tuned-system-blank-profile user))
          (folder (make-temp-file "tuned-j12-folder-" t)))
     (unwind-protect
         (progn
@@ -506,7 +479,7 @@ USER-DIR instead of the author's configuration."
   :tags '(:system)
   (let* ((sample (expand-file-name "fixtures/user-config/"
                                    tuned-system--journey-directory))
-         (profile (tuned-system--blank-profile sample))
+         (profile (tuned-system-blank-profile sample))
          (repo (tuned-git-test-repo))
          (folder (make-temp-file "tuned-j13-folder-" t))
          (org (expand-file-name "sample.org" folder)))

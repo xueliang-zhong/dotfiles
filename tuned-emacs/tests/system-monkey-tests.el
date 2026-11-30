@@ -104,42 +104,51 @@ The caller deletes every directory in it."
            `(let ((this-command 'tuned-dired-noselect))
               (tuned-dired-noselect ,folder)))
      (cons "org-instant"
-           `(with-current-buffer (find-file-noselect ,org)
-              (goto-char (point-min))
-              (re-search-forward "^#\\+begin_src")
-              (goto-char (match-beginning 0))
-              (let ((this-command 'org-babel-execute-src-block))
-                (org-babel-execute-src-block))))
+           `(when (and (require 'ob-shell nil t)
+                       (bound-and-true-p tuned-org-babel-async-mode))
+              (with-current-buffer (find-file-noselect ,org)
+                (goto-char (point-min))
+                (re-search-forward "^#\\+begin_src")
+                (goto-char (match-beginning 0))
+                (let ((this-command 'org-babel-execute-src-block)
+                      (org-confirm-babel-evaluate nil))
+                  (org-babel-execute-src-block)))))
      (cons "org-cancel"
-           `(with-current-buffer (find-file-noselect ,org)
-              (goto-char (point-min))
-              (re-search-forward "^#\\+begin_src")
-              (forward-line 2)
-              (re-search-forward "^#\\+begin_src")
-              (goto-char (match-beginning 0))
-              (let ((this-command 'org-babel-execute-src-block))
-                (org-babel-execute-src-block))
-              (let ((task (seq-find
-                           (lambda (task)
-                             (and (eq (tuned-jobs--task-kind task) 'operation)
-                                  (tuned-jobs--running-p task)))
-                           tuned-jobs--tasks)))
-                (when task (tuned-jobs-cancel task)))
-              nil))
+           `(when (and (require 'ob-shell nil t)
+                       (bound-and-true-p tuned-org-babel-async-mode))
+              (with-current-buffer (find-file-noselect ,org)
+                (goto-char (point-min))
+                (re-search-forward "^#\\+begin_src")
+                (forward-line 2)
+                (re-search-forward "^#\\+begin_src")
+                (goto-char (match-beginning 0))
+                (let ((this-command 'org-babel-execute-src-block)
+                      (org-confirm-babel-evaluate nil))
+                  (org-babel-execute-src-block))
+                (let ((task (seq-find
+                             (lambda (task)
+                               (and (eq (tuned-jobs--task-kind task) 'operation)
+                                    (tuned-jobs--running-p task)))
+                             tuned-jobs--tasks)))
+                  (when task (tuned-jobs-cancel task)))
+                nil)))
      (cons "org-tail"
-           `(with-current-buffer (find-file-noselect ,org)
-              (goto-char (point-max))
-              (re-search-backward "^#\\+begin_src")
-              (goto-char (match-beginning 0))
-              (let ((this-command 'org-babel-execute-src-block))
-                (org-babel-execute-src-block))
-              (let ((task (seq-find
-                           (lambda (task)
-                             (and (eq (tuned-jobs--task-kind task) 'operation)
-                                  (tuned-jobs--running-p task)))
-                           tuned-jobs--tasks)))
-                (when task (tuned-jobs-cancel task)))
-              nil))
+           `(when (and (require 'ob-shell nil t)
+                       (bound-and-true-p tuned-org-babel-async-mode))
+              (with-current-buffer (find-file-noselect ,org)
+                (goto-char (point-max))
+                (re-search-backward "^#\\+begin_src")
+                (goto-char (match-beginning 0))
+                (let ((this-command 'org-babel-execute-src-block)
+                      (org-confirm-babel-evaluate nil))
+                  (org-babel-execute-src-block))
+                (let ((task (seq-find
+                             (lambda (task)
+                               (and (eq (tuned-jobs--task-kind task) 'operation)
+                                    (tuned-jobs--running-p task)))
+                             tuned-jobs--tasks)))
+                  (when task (tuned-jobs-cancel task)))
+                nil)))
      (cons "lookup"
            `(with-current-buffer (find-file-noselect ,elisp)
               (goto-char (point-min))
@@ -181,11 +190,25 @@ Return the wall time."
   (let ((start (float-time)))
     (with-timeout
         (tuned-monkey-step-seconds
-         (ignore-errors
-           (signal-process (plist-get handle :process) 'SIGUSR2))
-         (ignore-errors (delete-process (plist-get handle :process)))
-         (ert-fail (format "monkey step took over %ss:\n%S"
-                           tuned-monkey-step-seconds form)))
+         ;; SIGUSR2 makes the daemon's debugger write where it is stuck
+         ;; (see `tuned-system-start').  Give it a moment before killing
+         ;; the daemon, or the backtrace is never written.
+         (let ((trace (expand-file-name "hang-backtrace.txt"
+                                        (plist-get handle :dir)))
+               (deadline (+ (float-time) 3)))
+           (ignore-errors
+             (signal-process (plist-get handle :process) 'SIGUSR2))
+           (while (and (not (file-exists-p trace)) (< (float-time) deadline))
+             (accept-process-output nil 0.05))
+           (ignore-errors (delete-process (plist-get handle :process)))
+           (ert-fail (format "monkey step took over %ss:\n%S\nwhere it was:\n%s"
+                             tuned-monkey-step-seconds form
+                             (if (file-exists-p trace)
+                                 (with-temp-buffer
+                                   (insert-file-contents trace)
+                                   (buffer-substring
+                                    (point-min) (min (point-max) 6000)))
+                               "(no backtrace: the daemon did not answer SIGUSR2)")))))
       (tuned-system-eval handle `(progn ,form nil))
       (let ((elapsed (- (float-time) start)))
         (when (> elapsed tuned-monkey-slow)
@@ -311,68 +334,175 @@ Return nil when the run passed, or the failing step's index."
                           (error-message-string err)))))
       (tuned-system-stop handle))))
 
+(defvar tuned-monkey-shrink-attempts 12
+  "How many candidate runs `tuned-monkey--shrink' may start.
+Each candidate starts a daemon and replays its steps, so the budget,
+not the length of the list, bounds how long shrinking takes.")
+
 (defun tuned-monkey--shrink (seed steps sandbox)
   "Shrink STEPS for SEED by removing chunks while they still fail.
-Return the shortest failing list found."
+Return the shortest failing list found within
+`tuned-monkey-shrink-attempts' candidate runs.
+
+Delta debugging: try removing each CHUNK-sized slice in turn.  A removal
+that still fails is kept, and the next slice has moved into the same
+position, so POSITION stays; a removal that passes is undone by moving
+POSITION past the slice.  When a whole pass keeps nothing, CHUNK is
+halved.  Every turn of the inner loop either moves POSITION or spends an
+attempt, so the loop always ends."
   (let ((current steps)
         (attempts 0)
         (chunk (max 1 (/ (length steps) 2))))
-    (while (>= chunk 1)
+    (while (and (>= chunk 1)
+                (< attempts tuned-monkey-shrink-attempts))
       (let ((position 0)
             (changed nil))
-        (while (< position (length current))
+        (while (and (< position (length current))
+                    (< attempts tuned-monkey-shrink-attempts))
           (let ((candidate (append (seq-take current position)
                                    (seq-drop current (+ position chunk)))))
-            (when (and candidate
-                       (< attempts 12)
-                       (progn (setq attempts (1+ attempts))
-                              (tuned-monkey--run seed candidate sandbox)))
-              (setq current candidate
-                    changed t))
-            (unless changed
+            (if (and candidate
+                     (progn (setq attempts (1+ attempts))
+                            (tuned-monkey--run seed candidate sandbox)))
+                (setq current candidate
+                      changed t)
               (setq position (+ position chunk)))))
         (unless changed
           (setq chunk (/ chunk 2)))))
     current))
+
+(ert-deftest tuned-monkey-shrink-ends-and-finds-the-culprit ()
+  "Shrinking ends within its budget and keeps a step that causes a failure.
+A pass that once kept a removal used to stop moving and loop forever
+after the budget ran out; the run sat at full CPU with no daemon."
+  :tags '(:system)
+  (let ((steps (mapcar (lambda (n) (list (format "step-%d" n))) (number-sequence 0 15)))
+        (runs 0))
+    ;; Every candidate fails: the budget alone must end the loop.
+    (cl-letf (((symbol-function 'tuned-monkey--run)
+               (lambda (&rest _) (setq runs (1+ runs)) 0)))
+      (let ((tuned-monkey-shrink-attempts 12))
+        (should (tuned-monkey--shrink 1 steps nil))
+        (should (<= runs 12))))
+    ;; Only lists holding step-7 fail: shrinking narrows to that step.
+    (setq runs 0)
+    (cl-letf (((symbol-function 'tuned-monkey--run)
+               (lambda (_seed candidate _sandbox)
+                 (setq runs (1+ runs))
+                 (and (assoc "step-7" candidate) 0))))
+      (let ((tuned-monkey-shrink-attempts 100))
+        (should (equal (tuned-monkey--shrink 1 steps nil) '(("step-7"))))
+        (should (<= runs 100))))))
 
 (defun tuned-monkey--check-allowlist ()
   "Fail when an entry in `tuned-monkey-allowlist' has no reason."
   (dolist (entry tuned-monkey-allowlist)
     (should (nth 2 entry))))
 
+(defvar tuned-monkey-configurations
+  (if-let* ((names (getenv "TUNED_MONKEY_CONFIGS")))
+      (split-string names "," t "[[:space:]]+")
+    '("author" "blank" "sample"))
+  "The configurations each volume runs under.
+TUNED_MONKEY_CONFIGS=blank,sample narrows a run, for replaying a failure.")
+
+(defvar tuned-monkey-only-seed
+  (when-let* ((seed (getenv "TUNED_MONKEY_SEED")))
+    (string-to-number seed))
+  "When non-nil, the friendly run replays only this seed (TUNED_MONKEY_SEED).")
+
+(defun tuned-monkey--configuration-specs ()
+  "Return (NAME . PLIST) for each of `tuned-monkey-configurations'.
+The author configuration uses the test profile itself; the others get a
+temporary profile that loads their user folder."
+  (let* ((source (getenv "TUNED_SYSTEM_PROFILE"))
+         (folders
+          `(("blank" . ,(expand-file-name "../configs/"
+                                          tuned-monkey--tests-directory))
+            ("sample" . ,(expand-file-name "fixtures/user-config/"
+                                           tuned-monkey--tests-directory)))))
+    (mapcar
+     (lambda (name)
+       (let ((user (cdr (assoc name folders))))
+         (cond ((equal name "author") (cons name nil))
+               (user (cons name (list :profile (tuned-system-blank-profile
+                                                user source)
+                                      :user-dir user)))
+               (t (error "Unknown monkey configuration: %s" name)))))
+     tuned-monkey-configurations)))
+
+(defun tuned-monkey--cleanup-configurations (specs)
+  "Delete the temporary profiles in SPECS."
+  (dolist (entry specs)
+    (when-let* ((spec (cdr entry))
+                (profile (plist-get spec :profile)))
+      (ignore-errors (delete-directory profile t)))))
+
+(defun tuned-monkey--run-configuration (name spec sandbox count step-count
+                                             &optional shrink start)
+  "Run COUNT seeds of STEP-COUNT steps under configuration NAME.
+SPEC is its profile plist, or nil for the author configuration.  With
+SHRINK, shrink a failing sequence.  START is the first seed's number."
+  (let ((process-environment
+         (if spec
+             (append (list (format "TUNED_SYSTEM_PROFILE=%s"
+                                   (plist-get spec :profile))
+                           (format "TUNED_EMACS_USER_DIR=%s"
+                                   (plist-get spec :user-dir)))
+                     process-environment)
+           process-environment))
+        (tuned-monkey-steps step-count))
+    (dotimes (offset count)
+      (let* ((seed (+ (or start 1) offset))
+             (sequence (tuned-monkey--keys sandbox seed))
+             (failure (tuned-monkey--run seed sequence sandbox t)))
+        (when failure
+          (if shrink
+              (let ((shortest (tuned-monkey--shrink seed sequence sandbox)))
+                (ert-fail
+                 (format "monkey %s seed %d failed at %s\nshortest:\n%S"
+                         name seed failure shortest)))
+            (ert-fail (format "monkey %s seed %d failed at %s"
+                              name seed failure)))))))
+    t)
+
 (ert-deftest tuned-monkey-friendly-seeds ()
-  "Three seeds of random steps pass with the recorder on."
+  "Three seeds of random steps pass under every configuration."
   :tags '(:system)
   (tuned-monkey--check-allowlist)
-  (let ((sandbox (tuned-monkey--sandbox)))
+  (let ((sandbox (tuned-monkey--sandbox))
+        (specs (tuned-monkey--configuration-specs)))
     (unwind-protect
-        (dotimes (offset tuned-monkey-seeds)
-          (let* ((seed (+ 1 offset))
-                 (steps (tuned-monkey--keys sandbox seed))
-                 (failure (tuned-monkey--run seed steps sandbox t)))
-            (when failure
-              (let ((shortest (tuned-monkey--shrink seed steps sandbox)))
-                (ert-fail
-                 (format "monkey seed %d failed at %s\nshortest:\n%S"
-                         seed failure shortest))))))
-      (tuned-monkey--cleanup sandbox))))
+        (dolist (entry specs)
+          (let ((name (car entry))
+                (spec (cdr entry)))
+            (message "monkey: configuration %s" name)
+            (tuned-monkey--run-configuration
+             name spec sandbox
+             (if tuned-monkey-only-seed 1 tuned-monkey-seeds)
+             tuned-monkey-steps t tuned-monkey-only-seed)))
+      (tuned-monkey--cleanup sandbox)
+      (tuned-monkey--cleanup-configurations specs))))
 
 (ert-deftest tuned-monkey-deep-seeds ()
-  "Many long seeds, only with --deep."
+  "Fifty long seeds, cycling the configurations, only with --deep."
   :tags '(:system :deep)
   (unless (getenv "TUNED_MONKEY_DEEP")
     (ert-skip "Set TUNED_MONKEY_DEEP=1 (tuned test --system --deep) to run"))
-  (let ((tuned-monkey-seeds tuned-monkey-deep-seeds)
-        (tuned-monkey-steps tuned-monkey-deep-steps)
-        (sandbox (tuned-monkey--sandbox)))
+  (let ((sandbox (tuned-monkey--sandbox))
+        (specs (tuned-monkey--configuration-specs))
+        (tuned-monkey-steps tuned-monkey-deep-steps))
     (unwind-protect
-        (dotimes (offset tuned-monkey-seeds)
-          (let* ((seed (+ 1 offset))
-                 (steps (tuned-monkey--keys sandbox seed))
-                 (failure (tuned-monkey--run seed steps sandbox t)))
-            (when failure
-              (ert-fail (format "monkey seed %d failed at %s" seed failure)))))
-      (tuned-monkey--cleanup sandbox))))
+        (dotimes (offset tuned-monkey-deep-seeds)
+          (let* ((entry (nth (% offset (length specs)) specs))
+                 (seed (1+ offset)))
+            (message "monkey: deep %d/%d configuration %s seed %d"
+                     (1+ offset) tuned-monkey-deep-seeds (car entry) seed)
+            (should (tuned-monkey--run-configuration
+                     (car entry) (cdr entry) sandbox
+                     1 tuned-monkey-deep-steps nil seed))))
+      (tuned-monkey--cleanup sandbox)
+      (tuned-monkey--cleanup-configurations specs))))
 
 (provide 'system-monkey-tests)
 ;;; system-monkey-tests.el ends here

@@ -1,6 +1,6 @@
 # Integration and system tests: design for implementation
 
-Status: complete for P0-P3, P5, P5b, P6 and P7. P4 is implemented: the strict recorder, the monkey (3 seeds of 100 steps per run), the five chaos actions and `reports/sync-calls.json`; the 50x500 `--deep` volume and the per-configuration runs have not been executed here. P5 has C4, C5.1-C5.4, J9-J12 and `tuned bench system` with cold/warm, step-latency and key-journey numbers. P7 has the WP9 sample fixture (`tests/fixtures/user-config/`) and J13. Mutation scores below 80% for bootstrap, package-install, upgrade and git-core remain test gaps, recorded in `reports/test-volume.json`.
+Status: P0-P3, P5, P5b, P6 and P7 are complete. P4 has the strict recorder, the five chaos actions, `reports/sync-calls.json` and the monkey: 3 seeds of 100 steps under each of `author`, `blank` and `sample`; its `--deep` test cycles 50 seeds of 500 steps over the three configurations (implemented, not yet run here). P5 has C4, C5.1-C5.4, J9-J12 and `tuned bench system` with cold/warm, step-latency and key-journey numbers. P7 has the WP9 sample fixture and J13. Mutation scores below 80% for bootstrap, package-install, upgrade and git-core remain test gaps, recorded in `reports/test-volume.json`.
 
 Audience: the agent (or person) who implements it. It follows the same
 rules as [quality-test-plan.md](quality-test-plan.md) ("Rules for the
