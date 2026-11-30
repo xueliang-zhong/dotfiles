@@ -111,6 +111,21 @@ A key that does not return within two seconds counts as a failure."
                    (lambda (&rest _) (signal 'quit nil)))
                   ((symbol-function 'read-char)
                    (lambda (&rest _) (signal 'quit nil)))
+                  ;; A key that reads a key directly (the Org agenda
+                  ;; dispatcher uses `read-char-exclusive') waited for
+                  ;; input forever in batch: answer every reader.
+                  ((symbol-function 'read-char-exclusive)
+                   (lambda (&rest _) (signal 'quit nil)))
+                  ((symbol-function 'read-key)
+                   (lambda (&rest _) (signal 'quit nil)))
+                  ((symbol-function 'read-char-choice)
+                   (lambda (&rest _) (signal 'quit nil)))
+                  ((symbol-function 'read-multiple-choice)
+                   (lambda (&rest _) (signal 'quit nil)))
+                  ((symbol-function 'read-passwd)
+                   (lambda (&rest _) (signal 'quit nil)))
+                  ((symbol-function 'read-number)
+                   (lambda (&rest _) (signal 'quit nil)))
                   ((symbol-function 'read-event)
                    (lambda (&rest _) (signal 'quit nil)))
                   ((symbol-function 'read-key-sequence)

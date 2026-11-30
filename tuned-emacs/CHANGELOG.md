@@ -19,6 +19,15 @@
   changed; it also clears `GIT_DIR` and friends so no test inherits a
   repository. The lifecycle helpers refuse to run git anywhere but in a
   fixture repository.
+- **System tests no longer hang, and a hang says where.** The monkey's
+  shrinking loop stopped advancing after its first kept removal and spun at
+  full CPU once its budget ran out; it now always ends, and a test checks
+  that. A step that times out now waits for the daemon's backtrace before
+  killing it. `tuned test --system monkey` (any `--integration`, `--system`
+  or `--lifecycle` suite by name) works, `TUNED_MONKEY_SEED` and
+  `TUNED_MONKEY_CONFIGS` replay one seed or configuration, the monkey's Org
+  steps run unguarded in every configuration again, and the key suite
+  answers every key reader, so a key that reads a character cannot block it.
 - **The home screen is replaced, not split.** Opening a recent file or a
   quick link from `*Tuned Emacs*` now reuses the home window. The screen has
   its own `home` role in `tuned-windows`, which is not respected and which

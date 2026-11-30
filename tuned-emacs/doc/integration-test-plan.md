@@ -641,7 +641,10 @@ form that can be pasted into a journey as a regression test.
 
 **Volumes.** With `--system`: 3 seeds of 100 steps per configuration. With
 `--deep`: 50 seeds of 500 steps. A fixed seed can be replayed with
-`TUNED_MONKEY_SEED=N bash tuned-emacs/bin/tuned test --system monkey`.
+`TUNED_MONKEY_SEED=N bash tuned-emacs/bin/tuned test --system monkey`;
+`TUNED_MONKEY_CONFIGS=blank` (a comma-separated list) narrows the run to
+those configurations. Shrinking a failure is bounded by
+`tuned-monkey-shrink-attempts` candidate runs.
 
 ### M2 Chaos actions
 
@@ -764,8 +767,10 @@ lifecycle tier under 10. `--repeat N` works with each. Large volumes (the
 monkey's 50 seeds, C2.4 and C7 with `:stress`) carry `:stress` or `:deep`
 and run with those options as in the module suites.
 
-`TUNED_MONKEY_SEED=N` makes the monkey run only seed N, for replaying a
-failure. `tuned bench system` runs the benchmarks of the previous section.
+`TUNED_MONKEY_SEED=N` makes the monkey run only seed N, and
+`TUNED_MONKEY_CONFIGS=NAME,...` only those configurations, for replaying a
+failure. A level option with a name runs that one file:
+`tuned test --system monkey` is `tests/system-monkey-tests.el`. `tuned bench system` runs the benchmarks of the previous section.
 `tuned mutate NAME` runs the mutation report of [Guards against
 gaming](#guards-against-gaming) for one module.
 

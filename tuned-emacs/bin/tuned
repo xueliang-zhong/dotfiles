@@ -513,7 +513,20 @@ cmd_test() {
     while [ "$round" -le "$repeat" ]; do
         local failed=0
         if [ -n "$name" ]; then
-            if [ "$name" = smoke ]; then
+            if [ -n "$tier" ]; then
+                # `tuned test --system monkey' runs tests/system-monkey-tests.el;
+                # the lifecycle suite is tests/lifecycle-tests.el.
+                local suite="$DOTFILES/tuned-emacs/tests/$tier-$name-tests.el"
+                if [ "$tier" = lifecycle ] && [ ! -r "$suite" ]; then
+                    suite="$DOTFILES/tuned-emacs/tests/lifecycle-tests.el"
+                fi
+                [ -r "$suite" ] || die "no $tier suite: $suite"
+                if [ "$tier" = integration ]; then
+                    run_integration_suite "$suite" "$selector" || failed=1
+                else
+                    run_system_suite "$suite" "$selector" || failed=1
+                fi
+            elif [ "$name" = smoke ]; then
                 run_smoke_suite "$selector" || failed=1
             else
                 local base=${name#tuned-}
