@@ -5,6 +5,14 @@
 - **The `tuned-jobs` mode-line indicator is gone.**  The `⟳N`/`!N` slot no
   longer appears in the mode line.  The dashboard (`SPC a j`) still shows the
   running, queued, stalled and unseen counts and every task's log.
+- **The window policy is now one protected-role list.**
+  `tuned-windows-respected-roles` defaults to `(git-status dired tagbar
+  eshell)`: those four keep their own windows and never take each other's.
+  Every other window -- source files, Help, lookup pages, `*Messages*`, the
+  task list, the monitors, the Dired preview and the commit view -- can be
+  reused.  Add a role to the list to protect its window too; the old
+  `tuned-windows-reusable-roles` and the `tuned-windows-roles` action
+  override are gone.
 - **Quality hardening and a much larger failure-path test suite.** A
   stability/robustness/security/performance review is in
   `doc/quality-audit.md`. It fixed CRLF `packages.lock` parsing, a directory

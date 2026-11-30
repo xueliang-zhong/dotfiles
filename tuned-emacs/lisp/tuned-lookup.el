@@ -24,9 +24,9 @@
 ;; window opened.  Starting another lookup in the same buffer replaces the
 ;; one in flight, and killing the buffer stops it.
 ;;
-;; The page is a special buffer with its own `lookup' window role, so it
-;; reuses a lookup window or is split off the source area: it never takes
-;; the window of Git status, Dired, the tagbar or eshell.  See
+;; The page is a special buffer with its own `lookup' window role.  It reuses
+;; any window that is not in `tuned-windows-respected-roles', so it never
+;; takes the window of Git status, Dired, the tagbar or eshell.  See
 ;; `tuned-windows' and doc/tuned-windows.md.
 ;;
 ;; See doc/tuned-lookup.md.

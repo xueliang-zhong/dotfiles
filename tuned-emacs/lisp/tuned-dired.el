@@ -297,7 +297,7 @@ window and does not leave a trail of buffers behind."
     (if (not (derived-mode-p 'tuned-dired-mode))
         ;; `tuned-dired' is documented as visiting the directory in this
         ;; window.  Keep that even though the global window policy would
-        ;; otherwise give Dired a window of its own role.  A dedicated or
+        ;; otherwise place Dired in a reusable window.  A dedicated or
         ;; side window (the tagbar) must not be replaced at all.
         (let ((buffer (tuned-dired-noselect directory)))
           (if (or (window-dedicated-p)
@@ -374,7 +374,7 @@ Dired opened for its own use."
 A window already showing BUFFER wins; else the most recently used
 source window, or a preview window when ALLOW-PREVIEW is non-nil; else a
 new window.  The selected window, side windows, dedicated windows and
-special buffers are never used."
+respected windows are never used."
   (or (tuned-windows-reusable-window
        buffer (if allow-preview '(source preview) '(source)))
       (tuned-dired--new-window)))

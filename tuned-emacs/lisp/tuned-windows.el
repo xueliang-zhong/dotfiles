@@ -7,12 +7,13 @@
 
 ;;; Commentary:
 ;; The distribution shows a few buffers that are not source files: the Git
-;; status, Dired, the tagbar, eshell and the Dired preview.  Left to itself,
-;; `display-buffer' treats them as ordinary buffers and puts one in the window
-;; of another: the Git status lands in the eshell window, the preview in the
-;; tagbar, and a file opened from Dired in the Git status.
+;; status, Dired, the tagbar and eshell.  Left to itself, `display-buffer'
+;; treats them as ordinary buffers and puts one in the window of another:
+;; the Git status lands in the eshell window, and a file opened from Dired
+;; replaces the Git status.
 ;;
-;; This module gives every buffer a role and one display policy:
+;; This module protects those windows and leaves every other window
+;; reusable.  It gives each buffer a role:
 ;;
 ;;   source      a file or other editing buffer
 ;;   git-status  a `tuned-git-status-mode' buffer
@@ -29,13 +30,12 @@
 ;;   other       a special buffer without a role of its own, named by its
 ;;               major mode
 ;;
-;; A source buffer is shown in a source window when one exists, and a special
-;; buffer reuses a window of its own role.  A special buffer never takes the
-;; window of another special buffer; a new window is split off the source
-;; area instead.  Help, lookup pages and `*Messages*' are the exception: their
-;; windows are a reusable pool, so symbol help and man pages share one window
-;; instead of each opening its own.  Side windows and dedicated windows are
-;; never reused, so the tagbar sidebar keeps its place.
+;; `tuned-windows-respected-roles' lists the roles that keep their windows.
+;; Its default is `(git-status dired tagbar eshell)': these four never take
+;; each other's windows, but a buffer of the same role may reuse its own
+;; window (a status for another repository, a second Dired listing).  Every
+;; other window -- source files, help, lookup, the task list, the monitors,
+;; the Dired preview, the commit view -- can be reused by anyone.
 ;;
 ;; A source buffer keeps a same-window request from `switch-to-buffer', so
 ;; `C-x b' and `find-file' still replace the selected window when
@@ -70,12 +70,18 @@
   :group 'windows
   :prefix "tuned-windows-")
 
-(defcustom tuned-windows-reusable-roles '(help lookup messages)
-  "Window roles whose windows any task may reuse.
-These are the views whose contents are easy to lose: `*Help*`, a
-`*lookup: topic*` man page and `*Messages*`.  A buffer tries its own
-role first, then these; a help or lookup buffer tries a source window
-before them.  Remove a role here to protect its windows again."
+(defcustom tuned-windows-respected-roles '(git-status dired tagbar eshell)
+  "Window roles that keep their own windows.
+A window showing one of these roles is never reused for another role;
+a buffer of the same role may reuse it (a status for another
+repository, another Dired listing).  Every other window is reusable:
+source files, help, lookup pages, `*Messages*', the task list, the
+monitors, the Dired preview and the commit view.
+
+The roles are the symbols `tuned-windows-buffer-role' returns:
+`source', `git-status', `git-show', `dired', `preview', `tagbar',
+`eshell', `lookup', `help', `messages', `jobs', `monitor', or a major
+mode symbol.  Add a role here to protect its window too."
   :type '(repeat symbol)
   :group 'tuned-windows)
 
@@ -213,53 +219,40 @@ window."
   (or (get-buffer-window buffer nil)
       (get-buffer-window buffer t)))
 
-(defun tuned-windows--reusable-p (window roles)
-  "Non-nil when WINDOW may be reused for a buffer with one of ROLES.
+(defun tuned-windows--most-recent-window (predicate)
+  "Return the most recently used window satisfying PREDICATE, or nil."
+  (car (sort (seq-filter predicate (window-list nil 'nomini))
+             (lambda (a b) (> (window-use-time a) (window-use-time b))))))
+
+(defun tuned-windows--reusable-p (window role &optional roles)
+  "Non-nil when WINDOW may show a buffer with ROLE.
 The selected window, side windows and dedicated windows are never
-reused."
+reused.  With ROLES, only a window whose role is in ROLES qualifies.
+Without ROLES, a respected role may only reuse a window of its own role;
+every other window is reusable."
   (and (window-live-p window)
        (not (eq window (selected-window)))
        (not (window-parameter window 'window-side))
        (not (window-dedicated-p window))
-       (memq (tuned-windows-window-role window) roles)))
-
-(defun tuned-windows--role-window (roles)
-  "Return the most recently used window whose role is in ROLES, or nil.
-The selected window, side windows and dedicated windows are skipped."
-  (car (sort (seq-filter (lambda (window)
-                           (tuned-windows--reusable-p window roles))
-                         (window-list nil 'nomini))
-             (lambda (a b) (> (window-use-time a) (window-use-time b))))))
-
-(defun tuned-windows--default-window (buffer)
-  "Return a window for BUFFER using the default role strategy, or nil.
-A source buffer reuses a source window.  A help or lookup buffer tries a
-source window first, then the windows in `tuned-windows-reusable-roles'.
-`*Messages*' reuses a view window and does not take a source window.  Any
-other buffer tries its own role, then the reusable roles."
-  (let* ((role (tuned-windows-buffer-role buffer))
-         (reusable tuned-windows-reusable-roles))
-    (or (tuned-windows--window-showing buffer)
-        (pcase role
-          ('source (tuned-windows--role-window '(source)))
-          ((or 'help 'lookup)
-           (or (tuned-windows--role-window '(source))
-               (tuned-windows--role-window reusable)))
-          ;; Messages is a reusable view, not a reason to take a source
-          ;; window: it waits for one of the view roles, or gets a new one.
-          ('messages (tuned-windows--role-window reusable))
-          (_ (or (tuned-windows--role-window (list role))
-                 (tuned-windows--role-window reusable)))))))
+       (let ((window-role (tuned-windows-window-role window)))
+         (if roles
+             (memq window-role roles)
+           (or (eq window-role role)
+               (not (memq window-role tuned-windows-respected-roles)))))))
 
 (defun tuned-windows-reusable-window (buffer &optional roles)
   "Return a window already suitable for BUFFER, or nil.
-A window showing BUFFER is reused first.  With ROLES, the most
-recently used window whose role is in ROLES is returned; without
-ROLES, `tuned-windows--default-window' applies the default strategy."
-  (if roles
-      (or (tuned-windows--window-showing buffer)
-          (tuned-windows--role-window roles))
-    (tuned-windows--default-window buffer)))
+A window showing BUFFER is reused first.  Otherwise the most recently
+used window that BUFFER's role may reuse is returned: a window of the
+same role, or any window whose role is not in
+`tuned-windows-respected-roles'.  With ROLES, only a window whose role
+is in ROLES qualifies.  The selected window, side windows and dedicated
+windows are skipped."
+  (let ((role (tuned-windows-buffer-role buffer)))
+    (or (tuned-windows--window-showing buffer)
+        (tuned-windows--most-recent-window
+         (lambda (window)
+           (tuned-windows--reusable-p window role roles))))))
 
 (defun tuned-windows--split-parent ()
   "Return the window to split for a new window.
@@ -313,9 +306,9 @@ can close it again."
 
 (defun tuned-windows-target-window (buffer &optional roles)
   "Return the window BUFFER should use, without showing it.
-ROLES overrides which window roles may be reused.  When no window
-qualifies, a new one is split in the direction
-`tuned-windows-directions' gives for BUFFER's role."
+ROLES limits the window roles that may be reused.  Without it, the
+default policy applies.  When no window qualifies, a new one is split
+in the direction `tuned-windows-directions' gives for BUFFER's role."
   (or (tuned-windows-reusable-window buffer roles)
       (tuned-windows-new-window
        (cdr (assq (tuned-windows-buffer-role buffer)
@@ -332,10 +325,10 @@ qualifies, a new one is split in the direction
 
 (defun tuned-windows-display-buffer (buffer &optional select roles)
   "Show BUFFER in the window its role calls for, and return the window.
-A source buffer reuses an existing source window; a special buffer
-reuses a window of its own role, never another special buffer's
-window.  With SELECT, select the window; otherwise focus stays
-where it is.  ROLES overrides the reusable window roles."
+Windows in `tuned-windows-respected-roles' keep their buffers; every
+other window may be reused.  With ROLES, only a window whose role is in
+ROLES is reused.  With SELECT, select the window; otherwise focus stays
+where it is."
   (let* ((buffer (get-buffer buffer))
          (window (tuned-windows-target-window buffer roles)))
     (tuned-windows--show window buffer)
@@ -437,33 +430,22 @@ recognises as special roles."
 (defun tuned-windows-display-buffer-action (buffer alist)
   "`display-buffer' action that applies the tuned window policy.
 BUFFER is the buffer to display.  An entry `direction' in ALIST
-overrides `tuned-windows-directions'.  An entry `tuned-windows-roles'
-with a list of roles overrides the roles that may be reused, so a
-caller can ask a help or lookup buffer to use a source window:
-
-  (tuned-windows-display-buffer-action
-   (tuned-windows-roles . (source help lookup messages)))
-
-Without it, help, lookup and `*Messages*' try a source window first,
-then `tuned-windows-reusable-roles'; other buffers try their own role,
-then the reusable roles.
+overrides `tuned-windows-directions'.  A window whose role is in
+`tuned-windows-respected-roles' may only be reused for a buffer of the
+same role; every other window may be reused by any buffer.
 
 A source buffer keeps a same-window request: switching to a file
 with `switch-to-buffer' still uses the selected window.  A special
 buffer never keeps it, because that would put it in another
 buffer's window."
   (let* ((role (tuned-windows-buffer-role buffer))
-         (forced (cdr (assq 'tuned-windows-roles alist)))
          (same-window (and (eq role 'source)
                            (tuned-windows--same-window-requested-p alist)
                            (not (window-minibuffer-p))
                            (not (window-dedicated-p))))
          (window (if same-window
                      (selected-window)
-                   (or (if forced
-                           (tuned-windows-reusable-window
-                            buffer (if (listp forced) forced (list forced)))
-                         (tuned-windows--default-window buffer))
+                   (or (tuned-windows-reusable-window buffer)
                        (tuned-windows-new-window
                         (or (cdr (assq 'direction alist))
                             (cdr (assq role tuned-windows-directions))))))))
@@ -471,13 +453,12 @@ buffer's window."
 
 ;;;###autoload
 (define-minor-mode tuned-windows-mode
-  "Keep source files and special buffers in their own windows.
+  "Keep the Git status, Dired, tagbar and eshell windows to themselves.
 While the mode is on, `display-buffer' follows `tuned-windows':
-a source buffer is shown in an existing source window when there
-is one, and Git status, dired, the tagbar, eshell, lookup, help,
-jobs and the monitors reuse only a window of their own role (or the
-roles a caller gives), never the window of another special buffer.
-A new window is split off the source area."
+the roles in `tuned-windows-respected-roles' never take each other's
+window, and a buffer of the same role may reuse its own window.  Every
+other window, source files included, is reusable.  A new window is
+split off the source area."
   :global t
   :group 'tuned-windows
   (if tuned-windows-mode

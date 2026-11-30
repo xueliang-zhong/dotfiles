@@ -97,8 +97,8 @@ Vertico and Consult apply."
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (format "Installing %s\n\n" name))))
-    ;; The monitor has its own `monitor' role, so it never replaces the
-    ;; Git status, Dired, tagbar or eshell window.
+    ;; The monitor is not a respected role, so it reuses a free window but
+    ;; never the Git status, Dired, tagbar or eshell window.
     (tuned-windows-display-buffer buffer)
     (let* ((process-environment (cons "TUNED_PROGRESS=1" process-environment))
            (process

@@ -74,6 +74,34 @@ killed as before."
       ;; These are role probes, not windows: leave them for batch exit.
       nil)))
 
+(ert-deftest tuned-windows-default-respects-four-roles ()
+  "Only Git status, Dired, tagbar and eshell keep their windows by default."
+  (should (equal '(git-status dired tagbar eshell)
+                 tuned-windows-respected-roles)))
+
+(ert-deftest tuned-windows-respects-a-custom-role ()
+  "A role added to `tuned-windows-respected-roles' keeps its window."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((tuned-windows-respected-roles '(help))
+          (source (tuned-windows-test--source "tuned-windows-test-custom-a.el"))
+          (other (tuned-windows-test--source "tuned-windows-test-custom-b.el"))
+          (help (tuned-windows-test--buffer "*tuned-windows-test-custom-help*"
+                                           #'help-mode)))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) source)
+            (let ((source-window (selected-window))
+                  (help-window (split-window (selected-window) nil 'right)))
+              (set-window-buffer help-window help)
+              (let ((target (tuned-windows-display-buffer other)))
+                ;; Help is protected, so another file gets a new window.
+                (should-not (eq target help-window))
+                (should (eq (window-buffer help-window) help))
+                (should (= (length (window-list)) 3))
+                (should (eq (window-buffer source-window) source)))))
+        (tuned-windows-test--kill (list source other help))))))
+
 (ert-deftest tuned-windows-reuses-a-source-window ()
   "A file is shown in the other source window, not in a new one."
   (save-window-excursion
@@ -206,8 +234,8 @@ Scratch is a source window too."
               (should (= (length (window-list)) 2))))
         (tuned-windows-test--kill (list source help lookup messages))))))
 
-(ert-deftest tuned-windows-messages-does-not-take-a-source-window ()
-  "Messages reuses a view window, not a source window."
+(ert-deftest tuned-windows-messages-reuses-a-reusable-window ()
+  "Messages reuses another non-respected window, as any role may."
   (save-window-excursion
     (delete-other-windows)
     (let ((source (tuned-windows-test--source "tuned-windows-test-msg.el"))
@@ -220,10 +248,10 @@ Scratch is a source window too."
                   (other-window (split-window (selected-window) nil 'right)))
               (set-window-buffer other-window other)
               (let ((target (tuned-windows-display-buffer-action messages nil)))
-                (should-not (eq target other-window))
-                (should (eq (window-buffer other-window) other))
+                (should (eq target other-window))
+                (should (eq (window-buffer other-window) messages))
                 (should (eq (window-buffer source-window) source))
-                (should (= (length (window-list)) 3)))))
+                (should (= (length (window-list)) 2)))))
         (tuned-windows-test--kill (list source other messages))))))
 
 (ert-deftest tuned-windows-file-never-replaces-a-special-window ()

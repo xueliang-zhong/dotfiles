@@ -51,11 +51,10 @@ Measured on a MacBook Air M1:
   icons and following point. The candidates come from Consult's imenu and
   Embark acts on the tag at point. See
   [doc/tuned-tagbar.md](doc/tuned-tagbar.md).
-- **One window policy (`tuned-windows`).** Git status, Dired, the tagbar, the
-  Dired preview, eshell, lookup pages, the task list and the compile/install
-  monitors never take each other's windows; a source file reuses an existing
-  source-code window instead, and Help, Lookup and `*Messages*` share a
-  reusable view window. The policy is a global minor mode over
+- **One window policy (`tuned-windows`).** Git status, Dired, the tagbar and
+  eshell never take each other's windows; every other window, source files
+  included, can be reused. `tuned-windows-respected-roles` is the list of
+  windows to keep. The policy is a global minor mode over
   `display-buffer-alist`, and modules can call it directly. See
   [doc/tuned-windows.md](doc/tuned-windows.md).
 - **Task coordination (`tuned-jobs`).** One registry and policy for

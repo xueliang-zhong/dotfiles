@@ -41,8 +41,8 @@
     (with-current-buffer buffer
       (unless (derived-mode-p 'tuned-native-compile-mode)
         (tuned-native-compile-mode)))
-    ;; The monitor has its own `monitor' role: it never takes the Git
-    ;; status, Dired, tagbar or eshell window.
+    ;; The monitor is not a respected role: it reuses a free window, but
+    ;; never the Git status, Dired, tagbar or eshell window.
     (tuned-windows-display-buffer buffer)
     buffer))
 

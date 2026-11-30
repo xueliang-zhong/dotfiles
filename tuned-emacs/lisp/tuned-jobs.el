@@ -714,7 +714,7 @@ A failure stays counted as unseen until this buffer has shown it."
       (unless (derived-mode-p 'tuned-jobs-mode)
         (tuned-jobs-mode))
       (tuned-jobs--render))
-    (tuned-windows-display-buffer buffer t '(jobs))
+    (tuned-windows-display-buffer buffer t)
     (tuned-jobs-acknowledge)
     buffer))
 
@@ -736,7 +736,7 @@ A failure stays counted as unseen until this buffer has shown it."
       (user-error "No task on this line"))
     (unless (buffer-live-p log)
       (user-error "No log for this task"))
-    (tuned-windows-display-buffer log t '(jobs))))
+    (tuned-windows-display-buffer log t)))
 
 ;;; ============================================================
 ;;; Child Emacs pool

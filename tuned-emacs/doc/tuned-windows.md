@@ -1,74 +1,82 @@
 # Window coordinator: `lisp/tuned-windows.el`
 
-`tuned-windows` is one display policy for the buffers that are not source
-files.  It keeps Git status, Dired, the tagbar, the Dired preview and eshell
-from taking each other's windows, and makes a source file reuse a source-code
-window instead of a special one.
+`tuned-windows` gives the windows of Git status, Dired, the tagbar and
+eshell to their own buffers.  Everything else -- source files, Help, lookup
+pages, `*Messages*`, the task list, the monitors, the Dired preview and the
+commit view -- may reuse any window that is not reserved.
 
 ## Roles
 
 Every buffer gets a role:
 
-| Role | Buffer |
-| --- | --- |
-| `source` | A file, `*scratch*`, or a buffer in `prog-mode`, `text-mode` or `conf-mode` |
-| `git-status` | A `tuned-git-status-mode` buffer (`*git-status: repo*`) |
-| `git-show` | A `tuned-git-show-mode` commit view |
-| `dired` | A `tuned-dired-mode` or `dired-mode` buffer |
-| `preview` | The `*tuned-dired-preview*` buffer |
-| `tagbar` | The `*Tagbar*` sidebar |
-| `eshell` | An eshell buffer |
-| `lookup` | A `tuned-lookup-mode` man page (`*lookup: topic*`) |
-| `help` | A `help-mode` buffer such as `*Help*` |
-| `messages` | The `*Messages*` buffer |
-| `jobs` | The `*Tuned Jobs*` list and a task log |
-| `monitor` | A native-compile or package-install monitor |
-| `special` / major mode | Any other special buffer |
+| Role | Buffer | Kept by default |
+| --- | --- | --- |
+| `source` | A file, `*scratch*`, or a buffer in `prog-mode`, `text-mode` or `conf-mode` | No |
+| `git-status` | A `tuned-git-status-mode` buffer (`*git-status: repo*`) | Yes |
+| `git-show` | A `tuned-git-show-mode` commit view | No |
+| `dired` | A `tuned-dired-mode` or `dired-mode` buffer | Yes |
+| `preview` | The `*tuned-dired-preview*` buffer | No |
+| `tagbar` | The `*Tagbar*` sidebar | Yes |
+| `eshell` | An eshell buffer | Yes |
+| `lookup` | A `tuned-lookup-mode` man page (`*lookup: topic*`) | No |
+| `help` | A `help-mode` buffer such as `*Help*` | No |
+| `messages` | The `*Messages*` buffer | No |
+| `jobs` | The `*Tuned Jobs*` list and a task log | No |
+| `monitor` | A native-compile or package-install monitor | No |
+| major mode | Any other special buffer | No |
 
 `tuned-windows-buffer-role` returns the role of a buffer,
 `tuned-windows-window-role` the role of the buffer in a window, and
 `tuned-windows-source-buffer-p` / `tuned-windows-source-window-p` answer the
 common questions about editing buffers.
 
-## The policy
+## Respected roles
+
+`tuned-windows-respected-roles` is the list the user can change.  Its
+default is:
+
+```elisp
+(git-status dired tagbar eshell)
+```
+
+A window whose role is in the list is never reused for another role, and a
+buffer of the same role may reuse it: a status for another repository reuses
+the status window, and another Dired listing reuses the Dired window.  These
+windows therefore respect each other; any of them may still reuse a window
+that is not in the list.
+
+Every window not in the list is reusable.  To keep Help, the task list, a
+monitor or a source window as well, add its role:
+
+```elisp
+(setq tuned-windows-respected-roles
+      '(git-status dired tagbar eshell help jobs))
+```
+
+The roles that may be added are the symbols in the table above: `source`,
+`git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`,
+`help`, `messages`, `jobs`, `monitor`, or a major mode symbol.
+
+## Choosing a window
 
 When a window must be chosen for a buffer:
 
 1. A window already showing the buffer is reused.
-2. Otherwise a buffer reuses the most recently used window of an allowed
-   role.  A source buffer may reuse a `source` window; a special buffer only
-   a window of its own role.
+2. Otherwise the most recently used window the buffer's role may reuse is
+   used.  A respected role may reuse a window of its own role; every role may
+   reuse a window whose role is not in `tuned-windows-respected-roles`.
 3. When no window qualifies, a new one is split off the source area: the
    selected source window, else the most recently used source window, else a
    non-side window, else the frame root.
 
 The selected window, side windows (`window-side`) and dedicated windows are
-never reused for another buffer.  That is what keeps the tagbar sidebar in
-place.
+never reused for another buffer.  That is also what keeps the tagbar sidebar
+in place, since it opens in a dedicated side window.
 
-## Reusable view windows
-
-`tuned-windows-reusable-roles` lists the roles whose windows any task may
-reuse.  The default is `(help lookup messages)`: `*Help*`, a
-`*lookup: topic*` page and `*Messages*` are views the user can afford to
-lose.  A buffer tries its own role first, then these; a help or lookup buffer
-tries a source-code window before them, while `*Messages*` reuses a view
-window and never takes a source window on its own.  Removing a role from
-the list protects its windows again.
-
-This is what makes symbol help and man pages share a window: both prefer a
-source window, then whichever of Help, Lookup or Messages is most recent,
-instead of each opening a window of its own.  Scratch is a source window,
-so it is in the same pool.
-
-The split direction comes from `tuned-windows-directions`: Git status,
-Git show, Dired, the preview, lookup, help, messages, jobs and the
-monitors split to the right, and eshell below.  A role that is absent
-from the alist uses `split-window-sensibly`.
-
-A special window is never replaced by another special buffer.  If the frame
-has no free window, a new window is created; the other special buffers keep
-their buffers.
+The split direction comes from `tuned-windows-directions`: Git status, Git
+show, Dired, the preview, lookup, help, messages, jobs and the monitors split
+to the right, and eshell below.  A role that is absent from the alist uses
+`split-window-sensibly`.
 
 ## Cursor after a window switch
 
@@ -112,9 +120,9 @@ Emacs's default window choices.
 
 `tuned-windows-display-buffer` shows a buffer with the policy, without
 selecting its window unless asked; `tuned-windows-target-window` returns the
-window without showing the buffer.  Both take optional roles to widen or
-narrow reuse.  `tuned-windows-new-window` creates a window beside the source
-area and marks it with the `tuned-windows--created` window parameter.
+window without showing the buffer.  `tuned-windows-new-window` creates a
+window beside the source area and marks it with the `tuned-windows--created`
+window parameter.
 
 | Function | Use |
 | --- | --- |
@@ -130,35 +138,32 @@ area and marks it with the `tuned-windows--created` window parameter.
 ## Integration
 
 - `tuned-dired` uses `tuned-windows-reusable-window` and
-  `tuned-windows-new-window` to open a file in a source window and to show a
-  preview.  Opening a file may reuse a preview window, because selecting the
-  preview is what replaces it with the file.
-- `tuned-git-status-visit` (`RET` in the status buffer) shows the file in a
-  source window with
+  `tuned-windows-new-window` to open a file or show a preview.  It asks for
+  the `(source preview)` or `(source)` roles, so a file prefers an editing
+  window.  The Dired window is respected; the preview is not, so selecting it
+  (or opening the file from Dired) can replace it.
+- `tuned-git-status-visit` (`RET` in the status buffer) shows the file with
   `display-buffer-overriding-action '(tuned-windows-display-buffer-action
   (inhibit-same-window . t))`, so the status window is kept.
 - `eshell` and `find-file-other-window` go through `display-buffer`, so the
   global mode already places them.  `xueliang-eshell-popup` (F5) no longer
   splits by hand.
 - `tuned-lookup` passes one explicit action to both `describe-symbol` (as
-  `display-buffer-overriding-action`) and `pop-to-buffer`.  The default
-  policy already treats help, lookup and `*Messages*` as reusable and
-  prefers a source window, so symbol help and man pages share the user's
-  source-code window (scratch included) and never take the Git status,
-  Dired, tagbar or eshell window.  The action works even when the global
-  mode is off.
-- `tuned-jobs` opens its list and logs in the `jobs` role.  The native
-  compile and package install monitors open in the `monitor` role at once
-  when the user starts them, and never replace another special window.
+  `display-buffer-overriding-action`) and `pop-to-buffer`.  Help and man
+  pages reuse a window that is not respected, so they never take the Git
+  status, Dired, tagbar or eshell window.  The action works even when the
+  global mode is off.
+- `tuned-jobs` opens its list and logs through the policy, and the native
+  compile and package install monitors do the same.  None of them is
+  respected by default, so they may share a window.
 - The tagbar opens its own dedicated side window; the policy never reuses it.
 
 ## Tests
 
 `tests/tuned-windows-tests.el` covers the roles, source-window reuse, the
-isolation of Git status, eshell, Dired, lookup, help, messages, jobs and
-monitor windows, a lookup reusing a source window, Help/Lookup/Messages
-sharing a window, dedicated windows, the same-window request of a source
-buffer, the eshell split direction, the selection redraw and cursor
+isolation of Git status, Dired, tagbar and eshell, reuse of the other roles,
+a custom respected-role list, dedicated windows, the same-window request of
+a source buffer, the eshell split direction, the selection redraw and cursor
 report, and the `display-buffer` entry installed by the mode.
 `tests/tuned-dired-tests.el` covers the Dired paths that use the policy;
 `tests/tuned-lookup-tests.el` checks that a page asks for the action.

@@ -128,8 +128,8 @@ Details: [tuned-tagbar.md](tuned-tagbar.md).
 
 One display policy for the buffers that are not source files. `tuned-windows-mode` is a global minor mode, enabled by `init.el`, that installs one `display-buffer-alist` entry.
 
-- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`, `help`, `messages`, `jobs` or `monitor`. An editing buffer reuses a source-code window; a special buffer reuses a window of its own role, then the reusable view roles in `tuned-windows-reusable-roles` (`Help`, `Lookup`, `Messages` by default).
-- A special buffer never takes another special buffer's window. If no window of its role exists, a new window is split off the source area in the direction `tuned-windows-directions` gives. Side and dedicated windows are never reused, so the tagbar keeps its place.
+- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`, `help`, `messages`, `jobs` or `monitor`. `tuned-windows-respected-roles` lists the roles that keep their windows; it defaults to `(git-status dired tagbar eshell)`. A window of one of those roles may only be reused by the same role, and every other window is reusable.
+- When no reusable window exists, a new window is split off the source area in the direction `tuned-windows-directions` gives. Side and dedicated windows are never reused, so the tagbar keeps its place.
 - A source buffer keeps a same-window request, so `switch-to-buffer` and `find-file` still replace the selected window. A special buffer ignores it: eshell does not land in the selected Git status.
 - The modules call the same policy directly: `tuned-dired` opens files and previews with `tuned-windows-reusable-window` and `tuned-windows-new-window`, `tuned-git-status-visit` opens the file in a source window, and `tuned-lookup` passes the action to `pop-to-buffer` for its `lookup` page.
 
@@ -154,7 +154,7 @@ Evil's `K` calls `evil-lookup-func`; Evil's default is `woman`, which formats a 
 - A documented Emacs Lisp function, macro, variable or face opens `describe-symbol` at once. Anything else is fetched as a man page with `tuned-async-run`, in the background, with the shared mode-line spinner and a 10 s timeout.
 - No window opens until the page arrives, so a word with no man page only prints one message. `tuned-lookup-man` forces the man page for a word that is also a symbol.
 - The page is inserted into `*lookup: TOPIC*`, a read-only `special-mode` buffer; `Man-fontify-manpage` removes overstrikes and makes cross references buttons, and `g`/`q` refetch/quit.
-- Help and man pages share one display action: they prefer the user's source-code window (scratch included), then a Help/Lookup/Messages window, and never take the Git status, Dired, tagbar or eshell window.
+- Help and man pages share one display action: they reuse any window that is not in `tuned-windows-respected-roles`, and never take the Git status, Dired, tagbar or eshell window.
 - `man.el` loads with the first page. Its load-time `man -k apropos` probe is skipped by pre-binding `Man-man-k-flags`, so the first `K` does not freeze Emacs for seconds.
 - A second `K` replaces the request in flight, and killing the source buffer cancels it.
 

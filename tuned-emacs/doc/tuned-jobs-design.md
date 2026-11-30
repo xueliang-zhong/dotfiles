@@ -165,7 +165,7 @@ so only the start goes through the pool.
 when the user starts them, as today: they are `view` tasks. What changes:
 
 - They open through `tuned-windows`, in a role of their own (`monitor`), so
-  they never take the Git status, Dired or source window.
+  they never take the Git status, Dired, tagbar or eshell window.
 - They are also the task's log, so `RET` in `tuned-jobs` reopens one after it
   was closed.
 - A compile that tuned-eln-opt starts in the background stays `maintenance`
