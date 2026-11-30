@@ -118,9 +118,11 @@ the digit keys open the listed recent files.")
                    (lambda (_button) (funcall command))
                    (nth 4 action)))))
   (insert "\n")
+  (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
+                       "\nStartup Time:")
   (fancy-splash-insert
    :face '(variable-pitch font-lock-comment-face italic)
-   (format "\nEmacs loaded in %.2f seconds\n"
+   (format "\nEmacs started in %.2f seconds\n"
            (float-time (time-subtract after-init-time before-init-time)))))
 
 ;; ============================================================

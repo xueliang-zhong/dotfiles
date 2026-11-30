@@ -56,11 +56,11 @@
         (should (equal opened "/tmp/tuned-home-03.txt"))))))
 
 (ert-deftest tuned-home-ends-with-the-startup-time ()
-  "The last line says how long startup took."
+  "The last section says how long startup took."
   (tuned-home-test--with-recent nil
     (let ((after-init-time (time-add before-init-time 1.234)))
       (with-current-buffer (tuned-home)
-        (should (string-match-p "Emacs loaded in 1\\.23 seconds[ \t\n]*\\'"
+        (should (string-match-p "Startup Time:\nEmacs started in 1\\.23 seconds[ \t\n]*\\'"
                                 (buffer-string)))))))
 
 (ert-deftest tuned-home-revert-redraws ()
