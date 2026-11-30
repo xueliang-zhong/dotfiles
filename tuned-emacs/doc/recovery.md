@@ -112,6 +112,15 @@ snapshot too.
 If a step fails, the command prints the rollback command. The snapshot from
 step 1 is the state before the pull.
 
+Inside Emacs, `M-x tuned-upgrade` runs exactly this sequence through the CLI
+in a child process, so the editor never blocks.  Its output and a spinner are
+in `*tuned-upgrade*`, the task appears in `SPC a j`, and a successful ending
+asks for a restart: the running Emacs still holds the old Lisp and package
+versions until `SPC q r`.  The command pins this Emacs's `user-emacs-directory`
+and its own executable, so the child updates the profile that will be loaded
+after the restart.  On Windows it needs Git Bash and looks for `bash` beside
+the `git` on PATH.
+
 `tuned rollback`:
 
 1. refuses to run while an Emacs is open (`pgrep` finds

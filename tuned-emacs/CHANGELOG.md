@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`M-x tuned-upgrade` updates the distribution without leaving Emacs.** The
+  command runs `bin/tuned upgrade` in a child process: snapshot, pull, Crafted
+  re-pin, sync and relock.  Its output goes to `*tuned-upgrade*` with a spinner
+  in the mode line, and the task appears in `SPC a j`.  The running Emacs keeps
+  the old code until `SPC q r`; a failed upgrade points at `tuned rollback`.
+  The child gets this Emacs's `user-emacs-directory`, executable and checkout
+  pinned, so a Dock- or Start-menu-started Emacs updates the profile it will
+  load after the restart.  On Windows the command finds the `bash` of the Git
+  installation beside the `git` on PATH.  See `doc/recovery.md` and
+  `doc/windows.md`.
 - **`tuned upgrade` works on Windows, and `just emacs-upgrade` exists.** On
   Windows the profile is `~/.emacs.d` itself, because Git Bash copies instead
   of linking, so `sync`, `doctor`, `rollback` and `upgrade` used to look in

@@ -428,6 +428,21 @@ never leaves the machine." t)
 (register-definition-prefixes "tuned-tagbar" '("tuned-tagbar-"))
 
 
+;;; Generated autoloads from tuned-upgrade.el
+
+(autoload 'tuned-upgrade "tuned-upgrade"
+"Update tuned-emacs from its dotfiles checkout, without blocking Emacs.
+The child runs `bin/tuned upgrade': it snapshots the installed packages,
+pulls the dotfiles, moves Crafted to the commit in crafted.lock, syncs
+(packages, autoloads, byte code, trampolines) and relocks.  Progress is
+shown in `tuned-upgrade-buffer-name' and in `tuned-jobs'.
+
+The running Emacs keeps the old code and packages; restart it afterwards
+with `SPC q r'.  On Windows this needs Git Bash, which the command looks for
+beside the git on PATH.  A failed upgrade can be undone with `tuned rollback'." t)
+(register-definition-prefixes "tuned-upgrade" '("tuned-upgrade-"))
+
+
 ;;; Generated autoloads from tuned-windows.el
 
 (defvar tuned-windows-mode nil

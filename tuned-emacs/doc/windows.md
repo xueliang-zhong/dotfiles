@@ -57,6 +57,12 @@ PROFILE_DIR="$(cygpath -m "$HOME/.emacs.d")" bash tuned-emacs/bin/tuned upgrade
 Only when the source changed and no package or Crafted pin did, `git pull`
 followed by `bash tuned-emacs/bin/tuned sync` is enough.
 
+From inside a running Emacs, `M-x tuned-upgrade` does the same as
+`tuned upgrade` in a child process, with its progress in `*tuned-upgrade*`;
+restart Emacs afterwards with `SPC q r`.  A GUI Emacs started from the Start
+menu may not have `bash` on its PATH, so the command also looks for Git's
+`bin/bash.exe` beside the `git` it finds.
+
 ## User folder
 
 The user folder follows the same lookup order as on macOS: the profile stub's

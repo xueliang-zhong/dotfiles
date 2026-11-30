@@ -81,7 +81,9 @@ Measured on a MacBook Air M1:
 - **Recoverable package upgrades.** `packages.lock` records the versions the
   setup expects and `tuned sync`/`doctor` report drift. `tuned upgrade`
   copies `elpa-*` to `snapshots/` before it changes anything, and
-  `tuned rollback` restores the packages and the lock. See
+  `tuned rollback` restores the packages and the lock. `M-x tuned-upgrade`
+  runs the same sequence from inside Emacs, in a child process, and shows
+  its progress with a spinner. See
   [doc/recovery.md](doc/recovery.md).
 - **Vim key bindings (Evil).**
 
@@ -199,6 +201,7 @@ tuned-emacs/
 │   ├── tuned-package-install.el    Asynchronous package installation
 │   ├── tuned-eln-opt.el            Background native compilation of what the user uses
 │   ├── tuned-doctor.el             Health checks behind M-x tuned-doctor
+│   ├── tuned-upgrade.el            M-x tuned-upgrade: the CLI upgrade, asynchronously
 │   └── tuned-autoloads.el          Generated autoloads (do not edit)
 ├── bin/
 │   └── tuned                     The CLI: install, sync, doctor, test, upgrade, run
@@ -315,6 +318,12 @@ profile's `elpa-*` directories) and `upgrade` (snapshot, pull the
 distribution, move Crafted to the new pin, sync, relock). The old
 `install/emacs-setup.sh` names still work through a compatibility shim.
 
+Inside Emacs, `M-x tuned-upgrade` runs the same `upgrade` in a child process:
+its output and a spinner appear in `*tuned-upgrade*`, and the task is listed
+in `SPC a j`. Restart Emacs with `SPC q r` afterwards to load the new code and
+packages. On Windows it looks for the `bash` of the Git installation beside
+the `git` on PATH.
+
 Environment variables: `EMACS`, `PROFILE`, `PROFILES`, `PROFILE_DIR`,
 `DOTFILES`, `TUNED_SKIP_DOTFILES=1` (skip `env.sh` in setup),
 `TUNED_FORCE_WINDOWS=1` (exercise the Windows flow on another OS) and
@@ -355,6 +364,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-eln-opt-tests.el` | Source trust, opt-out cookies, verdicts, retry policy, report rendering and corrupt state |
 | `tests/tuned-compile-tests.el` | Every module byte-compiles without warnings |
 | `tests/tuned-doctor-tests.el` | Doctor formatting, every check, guarded failures, stale byte code, autoloads, isolated load failures and `packages.lock` |
+| `tests/tuned-upgrade-tests.el` | The in-Emacs updater: child command, pinned environment, bash discovery, monitor buffer and endings |
 
 Each `tests/tuned-*-tests.el` suite runs on its own, without loading the
 profile into the test process, and each suite is loaded by a glob so a new
