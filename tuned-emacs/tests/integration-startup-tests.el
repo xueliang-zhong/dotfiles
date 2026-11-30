@@ -39,7 +39,15 @@
                        (lambda (item)
                          (eq (plist-get item :package) 'tuned-test-drift))
                        drift))
-              (should (eq 'fail (plist-get result :status)))
+              ;; A locked package that is not installed is a warning: the
+              ;; profile still works without it.
+              (should (eq 'absent (plist-get (car (seq-filter
+                                                  (lambda (item)
+                                                    (eq (plist-get item :package)
+                                                        'tuned-test-drift))
+                                                  drift))
+                                             :kind)))
+              (should (eq 'warn (plist-get result :status)))
               (should (string-match-p "tuned-test-drift"
                                       (plist-get result :detail)))))
           ;; The doctor reports drift; the profile still started.

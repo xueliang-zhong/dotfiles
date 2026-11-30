@@ -227,21 +227,34 @@ profile's copy is read when the checkout has none."
     (if (not lock)
         (tuned-doctor--result 'warn "packages.lock" "not written yet"
                               "run tuned sync, then tuned relock")
-      (let ((drift (tuned-packages-drift lock)))
-        (if drift
-            (tuned-doctor--result
-             'fail "packages"
-             (string-join
-              (mapcar (lambda (item)
-                        (format "%s %s (have %s)"
-                                (plist-get item :package)
-                                (or (plist-get item :locked) "unlocked")
-                                (or (plist-get item :installed) "missing")))
-                      drift)
-              ", ")
-             "run tuned relock to accept the versions, or tuned rollback")
+      (let* ((drift (tuned-packages-drift lock))
+             (unlocked (seq-filter (lambda (item) (eq (plist-get item :kind) 'unlocked))
+                                   drift))
+             (detail (string-join
+                      (mapcar (lambda (item)
+                                (format "%s %s (have %s)"
+                                        (plist-get item :package)
+                                        (or (plist-get item :locked) "unlocked")
+                                        (or (plist-get item :installed) "missing")))
+                              drift)
+                      ", ")))
+        (cond
+         ;; A package the lock does not cover was not reviewed: that fails.
+         (unlocked
           (tuned-doctor--result
-           'ok "packages" (format "locked versions match (%s)" lock)))))))
+           'fail "packages" detail
+           (concat "a selected package has no lock line for this Emacs: "
+                   "run tuned relock to record it, or tuned rollback")))
+         ;; The archives moved on since the lock was written.  Installs are
+         ;; not pinned (package.el cannot install old versions), so this is a
+         ;; warning: the profile works, and relock records the new versions.
+         (drift
+          (tuned-doctor--result
+           'warn "packages" detail
+           "the archives have newer versions than packages.lock: run tuned relock to accept them"))
+         (t
+          (tuned-doctor--result
+           'ok "packages" (format "locked versions match (%s)" lock))))))))
 
 (defun tuned-doctor--check-load-failures ()
   "Report startup load steps that failed but were isolated by `init.el'."

@@ -217,8 +217,8 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
                          (_ nil)))))
             (should (equal
                      (tuned-packages-drift file)
-                     (list (list :package 'evil :locked "1.15.0" :installed "1.14")
-                           (list :package 'avy :locked "0.5" :installed nil))))))
+                     (list (list :package 'evil :locked "1.15.0" :installed "1.14" :kind 'version)
+                           (list :package 'avy :locked "0.5" :installed nil :kind 'absent))))))
       (delete-file file))))
 
 (ert-deftest tuned-packages-drift-finds-a-selected-package-not-in-the-lock ()
@@ -237,7 +237,7 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
             (should (equal
                      (tuned-packages-drift file)
                      (list (list :package 'new-package
-                                 :locked nil :installed "1.0"))))))
+                                 :locked nil :installed "1.0" :kind 'unlocked))))))
       (delete-file file))))
 
 (ert-deftest tuned-packages-lock-file-prefers-the-distribution-lock ()
@@ -271,7 +271,11 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
           (with-temp-buffer
             (insert-file-contents file)
             (should (equal (buffer-string)
-                           "avy avy-version\nevil evil-version\nmagit magit-version\n"))))
+                           (format (concat "avy avy-version %d\n"
+                                           "evil evil-version %d\n"
+                                           "magit magit-version %d\n")
+                                   emacs-major-version emacs-major-version
+                                   emacs-major-version)))))
       (delete-file file))))
 
 (ert-deftest tuned-read-packages-lock-accepts-crlf ()
@@ -313,7 +317,9 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
     (cl-letf (((symbol-function 'tuned-package-installed-version)
                (lambda (pkg) (pcase pkg ('missing nil) (_ (format "%s-1" pkg))))))
       (should (equal (tuned-packages-lock-contents)
-                     "alpha alpha-1\nbeta beta-1\nzeta zeta-1\n")))))
+                     (format "alpha alpha-1 %d\nbeta beta-1 %d\nzeta zeta-1 %d\n"
+                             emacs-major-version emacs-major-version
+                             emacs-major-version))))))
 
 (ert-deftest tuned-write-packages-lock-reports-an-unwritable-target ()
   "A target in a missing folder is reported, and writing still fails clearly."
@@ -391,6 +397,47 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
           (with-temp-file file (insert "x"))
           (should-not (tuned-user-folder)))
       (delete-directory root t))))
+
+
+(ert-deftest tuned-read-packages-lock-scopes-lines-to-the-emacs-major ()
+  "A third field limits a line to that Emacs major version; unscoped lines apply to all."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock"))
+        (other (1+ emacs-major-version)))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert (format "magit 4.0\nlua-mode 20221027 %d\nasync 2.0 %d\nasync 1.9 %d\n"
+                            other emacs-major-version other)))
+          (should (equal (tuned-read-packages-lock file)
+                         '((magit . "4.0") (async . "2.0")))))
+      (delete-file file))))
+
+(ert-deftest tuned-packages-drift-skips-a-package-built-into-this-emacs ()
+  "A locked package that this Emacs builds in is not drift: no archive installs it."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock"))
+        (package-selected-packages '(lua-mode)))
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert (format "lua-mode 20221027 %d\n" emacs-major-version)))
+          (cl-letf (((symbol-function 'tuned-package-builtin-p) (lambda (_) t))
+                    ((symbol-function 'tuned-package-installed-version) (lambda (_) nil)))
+            (should-not (tuned-packages-drift file))))
+      (delete-file file))))
+
+(ert-deftest tuned-packages-lock-contents-keeps-other-major-lines ()
+  "Relocking on one Emacs keeps the lines another Emacs major version recorded."
+  (let ((file (make-temp-file "tuned-lock-" nil ".lock"))
+        (other (1+ emacs-major-version))
+        (package-selected-packages '(evil)))
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert (format "evil 1.0 %d\nold 9.9 %d\n" other other)))
+          (cl-letf (((symbol-function 'tuned-package-installed-version) (lambda (_) "1.1")))
+            ;; The other version's evil line stays beside this version's.
+            (should (equal (tuned-packages-lock-contents file)
+                           (format "evil 1.0 %d\nevil 1.1 %d\nold 9.9 %d\n"
+                                   other emacs-major-version other)))))
+      (delete-file file))))
 
 (provide 'tuned-core-tests)
 ;;; tuned-core-tests.el ends here

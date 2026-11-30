@@ -303,5 +303,20 @@
       (tuned-doctor-batch)
       (should (= code 0)))))
 
+
+(ert-deftest tuned-doctor-packages-drift-in-version-is-a-warning ()
+  "Newer archive versions than the lock warn; the profile still works."
+  (cl-letf (((symbol-function 'tuned-packages-lock-file) (lambda () "/x/packages.lock"))
+            ((symbol-function 'tuned-packages-drift)
+             (lambda (&rest _) '((:package evil :locked "1" :installed "2" :kind version)))))
+    (should (eq 'warn (plist-get (tuned-doctor--check-packages-lock) :status)))))
+
+(ert-deftest tuned-doctor-packages-unlocked-package-is-a-failure ()
+  "A selected package with no lock line for this Emacs was not reviewed: it fails."
+  (cl-letf (((symbol-function 'tuned-packages-lock-file) (lambda () "/x/packages.lock"))
+            ((symbol-function 'tuned-packages-drift)
+             (lambda (&rest _) '((:package new :locked nil :installed "1" :kind unlocked)))))
+    (should (eq 'fail (plist-get (tuned-doctor--check-packages-lock) :status)))))
+
 (provide 'tuned-doctor-tests)
 ;;; tuned-doctor-tests.el ends here
