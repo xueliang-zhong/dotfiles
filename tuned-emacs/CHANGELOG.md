@@ -16,6 +16,13 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **Git fault rows and the ELN pid race are covered.** An existing
+  `index.lock` and a failing `pre-commit` hook now have `:fault` tests that
+  prove the write fails truthfully and HEAD does not move; the ELN pid lock
+  no longer turns two simultaneous starts into a `file-locked` error, and a
+  race test accepts one winner or duplicate compilation. The dired and Git
+  status suites also use the conformance kit, and the CLI harness checks
+  that a rollback restores a package file exactly.
 - **The Git core and commit renderer have their own suites.** G1 to G6 are
   now written in `doc/tuned-git-write-queue.md`; `tuned-git-core-tests`
   covers the parsers, queue key, network options and a clean cancel, and

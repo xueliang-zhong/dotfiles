@@ -103,3 +103,60 @@
 
 (provide 'tuned-git-core-tests)
 ;;; tuned-git-core-tests.el ends here
+
+(ert-deftest tuned-git-core-existing-lock-fails-and-keeps-the-queue ()
+  "An existing index.lock makes the write fail without wedging the queue."
+  :tags '(:fault)
+  (let* ((repo (tuned-git-test-repo))
+         (file (expand-file-name "untracked.txt" repo))
+         (task nil)
+         (original (symbol-function 'tuned-jobs-register)))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name ".git/index.lock" repo)
+            (insert "held\n"))
+          (cl-letf (((symbol-function 'tuned-jobs-register)
+                     (lambda (&rest args)
+                       (setq task (apply original args)))))
+            (tuned-git-core-enqueue
+             (list :root repo :action "add"
+                   :attempts (list (list "add" file)))))
+          (should (tuned-async-test-wait-until
+                   (lambda () (and task
+                                   (memq (tuned-jobs--task-status task)
+                                         '(failed done))))
+                   20))
+          (should (eq (tuned-jobs--task-status task) 'failed))
+          (should (file-exists-p (expand-file-name ".git/index.lock" repo))))
+      (tuned-jobs-clear-history)
+      (delete-directory repo t))))
+
+(ert-deftest tuned-git-core-failing-hook-reports-failure ()
+  "A failing pre-commit hook fails the task and leaves HEAD unchanged."
+  :tags '(:fault)
+  (let* ((repo (tuned-git-test-repo))
+         (hook (expand-file-name ".git/hooks/pre-commit" repo))
+         (before (tuned-git-test-output repo "rev-parse" "HEAD"))
+         (task nil)
+         (original (symbol-function 'tuned-jobs-register)))
+    (unwind-protect
+        (progn
+          (tuned-git-test--run repo "add" "untracked.txt")
+          (with-temp-file hook (insert "#!/bin/sh\nexit 1\n"))
+          (set-file-modes hook #o755)
+          (cl-letf (((symbol-function 'tuned-jobs-register)
+                     (lambda (&rest args)
+                       (setq task (apply original args)))))
+            (tuned-git-core-enqueue
+             (list :root repo :action "commit"
+                   :attempts (list (list "commit" "-m" "test")))))
+          (should (tuned-async-test-wait-until
+                   (lambda () (and task
+                                   (memq (tuned-jobs--task-status task)
+                                         '(failed done))))
+                   20))
+          (should (eq (tuned-jobs--task-status task) 'failed))
+          (should (equal before
+                         (tuned-git-test-output repo "rev-parse" "HEAD"))))
+      (tuned-jobs-clear-history)
+      (delete-directory repo t))))

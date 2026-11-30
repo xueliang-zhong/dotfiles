@@ -498,7 +498,10 @@ out.  The size limit is not hard: an explicit force request overrides it."
                                      (with-temp-buffer (insert-file-contents pidfile)
                                                        (buffer-string)))))))
     (unless (tuned-eln-opt--alive-p other)
-      (with-temp-file pidfile (insert (number-to-string (emacs-pid))))
+      ;; Do not let Emacs's own .#pid lock turn a race between two starts
+      ;; into a `file-locked' error in batch; the pid file is advisory.
+      (let ((create-lockfiles nil))
+        (with-temp-file pidfile (insert (number-to-string (emacs-pid)))))
       t)))
 
 (defun tuned-eln-opt--unlock ()

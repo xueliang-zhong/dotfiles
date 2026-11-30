@@ -671,5 +671,21 @@ The program is `insert-directory-program', which is `gls' on some Macs."
       (tuned-dired--fail "")
       (should (string-match-p "unknown error" text)))))
 
+
+(require 'tuned-conformance-kit)
+
+(defvar tuned-dired-conformance--directory nil)
+
+(tuned-conformance-define 'tuned-dired
+  :start (lambda ()
+           (setq tuned-dired-conformance--directory
+                 (make-temp-file "tuned-dired-conformance-" t))
+           (tuned-dired-noselect tuned-dired-conformance--directory))
+  :cleanup (lambda ()
+             (when (and tuned-dired-conformance--directory
+                        (file-directory-p tuned-dired-conformance--directory))
+               (delete-directory tuned-dired-conformance--directory t))
+             (setq tuned-dired-conformance--directory nil)))
+
 (provide 'tuned-dired-tests)
 ;;; tuned-dired-tests.el ends here

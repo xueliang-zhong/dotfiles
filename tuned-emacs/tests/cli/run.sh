@@ -92,5 +92,15 @@ new_case
 run_case 1 "bench refuses an unknown target" "$TUNED" bench nope
 assert_contains "$LAST_OUTPUT" "usage:" "bench prints usage"
 
+
+new_case
+mkdir -p "$PROFILE_DIR/elpa-31.1/pkg"
+printf 'one\n' >"$PROFILE_DIR/elpa-31.1/pkg/file"
+run_case 0 "snapshot records the package tree" "$TUNED" snapshot before
+printf 'two\n' >"$PROFILE_DIR/elpa-31.1/pkg/file"
+run_case 0 "rollback restores the snapshot" "$TUNED" rollback --force
+restored=$(cat "$PROFILE_DIR/elpa-31.1/pkg/file")
+assert_contains "$restored" "one" "rollback restores the exact file"
+
 printf 'tuned CLI tests: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

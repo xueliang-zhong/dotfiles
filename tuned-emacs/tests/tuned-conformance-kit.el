@@ -17,6 +17,7 @@ lambda omits that test."
   (declare (indent 1))
   (let ((start (plist-get spec :start))
         (large (plist-get spec :large))
+        (cleanup (plist-get spec :cleanup))
         (stall (or (plist-get spec :stall) 50)))
     `(progn
        (when ,start
@@ -29,7 +30,8 @@ lambda omits that test."
                    (when (buffer-live-p buffer) (kill-buffer buffer))
                    (tuned-async-test-settle 30)
                    (should-not (tuned-async-test-live-tasks)))
-               (when (buffer-live-p buffer) (kill-buffer buffer)))))
+               (when (buffer-live-p buffer) (kill-buffer buffer))
+               (when ,cleanup (funcall ,cleanup)))))
          (ert-deftest ,(intern (format "tuned-conformance-%s-child-fails-to-start"
                                         module)) ()
            :tags '(:fault)
@@ -39,7 +41,8 @@ lambda omits that test."
                  (funcall ,start)
                (error nil)))
            (tuned-async-test-settle 30)
-           (should-not (tuned-async-test-live-tasks))))
+           (should-not (tuned-async-test-live-tasks))
+           (when ,cleanup (funcall ,cleanup))))
        (when ,large
          (ert-deftest ,(intern (format "tuned-conformance-%s-large-input-within-stall-budget"
                                         module)) ()

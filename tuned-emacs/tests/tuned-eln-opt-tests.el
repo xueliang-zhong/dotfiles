@@ -660,5 +660,45 @@ Without this check a recycled pid would stop the background compile for good."
         (should (equal (tuned-eln-opt--verdict src)
                        '(skip . "native compilation is not available")))))))
 
+
+(ert-deftest tuned-eln-opt-lock-race-only-duplicates-work ()
+  "Two children starting together either one holds the lock or both just duplicate work."
+  :tags '(:fault)
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (let* ((dir (make-temp-file "tuned-eln-race-" t))
+         (state (expand-file-name "state/" dir))
+         (emacs (expand-file-name invocation-name invocation-directory))
+         (lisp (file-name-directory (locate-library "tuned-eln-opt")))
+         (script (format
+                  "(progn (require 'tuned-eln-opt) (let ((tuned-eln-opt-state-dir %S)) (princ (if (tuned-eln-opt--lock) \"yes\" \"no\"))))"
+                  state))
+         (processes nil))
+    (unwind-protect
+        (progn
+          (dotimes (_ 2)
+            (push (make-process
+                   :name "tuned-eln-race"
+                   :buffer (generate-new-buffer " *tuned-eln-race*")
+                   :command (list emacs "--batch" "-Q" "--eval" "(setq load-prefer-newer t)" "-L" lisp "--eval" script)
+                   :noquery t)
+                  processes))
+          (let ((deadline (+ (float-time) 30)))
+            (while (and (seq-some #'process-live-p processes)
+                        (< (float-time) deadline))
+              (accept-process-output nil 0.05)))
+          (let ((outputs (mapcar (lambda (process)
+                                  (with-current-buffer (process-buffer process)
+                                    (buffer-string)))
+                                processes)))
+            (should (seq-some (lambda (text) (string-match-p "yes" text))
+                              outputs))
+            (should-not (seq-some (lambda (text) (string-match-p "error" text))
+                                  outputs))))
+      (dolist (process processes)
+        (when (process-live-p process) (delete-process process))
+        (let ((buffer (process-buffer process)))
+          (when (buffer-live-p buffer) (kill-buffer buffer))))
+      (delete-directory dir t))))
+
 (provide 'tuned-eln-opt-tests)
 ;;; tuned-eln-opt-tests.el ends here

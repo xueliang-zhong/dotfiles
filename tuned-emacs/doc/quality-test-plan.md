@@ -1,6 +1,6 @@
 # Quality test development: design for implementation
 
-Status: in progress. WP1, WP2, WP4, WP5 and WP7 have landed; WP3 has the invariants, core/show suites and Gwrite/Gcommit tests, with the fault rows and Git model still to add; WP6 has the conformance kit and Org tail fix, with more module callers to add; WP8 has the harness and a first case set.  Remaining after this round: the WP3 fault rows and model, the WP4 install fault rows and exact rollback check, conformance callers for the other responsive modules, the full WP8 command matrix and shellcheck, and the WP7 pid-lock race test.
+Status: in progress. WP1, WP2, WP5 and WP7 have landed. WP3 has the invariants, core/show suites, Gwrite/Gcommit tests and the existing-lock and failing-hook fault rows; the remaining fault rows and the Git model are still open. WP4 has the async fetch, the unsigned opt-in and the exact rollback case; the install fault rows remain. WP6 has the conformance kit and Org tail fix, with Org Babel, Dired and Git status as callers; the other modules remain. WP8 has the harness, a first case set and an exact rollback case; the full command matrix and shellcheck remain.
 
 Audience: the agent (or person) who implements it. Every work package names
 the files to create or change, the functions to add, the tests to write and

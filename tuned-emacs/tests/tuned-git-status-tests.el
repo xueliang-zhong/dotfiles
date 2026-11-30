@@ -1370,3 +1370,22 @@ Porcelain without `-z' quoted it, and `git add' took the quotes literally."
   (should (equal (tuned-git-status--unstage-attempts '("a.txt"))
                  '(("reset" "-q" "HEAD" "--" "a.txt")
                    ("rm" "--cached" "-q" "-r" "--" "a.txt")))))
+
+(require 'tuned-conformance-kit)
+
+(defvar tuned-git-status-conformance--repo nil)
+
+(tuned-conformance-define 'tuned-git-status
+  :start (lambda ()
+           (setq tuned-git-status-conformance--repo (tuned-git-test-repo))
+           (let ((default-directory tuned-git-status-conformance--repo)
+                 buffer)
+             (cl-letf (((symbol-function 'display-buffer)
+                        (lambda (value &rest _) (setq buffer value) value)))
+               (tuned-git-status))
+             buffer))
+  :cleanup (lambda ()
+             (when (and tuned-git-status-conformance--repo
+                        (file-directory-p tuned-git-status-conformance--repo))
+               (delete-directory tuned-git-status-conformance--repo t))
+             (setq tuned-git-status-conformance--repo nil)))
