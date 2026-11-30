@@ -339,6 +339,7 @@ just emacs-check                                      # sync + all ERT suites
 bash tuned-emacs/bin/tuned test                       # without just
 bash tuned-emacs/bin/tuned test async                 # one suite
 bash tuned-emacs/bin/tuned test --repeat 5            # local flake hunt
+bash tuned-emacs/bin/tuned test cli                   # fake Emacs/git CLI cases
 bash tuned-emacs/bin/tuned coverage --check           # testcover ratchet
 bash tuned-emacs/bin/tuned bench async                # performance budgets
 ```

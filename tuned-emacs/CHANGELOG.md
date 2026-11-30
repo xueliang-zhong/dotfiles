@@ -16,6 +16,11 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **The CLI has a fake-Emacs/fake-git test harness.** `tuned test cli`
+  runs `tests/cli/run.sh` with a throwaway HOME and profile; the quick tier
+  also runs it after the Lisp suites. It covers help, a missing profile,
+  a smoke run, a missing rollback snapshot, a missing coverage profile and
+  an unknown bench target.
 - **Package downloads use the async layer, and unsigned installs are
   opt-in.** `tuned-fetch--run` now starts one owned task per download or gpg
   check, gives each `tuned-fetch-timeout` (120 s) and the batch an overall

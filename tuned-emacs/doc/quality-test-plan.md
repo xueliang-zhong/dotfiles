@@ -1,6 +1,6 @@
 # Quality test development: design for implementation
 
-Status: in progress. WP1, WP2, WP4, WP5 and WP7 have landed; WP6 has the conformance kit and Org tail fix, with more module callers to add; WP3 and WP8 remain.
+Status: in progress. WP1, WP2, WP4, WP5 and WP7 have landed; WP6 has the conformance kit and Org tail fix, with more module callers to add; WP8 has the harness and a first case set; WP3 remains.
 
 Audience: the agent (or person) who implements it. Every work package names
 the files to create or change, the functions to add, the tests to write and
@@ -138,7 +138,7 @@ until the ratchet exists.
 | Class | Risk | Modules | Levels required | Coverage target |
 | --- | --- | --- | --- | --- |
 | R1 Data integrity | The user's repository, packages or native code changed wrongly, or a failure reported as success | `tuned-git-core`, `tuned-git-commands`, the write commands of `tuned-git-status`, `tuned-bootstrap`, `tuned-package-fetch`, `tuned-package-install`, `tuned-upgrade`, `tuned-eln-opt`, `bin/tuned` | invariants, contract, fault, model-based for Git | 80% |
-| R2 Availability | Emacs does not start, starts slowly, or starts without keys | `tuned-early`, `tuned-core`, `tuned-crafted`, `init.el`, `tuned-key-bindings`, `tuned-home`, `tuned-doctor` | invariants, contract, a fault matrix over every module, startup budgets | 70% |
+| R2 Availability | Emacs does not start, starts slowly, starts without keys, or a user's configuration stops working after an upgrade | `tuned-early`, `tuned-core`, `tuned-crafted`, `init.el`, `tuned-key-bindings`, `tuned-home`, `tuned-doctor` | invariants, contract, a fault matrix over every module, startup budgets, the user configuration contract (WP9) | 70% |
 | R3 Responsiveness | The UI blocks, a task leaks, a view shows stale data | `tuned-dired`, `tuned-org-babel-async`, `tuned-lookup`, `tuned-consult-spell`, `tuned-tagbar`, `tuned-jobs`, `tuned-spinner`, `tuned-windows`, `tuned-completion`, `tuned-git-show`, the read paths of `tuned-git-status` | contract, the conformance kit, a stall budget | 60% |
 | R4 Developer tools | A trace or report is wrong | `tuned-perf-trace`, `tuned-perf-probes`, `tuned-native-compile` | contract, leak fixture | reported only |
 
@@ -544,6 +544,122 @@ of cases, `tests/cli/test-*.sh`.
 **Acceptance.** Every user command of `bin/tuned` has at least one success
 case and one failure case; the harness runs in under 30 s.
 
+### WP9 The user configuration contract (R2)
+
+Users may change their own configuration freely: their user folder
+(`config.el`, `packages.el`, `local.el`) is theirs, and no test checks what
+is in it. In return, the distribution promises that a configuration written
+against its documented options keeps working after an upgrade. Today
+nothing checks that promise: a renamed option, a module that resets a
+variable after `config.el` has set it, or a mode that turns itself back on
+would only be noticed by a user after upgrading.
+
+This package makes the promise a test. A **sample user configuration**
+uses every documented option, the test suite loads it on every run, and a
+change to the distribution that breaks it fails the suite.
+
+**9a. Tests never read the real user folder.** The contract only means
+something when the tests use the sample instead of whatever user folder
+exists on the machine. Module suites run with `-Q` and the init tests use
+their own fixture folders, but the smoke suite loads the profile normally,
+so it loads the real user folder's `config.el` and then the author's on top.
+Set `TUNED_AUTHOR_CONFIG=1` in `run_smoke_suite` in `bin/tuned`, so the
+smoke suite uses only `configs/`, and add the smoke test
+`tuned-smoke-ignores-the-user-folder`, which asserts
+`(eq (car (tuned-user-folder)) 'author)`.
+
+**9b. The sample user folder.** Create `tests/fixtures/user-config/` with
+the three files a user folder can hold, written the way a user would: only
+the documented interfaces, `lexical-binding`, the `no-byte-compile` cookie
+on `config.el` as the template has it, and above each item a comment naming
+the document that describes it.
+
+- `local.el`: defines a variable and adds a folder to `load-path`, as a
+  machine-specific file would.
+- `packages.el`: sets `tuned-user-packages` to a package that is always
+  present without a download (`transient`, which ships with Emacs 30 and 31
+  and which `magit` needs), and
+  `tuned-user-vc-packages` to a spec for an installed package in the format
+  `tuned-vc-packages` documents.
+- `config.el`, in sections:
+  - **Options.** Every public `defcustom` in `lisp/` (73 at the time of
+    writing; a public name has no `--`), set with `setopt` to a valid value
+    different from its default. `setopt` checks the value against the
+    option's `:type` and runs its `:set` function, as Customize does, so a
+    wrong `:type` shows up here as a warning. Pick values that start no
+    background work: an option that would start a timer or a child Emacs is
+    set to its "off" value, or listed in the exclusion list (9c) with that
+    reason.
+  - **Modes.** Every public minor mode turned off as the documents say,
+    for example `(tuned-windows-mode -1)` (`doc/tuned-windows.md`).
+  - **Keys.** A new key in `tuned-leader-map` through `tuned-sk-bind`
+    (`doc/lisp-modules.md` says the user's `config.el` extends that map), and
+    an override of one key the distribution binds, with `keymap-set` on the
+    same map.
+  - **Hooks.** A function added to the mode hook of `tuned-git-status-mode`
+    and of `dired-mode`, both modes the distribution also configures.
+  - **Documented examples.** Every Lisp example in `README.md` and `doc/`
+    that shows what to put in a user folder, copied as it is written there,
+    for example the `tuned-windows-respected-roles` example in
+    `doc/tuned-windows.md`. Where an example sets an option the Options
+    section already sets, keep the example and drop the duplicate.
+  - **Old names.** Empty at first. See the rules below.
+
+**9c. The suite.** Create `tests/tuned-user-config-tests.el`. It needs the
+child-Emacs init harness from `tests/tuned-init-tests.el`
+(`tuned-init-tests--run-init`), which is private to that suite: move the
+harness into `tests/tuned-init-test-kit.el` under public names (for example
+`tuned-init-test-run`), use it from both suites, and change no assertion in
+`tuned-init-tests.el` while doing so.
+
+The harness gains two things:
+
+- it removes `TUNED_AUTHOR_CONFIG` and `TUNED_EXAMPLE` from the child's
+  environment, so author mode cannot hide the sample;
+- it takes a list of checks to evaluate in the child after init and returns
+  their results in the result plist. Comparisons are made in the child, and
+  only readable results (symbols, strings, numbers, lists of them) come back.
+
+The sample folder is copied to a temporary folder for each run, so nothing
+in `tests/fixtures/` is ever written. One child Emacs start runs all the
+checks below that need a started profile, so the suite stays in the quick
+tier (one start takes about 1 to 2 s).
+
+| Test | Checks |
+| --- | --- |
+| `tuned-user-config-loads-cleanly` | Init finishes; `tuned-load-failures` is empty; no warning was displayed (record `display-warning` calls in the child, which catches a `setopt` value that does not match its `:type`); `local.el` loaded before `packages.el`, and `config.el` last. |
+| `tuned-user-config-options-keep-their-values` | For every `setopt` in the sample's `config.el`, the option still has the sample's value after init, and still has it after `(require 'org)`, `(require 'magit)` and `(require 'dired)`, which run the distribution's `with-eval-after-load` forms. The test reads the `setopt` forms from the file itself, sends each `(SYMBOL . VALUE-FORM)` to the child, and the child compares `(symbol-value SYMBOL)` with the value of VALUE-FORM. |
+| `tuned-user-config-modes-stay-off` | Every mode the sample turns off is still off after init and after the same `require`s. |
+| `tuned-user-config-keys-win` | The new leader key and the overridden key are bound to the sample's commands after init (`keymap-lookup` on `tuned-leader-map`). |
+| `tuned-user-config-hooks-run` | Opening a Git status buffer on a temporary repository from the Git kit, and a Dired buffer on a temporary folder, runs the sample's hook functions once each. |
+| `tuned-user-config-packages-are-selected` | `transient` is in `package-selected-packages`; no network request was made (reuse the offline check from WP5b). |
+| `tuned-user-config-names-still-exist` | Every `tuned-` symbol the sample uses is `boundp` or `fboundp` after init. A `setq` or `setopt` of a name that no longer exists does not signal, so without this test a removed option would go unnoticed. |
+| `tuned-user-config-covers-every-option` | Static, no child Emacs: every `(defcustom tuned-NAME` in `lisp/` (public names only) is set in the sample's `config.el` or listed, with a reason, in the constant `tuned-user-config-tests--not-in-sample` at the top of the suite. A new option without either fails the suite. |
+| `tuned-user-config-covers-every-mode` | Static: the same rule for every public `define-minor-mode` and `define-globalized-minor-mode` in `lisp/`. |
+| `tuned-user-config-covers-the-documents` | Static: every `(setq tuned-...)`, `(setopt tuned-...)` and `(tuned-...-mode -1)` form in a Lisp code block in `README.md` or `doc/` names a symbol the sample uses, or the document is listed in an exclusion constant with a reason (design notes such as this one, `tuned-async-testing.md` and `distro-design.md` describe code, not user settings). |
+
+**Rules for changing the sample.** Add them to `README.md`, in the section
+about the user folder, and to `CHANGELOG.md`.
+
+1. The sample is the compatibility promise. Editing or removing a line of it
+   is a change that can break users' configurations, and the commit that does
+   it adds a `CHANGELOG.md` entry under **Changed** or **Removed** that says
+   what a user has to change.
+2. Renaming an option or a mode keeps the old name working for at least one
+   minor version, with `define-obsolete-variable-alias` or
+   `define-obsolete-function-alias`. The sample then moves the item to its new
+   name and also keeps the old name in its **Old names** section, so the alias
+   is tested too. The old name leaves the sample when the alias is removed,
+   with its own **Removed** entry.
+3. A new public option or mode is added to the sample, or to the exclusion
+   list with a reason, in the commit that adds it. The coverage tests above
+   enforce this.
+
+**Acceptance.** 9a and the smoke test have landed. The sample exists and
+covers every public option and mode, or lists each one it skips with a
+reason. All ten tests pass. The harness is shared and `tuned-init-tests.el`
+passes unchanged. The README section about the user folder states the rules.
+
 ## Order of work
 
 ```
@@ -552,7 +668,8 @@ WP1 infrastructure ─┬─ WP2 coverage ────────────�
                     ├─ WP4 packages ── WP7 security ─────┼─ final check
                     ├─ WP5 startup ──────────────────────┤
                     ├─ WP6 conformance (needs 1d) ───────┤
-                    └─ WP8 CLI ──────────────────────────┘
+                    ├─ WP8 CLI ──────────────────────────┤
+                    └─ WP9 user configuration contract ──┘
 ```
 
 WP1 comes first and alone. After it, the packages are independent in
@@ -560,14 +677,15 @@ behaviour, but several touch the same files:
 
 | File | Touched by |
 | --- | --- |
-| `bin/tuned` | WP1 (smoke `-L`, `--repeat`), WP2 (`coverage`), WP5 (`bench startup`), WP8 (`test cli`) |
+| `bin/tuned` | WP1 (smoke `-L`, `--repeat`), WP2 (`coverage`), WP5 (`bench startup`), WP8 (`test cli`), WP9 (smoke `TUNED_AUTHOR_CONFIG=1`) |
+| `tests/tuned-init-tests.el` | WP5 (fault matrix), WP9 (harness moved to `tests/tuned-init-test-kit.el`) |
 | `tests/tuned-static-tests.el` | WP1, WP4 (allowlist) |
 | `tests/tuned-async-test-kit.el` | WP1 (stall meter), WP3 (shared model code) |
 | `doc/quality-audit.md` | WP7 |
-| `CHANGELOG.md`, `README.md` | every package |
+| `CHANGELOG.md`, `README.md` | every package; WP9 also adds the rules for changing the sample to the README |
 
 So work packages run one at a time in one checkout, in the order WP1, WP2,
-WP3, WP4, WP7, WP5, WP6, WP8. If several agents work in parallel, each needs
+WP3, WP4, WP7, WP5, WP6, WP8, WP9. If several agents work in parallel, each needs
 its own branch, and the `bin/tuned` changes must be merged one at a time.
 
 ## Final check
@@ -620,6 +738,9 @@ implemented.
 6. `tuned coverage` reports every module; R1 modules are at 80%, R2 at 70%,
    R3 at 60%, or each gap is explained in its suite.
 7. The ten-round repeat run passes.
+8. The sample user configuration covers every public option and mode (or
+   lists each one it skips with a reason) and loads cleanly on every run, and
+   no test reads the real user folder.
 
 ## What to report back
 

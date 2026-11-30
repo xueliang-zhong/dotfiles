@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# A fake Emacs for the CLI harness: record the call and answer the two
+# questions bin/tuned asks (version and existence) without starting Emacs.
+set -euo pipefail
+printf '%s\n' "$*" >>"${FAKE_EMACS_LOG:?}"
+if printf '%s' "$*" | grep -q 'emacs-major-version'; then
+    printf '31'
+fi
+exit "${FAKE_EMACS_EXIT:-0}"

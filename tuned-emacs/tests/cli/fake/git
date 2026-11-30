@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# A fake git for the CLI harness: record the call and use the case's exit code.
+set -euo pipefail
+printf '%s\n' "$*" >>"${FAKE_GIT_LOG:?}"
+exit "${FAKE_GIT_EXIT:-0}"
