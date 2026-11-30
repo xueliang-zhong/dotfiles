@@ -624,5 +624,228 @@
             (should (eq timer (process-get proc 'tuned-async-timeout-timer)))))
       (tuned-async-abort proc))))
 
+;;; Handlers that change the world under the layer
+
+(ert-deftest tuned-async-owner-killed-inside-on-output-stops-the-task ()
+  "Killing the owner from on-output cancels the task and runs one finally."
+  (let* ((owner (generate-new-buffer " *tuned-async-kill-in-output*"))
+         (proc (tuned-async-start
+                '("sh" "-c" "printf a; sleep 0.2; printf b")))
+         (chunks nil)
+         (exits 0)
+         (finals 0))
+    (tuned-async-own proc owner)
+    (tuned-async-on-output
+     proc
+     (lambda (_p chunk)
+       (push chunk chunks)
+       (when (string-match-p "a" chunk)
+         (kill-buffer owner))))
+    (tuned-async-on-exit proc (lambda (_p) (cl-incf exits)))
+    (tuned-async-finally proc (lambda (_p) (cl-incf finals)))
+    (should (tuned-async-test--wait-settled proc))
+    (should (eq (tuned-async-status proc) 'cancelled))
+    (should (= exits 0))
+    (should (= finals 1))
+    (should (string-prefix-p "a" (apply #'concat (nreverse chunks))))))
+
+(ert-deftest tuned-async-on-exit-may-abort-its-own-task ()
+  "An on-exit handler that aborts its task cannot change a terminal status."
+  (let ((proc (tuned-async-start '("true")))
+        (exits 0)
+        (finals 0))
+    (tuned-async-on-exit
+     proc (lambda (p) (cl-incf exits) (tuned-async-abort p)))
+    (tuned-async-finally proc (lambda (_p) (cl-incf finals)))
+    (should (tuned-async-test--wait-settled proc))
+    (should (eq (tuned-async-status proc) 'done))
+    (should (= exits 1))
+    (should (= finals 1))))
+
+(ert-deftest tuned-async-timeout-on-an-exited-unreaped-task-is-a-no-op ()
+  "A process that has exited is done, not timed out, even before it is reaped."
+  (let ((proc (tuned-async-start '("true"))))
+    (set-process-sentinel proc #'ignore)
+    (while (process-live-p proc)
+      (accept-process-output proc 0 nil 1))
+    (should (eq (tuned-async-status proc) 'running))
+    (tuned-async-timeout proc 0.05)
+    (tuned-async--reap-task proc)
+    (should (eq (tuned-async-status proc) 'done))
+    (should (tuned-async-test--late-p
+             (lambda () (eq (tuned-async-status proc) 'done))))))
+
+(ert-deftest tuned-async-abort-kills-grandchildren ()
+  "Aborting a task also removes the children in its process group."
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (let* ((pidfile (make-temp-file "tuned-abort-"))
+         (proc (tuned-async-start
+                (list "sh" "-c"
+                      (format "sleep 300 & echo $! > %s; wait" pidfile)))))
+    (unwind-protect
+        (progn
+          (should (tuned-async-test--wait
+                   (lambda ()
+                     (> (file-attribute-size (file-attributes pidfile)) 0))))
+          (let ((child (string-to-number
+                        (with-temp-buffer
+                          (insert-file-contents pidfile)
+                          (buffer-string)))))
+            (tuned-async-abort proc)
+            (should (tuned-async-test--wait
+                     (lambda () (not (eql 0 (signal-process child 0))))))))
+      (delete-file pidfile))))
+
+;;; Clearing a queue: ON-DRAIN runs exactly once
+
+(ert-deftest tuned-async-queue-clear-runs-on-drain-once ()
+  "Clearing a running queue calls ON-DRAIN once and never calls on-exit."
+  (let* ((key (cons (current-buffer) 'clear-drain))
+         (proc nil)
+         (drains 0)
+         (exits 0))
+    (tuned-async-queue-push
+     key
+     (tuned-async-job (lambda () (setq proc (tuned-async-start '("sleep" "5")))))
+     (lambda () (cl-incf drains)))
+    (tuned-async-on-exit proc (lambda (_p) (cl-incf exits)))
+    (tuned-async-queue-clear key)
+    (should (= drains 1))
+    (should (tuned-async-test--wait (lambda () (eq (tuned-async-status proc)
+                                                  'cancelled))))
+    ;; The aborted job's DONE finds no queue entry.
+    (tuned-async-test--late-p #'ignore)
+    (should (= drains 1))
+    (should (= exits 0))))
+
+(ert-deftest tuned-async-queue-clear-drops-waiting-only-jobs-and-drains-once ()
+  "A clear with no process still drops the waiting jobs and drains once."
+  (let* ((key (cons (current-buffer) 'clear-waiting))
+         (blocker-done nil)
+         (started nil)
+         (drains 0))
+    (tuned-async-queue-push
+     key
+     (lambda (done) (setq blocker-done done))
+     (lambda () (cl-incf drains)))
+    (dotimes (_ 3)
+      (tuned-async-queue-push
+       key
+       (lambda (done) (setq started t) (funcall done))))
+    (tuned-async-queue-clear key)
+    (should (= drains 1))
+    (should-not started)
+    (when blocker-done (funcall blocker-done))
+    (tuned-async-test--late-p #'ignore)
+    (should (= drains 1))
+    (should-not (tuned-async-queue-busy-p key))))
+
+(ert-deftest tuned-async-queue-clear-contains-a-failing-drain-handler ()
+  "A drain handler that signals during a clear is reported once, contained."
+  (let* ((key (cons (current-buffer) 'clear-broken-drain))
+         (messages nil))
+    (let ((inhibit-message nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (push (apply #'format fmt args) messages))))
+        (tuned-async-queue-push
+         key
+         (tuned-async-job (lambda () (tuned-async-start '("sleep" "5"))))
+         (lambda () (error "drain blew up")))
+        (tuned-async-queue-clear key)))
+    (should (= (seq-count (lambda (m) (string-match-p "drain handler failed" m))
+                          messages)
+               1))
+    (should-not (tuned-async-queue-busy-p key))))
+
+(ert-deftest tuned-async-queue-clear-polite-drains-after-the-process-is-gone ()
+  "A polite clear stays busy until the process has gone, then drains once."
+  (let* ((key (cons (current-buffer) 'polite-clear))
+         (proc nil)
+         (drains 0)
+         (live-at-drain 'unset))
+    (tuned-async-queue-push
+     key
+     (tuned-async-job (lambda () (setq proc (tuned-async-start '("sleep" "30")))))
+     (lambda ()
+       (cl-incf drains)
+       (setq live-at-drain (process-live-p proc))))
+    (tuned-async-queue-clear key t)
+    (should (tuned-async-queue-busy-p key))
+    (should (tuned-async-test--wait (lambda () (= drains 1)) 10))
+    (should (= drains 1))
+    (should-not live-at-drain)
+    (should-not (tuned-async-queue-busy-p key))
+    (should (eq (tuned-async-status proc) 'cancelled))))
+
+(ert-deftest tuned-async-queue-clear-polite-waits-out-the-grace-period ()
+  "A child that ignores SIGTERM delays ON-DRAIN until it is killed."
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (let* ((tuned-async-interrupt-grace 0.3)
+         (key (cons (current-buffer) 'polite-stubborn))
+         (proc nil)
+         (drains 0)
+         (live-at-drain 'unset))
+    (tuned-async-queue-push
+     key
+     (tuned-async-job
+      (lambda ()
+        (setq proc (tuned-async-start '("sh" "-c" "trap '' TERM; sleep 30")))))
+     (lambda ()
+       (cl-incf drains)
+       (setq live-at-drain (process-live-p proc))))
+    (accept-process-output nil 0.2)
+    (tuned-async-queue-clear key t)
+    (should (tuned-async-queue-busy-p key))
+    (should (tuned-async-test--wait (lambda () (= drains 1)) 10))
+    (should (= drains 1))
+    (should-not live-at-drain)
+    (should-not (tuned-async-queue-busy-p key))))
+
+;;; Attempts: a timeout is a failed attempt
+
+(ert-deftest tuned-async-attempts-retry-after-a-timeout ()
+  "A timed-out first attempt starts the second; ON-DONE sees success."
+  (let* ((key (cons (current-buffer) 'attempt-timeout))
+         (done nil)
+         (drains 0))
+    (tuned-async-enqueue
+     key
+     (list :attempts '(("sleep" "5") ("sh" "-c" "printf ok"))
+           :timeout 0.2
+           :on-done (lambda (output code) (setq done (list output code))))
+     (lambda () (cl-incf drains)))
+    (should (tuned-async-test--wait (lambda () done) 10))
+    (should (equal done '("ok" 0)))
+    (should (= drains 1))))
+
+(ert-deftest tuned-async-attempts-timeout-twice-reports-124-once ()
+  "Two timed-out attempts reach ON-DONE once, with code 124."
+  (let* ((key (cons (current-buffer) 'attempt-timeout-twice))
+         (calls nil))
+    (tuned-async-enqueue
+     key
+     (list :attempts '(("sleep" "5") ("sleep" "5"))
+           :timeout 0.2
+           :on-done (lambda (output code) (push (list output code) calls))))
+    (should (tuned-async-test--wait (lambda () calls) 10))
+    (should (equal (nreverse calls) '(("" 124))))))
+
+(ert-deftest tuned-async-attempts-abort-starts-no-further-attempt ()
+  "An attempt cancelled before its timeout starts no second command."
+  (let* ((key (cons (current-buffer) 'attempt-abort))
+         (tried nil)
+         (done nil))
+    (tuned-async-enqueue
+     key
+     (list :attempts '(("sleep" "30") ("true"))
+           :timeout 10
+           :on-start (lambda () (push 'started tried))
+           :on-done (lambda (_output code) (setq done code))))
+    (tuned-async-queue-clear key)
+    (tuned-async-test--late-p #'ignore)
+    (should-not done)
+    (should (equal tried '(started)))))
+
 (provide 'tuned-async-tests)
 ;;; tuned-async-tests.el ends here

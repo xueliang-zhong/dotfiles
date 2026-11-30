@@ -11,8 +11,11 @@
 ;; there is no shell quoting and no command-line length limit.  The child
 ;; answers with one line per request:
 ;;
-;;   XL-ASYNC-RESULT <ID> (:ok VALUE)
-;;   XL-ASYNC-RESULT <ID> (:error MESSAGE)
+;;   XL-ASYNC-RESULT <NONCE> <ID> (:ok VALUE)
+;;   XL-ASYNC-RESULT <NONCE> <ID> (:error MESSAGE)
+;;
+;; NONCE is random for each child and is passed on its command line, so
+;; output that merely prints a marker cannot forge a result.
 ;;
 ;; `tuned-async-evaluate' sends one request and closes the input.
 ;; `tuned-async-worker-start' keeps the child alive and answers requests in
@@ -50,33 +53,43 @@ never deleted."
   :type 'natnum
   :group 'processes)
 
-(defconst tuned-async-evaluate--bootstrap
-  (prin1-to-string
-   '(let ((print-escape-newlines t)
-          (print-escape-multibyte t)
-          (print-escape-nonascii t)
-          (print-length nil)
-          (print-level nil))
-      (condition-case nil
-          (while t
-            (let* ((line (read-from-minibuffer ""))
-                   (request (read line))
-                   (id (car request))
-                   (form (cdr request)))
-              (let ((result
-                     (condition-case err
-                         (list :ok (eval form t))
-                       (error (list :error (error-message-string err))))))
-                (terpri)
-                (princ "XL-ASYNC-RESULT ")
-                (prin1 id)
-                (princ " ")
-                (prin1 result)
-                (terpri)
-                (when (fboundp 'flush-standard-output)
-                  (flush-standard-output)))))
-        (end-of-file nil))))
-  "Elisp the child evaluates to serve requests on standard input.")
+(defun tuned-async-evaluate--make-nonce ()
+  "Return a random marker component for one child Emacs.
+A form that prints a result line cannot know it unless it looks at the
+command line, so output that merely mentions the marker is ignored."
+  (format "%08x%08x"
+          (random 4294967296)
+          (random 4294967296)))
+
+(defun tuned-async-evaluate--bootstrap (nonce)
+  "Return the Elisp a child with NONCE evaluates to serve requests."
+  (let ((marker (concat tuned-async-evaluate-result-marker nonce " ")))
+    (prin1-to-string
+     `(let ((print-escape-newlines t)
+            (print-escape-multibyte t)
+            (print-escape-nonascii t)
+            (print-length nil)
+            (print-level nil)
+            (marker ,marker))
+        (condition-case nil
+            (while t
+              (let* ((line (read-from-minibuffer ""))
+                     (request (read line))
+                     (id (car request))
+                     (form (cdr request)))
+                (let ((result
+                       (condition-case err
+                           (list :ok (eval form t))
+                         (error (list :error (error-message-string err))))))
+                  (terpri)
+                  (princ marker)
+                  (prin1 id)
+                  (princ " ")
+                  (prin1 result)
+                  (terpri)
+                  (when (fboundp 'flush-standard-output)
+                    (flush-standard-output)))))
+          (end-of-file nil))))))
 
 (defvar-local tuned-async-evaluate--sequence nil
   "Creation order of an *async-buffer*, oldest first.")
@@ -124,15 +137,15 @@ order of its parts exist once."
                   tail))
       (append (list program "-Q" "--batch") tail))))
 
-(defun tuned-async-evaluate--command (&optional init-directory)
-  "The command line of a child that serves requests on stdin.
+(defun tuned-async-evaluate--command (nonce &optional init-directory)
+  "The command line of a child with NONCE that serves requests on stdin.
 Without INIT-DIRECTORY the child is bare (`-Q').  With it, the child starts
 the way this Emacs does, with that profile's init, and then serves: the
 profile's startup code needs the state a normal start sets up, which a bare
 `-Q' load does not have."
   (tuned-async-child-command
    :init-directory init-directory
-   :form tuned-async-evaluate--bootstrap))
+   :form (tuned-async-evaluate--bootstrap nonce)))
 
 (defun tuned-async-evaluate--async-buffer-p (buffer)
   "Return non-nil when BUFFER is an *async-buffer <pid>*."
@@ -235,29 +248,65 @@ delivered last, which is the one a worker callback is handling."
       (cdr (assq id (process-get proc 'tuned-async-evaluate-results)))
     (process-get proc 'tuned-async-evaluate-last-result)))
 
-(defun tuned-async-evaluate--line-id (line)
-  "Return the request id at the start of the result LINE, or nil."
-  (let* ((rest (substring line (length tuned-async-evaluate-result-marker)))
+(defun tuned-async-evaluate--marker (proc)
+  "Return the result-marker prefix for PROC, including its nonce."
+  (concat tuned-async-evaluate-result-marker
+          (or (process-get proc 'tuned-async-evaluate-nonce) "")
+          " "))
+
+(defun tuned-async-evaluate--line-id (proc line)
+  "Return the request id at the start of PROC's result LINE, or nil."
+  (let* ((marker (tuned-async-evaluate--marker proc))
+         (rest (substring line (length marker)))
          (space (string-match " " rest)))
     (when space
       (let ((read-eval nil))
         (let ((id (ignore-errors (read (substring rest 0 space)))))
           (and (integerp id) id))))))
 
+(defun tuned-async-evaluate--queue-result (proc id result)
+  "Hold RESULT for ID until the current output chunk has been parsed.
+The last marker line for an id wins, so output printed before the real
+result cannot replace it.  An evaluate child answers one request and
+exits, so its result is held until the child has gone; a worker delivers
+on the next turn, because its requests keep coming."
+  (let ((pending (process-get proc 'tuned-async-evaluate-pending-results)))
+    (setf (alist-get id pending) result)
+    (process-put proc 'tuned-async-evaluate-pending-results pending)
+    (unless (or (process-get proc 'tuned-async-evaluate-defer)
+                (timerp (process-get proc 'tuned-async-evaluate-delivery-timer)))
+      (process-put
+       proc 'tuned-async-evaluate-delivery-timer
+       (run-at-time
+        0 nil
+        (lambda ()
+          (tuned-async-evaluate--flush-pending proc)))))))
+
+(defun tuned-async-evaluate--flush-pending (proc)
+  "Deliver the results held for PROC, oldest first."
+  (let ((timer (process-get proc 'tuned-async-evaluate-delivery-timer)))
+    (when (timerp timer) (cancel-timer timer)))
+  (process-put proc 'tuned-async-evaluate-delivery-timer nil)
+  (let ((pending (nreverse
+                  (process-get proc 'tuned-async-evaluate-pending-results))))
+    (process-put proc 'tuned-async-evaluate-pending-results nil)
+    (dolist (entry pending)
+      (tuned-async-evaluate--deliver proc (car entry) (cdr entry)))))
+
 (defun tuned-async-evaluate--handle-line (proc line)
-  "Parse LINE from PROC and deliver any result it carries."
-  (when (string-prefix-p tuned-async-evaluate-result-marker line)
+  "Parse LINE from PROC and hold any result it carries."
+  (when (string-prefix-p (tuned-async-evaluate--marker proc) line)
     (cond
      ((> (string-bytes line) tuned-async-evaluate--max-result-bytes)
-      (when-let* ((id (tuned-async-evaluate--line-id line)))
-        (tuned-async-evaluate--deliver
+      (when-let* ((id (tuned-async-evaluate--line-id proc line)))
+        (tuned-async-evaluate--queue-result
          proc id
          (list :error
                (format "result line too long (%d bytes)"
                        (string-bytes line))))))
      (t
-      (let* ((rest (substring line
-                              (length tuned-async-evaluate-result-marker)))
+      (let* ((marker (tuned-async-evaluate--marker proc))
+             (rest (substring line (length marker)))
              (space (string-match " " rest)))
         (when space
           (let* ((read-eval nil)
@@ -272,7 +321,7 @@ delivered last, which is the one a worker callback is handling."
                         (list :error
                               (format "unreadable result %s: %s"
                                       text (error-message-string err)))))))
-                (tuned-async-evaluate--deliver proc id result))))))))))
+                (tuned-async-evaluate--queue-result proc id result))))))))))
 
 (defun tuned-async-evaluate--output (proc chunk)
   "Split CHUNK into lines and hand each complete line to PROC's parser."
@@ -284,9 +333,9 @@ delivered last, which is the one a worker callback is handling."
         (tuned-async-evaluate--handle-line proc line)))
     ;; Do not grow without bound when a line never ends.
     (when (> (string-bytes text) tuned-async-evaluate--max-result-bytes)
-      (when (string-prefix-p tuned-async-evaluate-result-marker text)
-        (when-let* ((id (tuned-async-evaluate--line-id text)))
-          (tuned-async-evaluate--deliver
+      (when (string-prefix-p (tuned-async-evaluate--marker proc) text)
+        (when-let* ((id (tuned-async-evaluate--line-id proc text)))
+          (tuned-async-evaluate--queue-result
            proc id
            (list :error
                  (format "result line too long (over %d bytes)"
@@ -306,8 +355,9 @@ delivered last, which is the one a worker callback is handling."
     (_ (format "exit code %s" (tuned-async-exit-code proc)))))
 
 (defun tuned-async-evaluate--finish (proc)
-  "Fail requests that PROC left unanswered when it ended."
+  "Deliver held results, then fail requests PROC left unanswered."
   (process-put proc 'tuned-async-evaluate-line "")
+  (tuned-async-evaluate--flush-pending proc)
   (let ((kind (process-get proc 'tuned-async-evaluate-kind))
         (reason (tuned-async-evaluate--exit-reason proc))
         (pending (copy-sequence
@@ -323,15 +373,19 @@ delivered last, which is the one a worker callback is handling."
                  (format "no result; the child ended: %s" reason)))))))
   (process-put proc 'tuned-async-evaluate-requests nil))
 
-(defun tuned-async-evaluate--init (proc kind directories)
-  "Prepare PROC, a child of KIND, to serve requests.
+(defun tuned-async-evaluate--init (proc kind directories nonce)
+  "Prepare PROC, a child of KIND with NONCE, to serve requests.
 DIRECTORIES is prepended to every request's load-path."
   (tuned-async-evaluate--mark-buffer proc)
   (process-put proc 'tuned-async-evaluate-kind kind)
+  (process-put proc 'tuned-async-evaluate-nonce nonce)
+  (process-put proc 'tuned-async-evaluate-defer (eq kind 'evaluate))
   (process-put proc 'tuned-async-evaluate-load-path directories)
   (process-put proc 'tuned-async-evaluate-requests nil)
   (process-put proc 'tuned-async-evaluate-results nil)
   (process-put proc 'tuned-async-evaluate-last-result nil)
+  (process-put proc 'tuned-async-evaluate-pending-results nil)
+  (process-put proc 'tuned-async-evaluate-delivery-timer nil)
   (process-put proc 'tuned-async-evaluate-line "")
   (process-put proc 'tuned-async-evaluate-next-id 0)
   (tuned-async-on-output proc #'tuned-async-evaluate--output)
@@ -351,12 +405,14 @@ given, is called once with the process; read the result with
 `tuned-async-evaluate-result'.  The output buffer is *async-buffer
 <pid>* and stays after the child ends."
   (tuned-async-evaluate--prune-buffers)
-  (let ((proc (tuned-async-start
-               (tuned-async-evaluate--command (plist-get args :init-directory))
-               :keep-input t
-               :buffer-name "*async-buffer %d*"
-               :name "tuned-async-evaluate")))
-    (tuned-async-evaluate--init proc 'evaluate (plist-get args :load-path))
+  (let* ((nonce (tuned-async-evaluate--make-nonce))
+         (proc (tuned-async-start
+                (tuned-async-evaluate--command
+                 nonce (plist-get args :init-directory))
+                :keep-input t
+                :buffer-name "*async-buffer %d*"
+                :name "tuned-async-evaluate")))
+    (tuned-async-evaluate--init proc 'evaluate (plist-get args :load-path) nonce)
     (when callback
       (tuned-async-evaluate--register proc 0 callback))
     (tuned-async-evaluate--request proc 0 form)
@@ -375,13 +431,14 @@ apply to the worker like any other `tuned-async-start' task."
   (tuned-async-evaluate--prune-buffers)
   (let ((default-directory (or (plist-get args :directory)
                                default-directory)))
-    (let ((proc (tuned-async-start
-                 (tuned-async-evaluate--command)
-                 :keep-input t
-                 :buffer-name "*async-buffer %d*"
-                 :coding (plist-get args :coding)
-                 :name (or (plist-get args :name) "tuned-async-worker"))))
-      (tuned-async-evaluate--init proc 'worker (plist-get args :load-path))
+    (let* ((nonce (tuned-async-evaluate--make-nonce))
+           (proc (tuned-async-start
+                  (tuned-async-evaluate--command nonce)
+                  :keep-input t
+                  :buffer-name "*async-buffer %d*"
+                  :coding (plist-get args :coding)
+                  :name (or (plist-get args :name) "tuned-async-worker"))))
+      (tuned-async-evaluate--init proc 'worker (plist-get args :load-path) nonce)
       proc)))
 
 (defun tuned-async-worker-eval (worker form &optional callback)

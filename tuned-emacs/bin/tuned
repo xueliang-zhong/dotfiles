@@ -7,7 +7,8 @@
 #   bash tuned-emacs/bin/tuned install
 #   bash tuned-emacs/bin/tuned sync
 #   bash tuned-emacs/bin/tuned doctor
-#   bash tuned-emacs/bin/tuned test [NAME]
+#   bash tuned-emacs/bin/tuned test [NAME] [--stress|--fault|--deep|--all]
+#   bash tuned-emacs/bin/tuned bench async
 #   bash tuned-emacs/bin/tuned upgrade
 #   bash tuned-emacs/bin/tuned run [EMACS-ARGS...]
 #   bash tuned-emacs/bin/tuned default|restore-spacemacs
@@ -371,20 +372,23 @@ start_test_run() {
 }
 
 run_module_suite() {
-    local suite=$1
+    local suite=$1 selector=${2:-t}
     # Activate the profile's installed packages, so a module suite can require
     # the packages it integrates with (consult, evil, which-key).  State that a
     # module writes under `user-emacs-directory' goes to the throwaway profile.
     "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/lisp" \
+        -L "$DOTFILES/tuned-emacs/tests" \
         --eval '(setq load-prefer-newer t)' \
         --eval "(setq package-user-dir (expand-file-name (format \"elpa-%d.%d\" emacs-major-version emacs-minor-version) \"$PROFILE_DIR\"))" \
         --eval "(setq user-emacs-directory (file-name-as-directory \"$(winpath "$TEST_PROFILE")\"))" \
         --eval '(package-activate-all)' \
+        -l "$DOTFILES/tuned-emacs/tests/tuned-test-fixture.el" \
         -l "$suite" \
-        -f ert-run-tests-batch-and-exit
+        --eval "(ert-run-tests-batch-and-exit '$selector)"
 }
 
 run_smoke_suite() {
+    local selector=${1:-t}
     # Profile-level checks: keymaps, hooks and line counts.  The suite tests the
     # author's configuration in configs/, which a normal start does not load.
     # Test the source, never a stale .elc left beside it by an old batch run.
@@ -395,36 +399,78 @@ run_smoke_suite() {
                   (load \"$DOTFILES/tuned-emacs/configs/xueliang-packages.el\" nil t) \
                   (load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t))" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
-        -f ert-run-tests-batch-and-exit
+        --eval "(ert-run-tests-batch-and-exit '$selector)"
 }
+
+# The quick tier skips the stress, fault and deep tags.  The CI and nightly
+# tiers ask for them explicitly:
+#
+#   tuned test --stress     long-running scale tests
+#   tuned test --fault      fault injection
+#   tuned test --deep       nightly volumes
+#   tuned test --all        everything
+QUICK_SELECTOR='(not (or (tag :stress) (tag :fault) (tag :deep)))'
 
 cmd_test() {
     require_emacs
     require_profile
     start_test_run
-    local name=${1:-}
+    local name=
+    local selector=$QUICK_SELECTOR
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+            --stress) selector='(tag :stress)' ;;
+            --fault) selector='(tag :fault)' ;;
+            --deep) selector='(tag :deep)' ;;
+            --all) selector='t' ;;
+            *) name=$1 ;;
+        esac
+        shift
+    done
     # A failing suite must not hide the rest.  Run every requested suite,
     # remember that one failed, and exit non-zero once they have all run.
     local failed=0
     if [ -n "$name" ]; then
         if [ "$name" = smoke ]; then
-            run_smoke_suite || failed=1
+            run_smoke_suite "$selector" || failed=1
         else
             local base=${name#tuned-}
             local suite="$DOTFILES/tuned-emacs/tests/tuned-$base-tests.el"
             [ -r "$suite" ] || die "no test suite: $suite"
-            run_module_suite "$suite" || failed=1
+            run_module_suite "$suite" "$selector" || failed=1
         fi
         return "$failed"
     fi
     # Every suite, with the profile-level checks first.  The module glob means
     # a new suite needs no change here.
-    run_smoke_suite || failed=1
+    run_smoke_suite "$selector" || failed=1
     local suite
     for suite in "$DOTFILES"/tuned-emacs/tests/tuned-*-tests.el; do
-        run_module_suite "$suite" || failed=1
+        run_module_suite "$suite" "$selector" || failed=1
     done
     return "$failed"
+}
+
+# L6 performance budgets.  `tuned bench async' writes
+# tuned-emacs/reports/async-bench.json and exits non-zero when a budget is
+# broken.
+cmd_bench() {
+    require_emacs
+    local kind=${1:-}
+    case $kind in
+        async)
+            TUNED_BENCH_OUTPUT="$DOTFILES/tuned-emacs/reports/async-bench.json" \
+                "$EMACS" --batch -Q \
+                -L "$DOTFILES/tuned-emacs/lisp" \
+                -L "$DOTFILES/tuned-emacs/tests" \
+                --eval '(setq load-prefer-newer t)' \
+                -l "$DOTFILES/tuned-emacs/tests/tuned-async-bench.el" \
+                --eval '(tuned-async-bench-write)'
+            ;;
+        *)
+            die "usage: $0 bench async"
+            ;;
+    esac
 }
 
 # Byte-compile our own Lisp so it does not run interpreted.
@@ -946,7 +992,10 @@ install:
   sync                   install packages, autoloads, byte-compile, trampolines,
                          check packages.lock
   doctor                 explain what is wrong on this machine
-  test [NAME]            run every ERT suite, or tests/tuned-NAME-tests.el
+  test [NAME] [--stress|--fault|--deep|--all]
+                         run every ERT suite, or tests/tuned-NAME-tests.el;
+                         the quick tier skips tagged stress/fault/deep tests
+  bench async            run the L6 async benchmarks and check their budgets
   upgrade                snapshot packages, pull the dotfiles, move Crafted to
                          the new pin, sync, relock
   relock                 accept the installed package versions in packages.lock
@@ -977,6 +1026,7 @@ case "${1:-}" in
     sync) shift; cmd_sync "$@" ;;
     doctor) shift; cmd_doctor "$@" ;;
     test) shift; cmd_test "$@" ;;
+    bench) shift; cmd_bench "$@" ;;
     upgrade) shift; cmd_upgrade "$@" ;;
     relock) shift; cmd_write_packages_lock "$@" ;;
     snapshot) shift; cmd_snapshot "$@" ;;

@@ -232,12 +232,12 @@ once the process has gone, since a stopped pull may have changed files."
          (running (tuned-async-queue-running key)))
     (when running
       (let ((waiting (tuned-async-queue-length key)))
-        (when all
-          ;; Keep the running job in the table so that its end drains the
-          ;; queue, which refreshes the status and ends the loader.
-          (let ((entry (assoc key tuned-async--queue-table)))
-            (setf (nth 1 entry) nil)))
-        (tuned-async-interrupt running)
+        (if all
+            ;; The polite clear drops the waiting jobs and stops the
+            ;; running one; its ON-DRAIN refreshes the status once the
+            ;; process has gone.
+            (tuned-async-queue-clear key t)
+          (tuned-async-interrupt running))
         (message "Git operation cancelled%s"
                  (cond ((zerop waiting) "")
                        (all (format "; dropped %d waiting" waiting))

@@ -59,6 +59,29 @@ It is the code of coreutils `timeout', so callers can treat both alike.")
 RUNNING is nil when idle, a process when that process can be aborted,
 or t while a job that did not return a process runs.")
 
+(defvar tuned-async--queue-stopping nil
+  "Alist of (KEY . PROCESS) for queues whose running job is stopping.
+A polite clear removes the queue entry at once, but the queue stays
+busy until the process has gone and ON-DRAIN has run.")
+
+(defconst tuned-async--stdin-chunk-size 65536
+  "Largest piece of :stdin written to a child in one event-loop turn.")
+
+(defvar tuned-async--reaper-timer nil
+  "The one timer that finishes tasks whose sentinel was lost.")
+
+(defvar tuned-async--finish-active nil
+  "Non-nil while an end flow runs; nested requests are queued.")
+
+(defvar tuned-async--finish-pending nil
+  "Tasks whose end flow was requested while another one was running.")
+
+(defvar tuned-async--queue-active nil
+  "Hash table of queue keys whose start loop is on the stack.")
+
+(defvar tuned-async--queue-resume nil
+  "Hash table of queue keys that asked the active loop for another pass.")
+
 ;;; ---- Layer 0: core primitives ----
 ;;
 ;; A task is a process.  `tuned-async-start' is the only place that calls
@@ -133,52 +156,106 @@ KIND names the handler list in the error message."
   (dolist (fn (process-get proc 'tuned-async-on-output))
     (tuned-async--call-handler proc 'on-output fn chunk)))
 
+(defun tuned-async--finish-one (proc)
+  "Run PROC's end flow once.  The caller has checked that it has not run."
+  (process-put proc 'tuned-async-finished t)
+  (tuned-async--stop-timeout-timer proc)
+  ;; The process has exited, but data may still be in the pipe.  The
+  ;; integer JUST-THIS-ONE means: do not run timers either, so another
+  ;; task's reaper cannot start an end flow inside this one.
+  (when (tuned-async-buffer proc)
+    (while (accept-process-output proc 0 nil 1)))
+  (let ((status (process-get proc 'tuned-async-status)))
+    (unless (memq status '(cancelled timeout))
+      (process-put proc 'tuned-async-status 'done)))
+  (process-put proc 'tuned-async-output
+               (let ((buffer (process-buffer proc)))
+                 (if (buffer-live-p buffer)
+                     (with-current-buffer buffer (buffer-string))
+                   "")))
+  ;; An owner that is gone means the task was abandoned.
+  (let ((owner (process-get proc 'tuned-async-owner)))
+    (when (and owner (not (buffer-live-p owner)))
+      (process-put proc 'tuned-async-status 'cancelled)))
+  (when (memq (tuned-async-status proc) '(done timeout))
+    (dolist (fn (process-get proc 'tuned-async-on-exit))
+      (tuned-async--call-handler proc 'on-exit fn)))
+  (dolist (fn (process-get proc 'tuned-async-finally))
+    (tuned-async--call-handler proc 'finally fn))
+  (unless (process-get proc 'tuned-async-keep-buffer)
+    (let ((buffer (process-buffer proc)))
+      (when (buffer-live-p buffer) (kill-buffer buffer))))
+  (tuned-async--maybe-stop-reaper))
+
 (defun tuned-async--finish (proc)
   "Run PROC's end flow, exactly once.
-Read the pipe dry, settle the status, save the output, run the
-on-exit and finally handlers, then dispose of the buffer."
-  (unless (process-get proc 'tuned-async-finished)
-    (process-put proc 'tuned-async-finished t)
-    (tuned-async--stop-timeout-timer proc)
-    ;; The process has exited, but data may still be in the pipe.
-    (when (tuned-async-buffer proc)
-      (while (accept-process-output proc 0 nil t)))
-    (let ((status (process-get proc 'tuned-async-status)))
-      (unless (memq status '(cancelled timeout))
-        (process-put proc 'tuned-async-status 'done)))
-    (process-put proc 'tuned-async-output
-                 (let ((buffer (process-buffer proc)))
-                   (if (buffer-live-p buffer)
-                       (with-current-buffer buffer (buffer-string))
-                     "")))
-    ;; An owner that is gone means the task was abandoned.
-    (let ((owner (process-get proc 'tuned-async-owner)))
-      (when (and owner (not (buffer-live-p owner)))
-        (process-put proc 'tuned-async-status 'cancelled)))
-    (when (memq (tuned-async-status proc) '(done timeout))
-      (dolist (fn (process-get proc 'tuned-async-on-exit))
-        (tuned-async--call-handler proc 'on-exit fn)))
-    (dolist (fn (process-get proc 'tuned-async-finally))
-      (tuned-async--call-handler proc 'finally fn))
-    (unless (process-get proc 'tuned-async-keep-buffer)
-      (let ((buffer (process-buffer proc)))
-        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+A request made while another task's end flow is running is queued and
+run by the outer one in a loop, so the Lisp stack stays constant."
+  (cond
+   ((process-get proc 'tuned-async-finished) nil)
+   (tuned-async--finish-active
+    (unless (memq proc tuned-async--finish-pending)
+      (setq tuned-async--finish-pending
+            (append tuned-async--finish-pending (list proc)))))
+   (t
+    (let ((tuned-async--finish-active t)
+          (tuned-async--finish-pending nil))
+      (tuned-async--finish-one proc)
+      (while tuned-async--finish-pending
+        (let ((next (pop tuned-async--finish-pending)))
+          (unless (process-get next 'tuned-async-finished)
+            (tuned-async--finish-one next))))))))
 
 (defun tuned-async--exit-sentinel (proc _event)
   "Finish PROC after it has exited."
   (unless (process-live-p proc)
     (tuned-async--finish proc)))
 
+(defun tuned-async--start-reaper ()
+  "Start the one shared reaper timer, if it is not running."
+  (unless (timerp tuned-async--reaper-timer)
+    (setq tuned-async--reaper-timer
+          (run-with-timer tuned-async-reap-interval
+                          tuned-async-reap-interval
+                          #'tuned-async--reap-all))))
+
+(defun tuned-async--maybe-stop-reaper ()
+  "Stop the shared reaper when no task is live."
+  (unless (seq-some (lambda (proc)
+                      (eq (process-get proc 'tuned-async-status) 'running))
+                    (process-list))
+    (when (timerp tuned-async--reaper-timer)
+      (cancel-timer tuned-async--reaper-timer)
+      (setq tuned-async--reaper-timer nil))))
+
+(defun tuned-async--reap-all ()
+  "Finish every task whose sentinel was lost."
+  (condition-case err
+      (progn
+        (dolist (proc (process-list))
+          (when (and (eq (process-get proc 'tuned-async-status) 'running)
+                     (not (process-live-p proc)))
+            (tuned-async--reap-task proc)))
+        (tuned-async--maybe-stop-reaper))
+    (error
+     (message "tuned-async: reaper failed: %s" (error-message-string err))
+     (tuned-async--start-reaper))))
+
 (defun tuned-async--reap-task (proc)
   "Finish PROC if its sentinel never ran, reading the pipe first."
-  (cond
-   ((process-get proc 'tuned-async-finished) nil)
-   ((process-live-p proc)
-    (run-with-timer tuned-async-reap-interval nil #'tuned-async--reap-task proc))
-   (t
-    (while (and (not (process-get proc 'tuned-async-finished))
-                (accept-process-output proc 0 nil t)))
-    (tuned-async--finish proc))))
+  (condition-case err
+      (cond
+       ((process-get proc 'tuned-async-finished) nil)
+       ((process-live-p proc) nil)
+       (t
+        (while (and (not (process-get proc 'tuned-async-finished))
+                    (accept-process-output proc 0 nil 1)))
+        (tuned-async--finish proc)))
+    (error
+     (message "tuned-async: reaper of %s failed: %s"
+              (process-name proc) (error-message-string err))
+     (unless (process-get proc 'tuned-async-finished)
+       (run-at-time tuned-async-reap-interval nil #'tuned-async--reap-task proc)))))
 
 (defun tuned-async-start (command &rest args)
   "Start COMMAND as a new task and return its process.
@@ -223,12 +300,48 @@ command that reads it such as `git apply' can finish."
     (process-put proc 'tuned-async-on-output nil)
     (process-put proc 'tuned-async-on-exit nil)
     (process-put proc 'tuned-async-finally nil)
-    (run-with-timer tuned-async-reap-interval nil #'tuned-async--reap-task proc)
-    (when-let* ((stdin (plist-get args :stdin)))
-      (process-send-string proc stdin))
-    (unless (plist-get args :keep-input)
-      (ignore-errors (process-send-eof proc)))
+    (process-put proc 'tuned-async-stdin-keep (and (plist-get args :keep-input) t))
+    (tuned-async--start-reaper)
+    (let ((stdin (plist-get args :stdin)))
+      (cond
+       (stdin
+        ;; Write from the event loop: `process-send-string' blocks until
+        ;; the whole string is written, and a big patch must not freeze
+        ;; the UI.  The call returns at once; the pump closes input after
+        ;; the last chunk unless :keep-input is set.
+        (process-put proc 'tuned-async-stdin-pending stdin)
+        (run-at-time 0 nil #'tuned-async--pump-stdin proc))
+       ((not (plist-get args :keep-input))
+        (ignore-errors (process-send-eof proc)))))
     proc))
+
+(defun tuned-async--pump-stdin (proc)
+  "Write one chunk of PROC's pending :stdin, then schedule the next."
+  (when (process-live-p proc)
+    (let ((pending (process-get proc 'tuned-async-stdin-pending)))
+      (if (and pending (> (length pending) 0))
+          (let* ((end (min (length pending) tuned-async--stdin-chunk-size))
+                 (chunk (substring pending 0 end)))
+            (condition-case err
+                (process-send-string proc chunk)
+              (error
+               ;; The child closed its input before reading everything.
+               ;; That is not a start failure: the exit code tells the
+               ;; caller what happened.
+               (when tuned-async-debug-on-error
+                 (message "tuned-async: stdin write failed: %s"
+                          (error-message-string err)))
+               (setq pending nil)
+               (process-put proc 'tuned-async-stdin-pending nil)
+               (unless (process-get proc 'tuned-async-stdin-keep)
+                 (ignore-errors (process-send-eof proc)))))
+            (when pending
+              (process-put proc 'tuned-async-stdin-pending
+                           (substring pending end))
+              (run-at-time 0 nil #'tuned-async--pump-stdin proc)))
+        (process-put proc 'tuned-async-stdin-pending nil)
+        (unless (process-get proc 'tuned-async-stdin-keep)
+          (ignore-errors (process-send-eof proc)))))))
 
 (defun tuned-async--register (proc property fn)
   "Append FN to PROC's handler list PROPERTY and return PROC."
@@ -457,47 +570,95 @@ starts.  Jobs with no OWNER are never dropped this way."
     (tuned-async--queue-start key)
     key))
 
+(defun tuned-async--queue-active-p (key)
+  "Return non-nil while KEY's start loop is on the stack."
+  (and (hash-table-p tuned-async--queue-active)
+       (gethash key tuned-async--queue-active)))
+
+(defun tuned-async--queue-request-start (key)
+  "Run KEY's queue, or ask its active loop for another pass."
+  (unless (hash-table-p tuned-async--queue-resume)
+    (setq tuned-async--queue-resume (make-hash-table :test #'equal)))
+  (if (tuned-async--queue-active-p key)
+      (puthash key t tuned-async--queue-resume)
+    (tuned-async--queue-start key)))
+
+(defun tuned-async--run-drain (fn)
+  "Call drain handler FN, containing its errors."
+  (when fn
+    (condition-case err
+        (funcall fn)
+      (error
+       (message "tuned-async: drain handler failed: %s"
+                (error-message-string err))))))
+
 (defun tuned-async--queue-start (key)
-  "Start KEY's next job, or drain the queue when it is empty."
-  (let ((entry (assoc key tuned-async--queue-table)))
-    (when (and entry (not (nth 3 entry)))
-      (let ((cell (pop (nth 1 entry))))
-        (if (null cell)
-            (progn
-              (setq tuned-async--queue-table
-                    (assoc-delete-all key tuned-async--queue-table))
-              ;; A drain handler is user code too; a broken one must not
-              ;; escape into a process sentinel or leave the caller confused.
-              (when (nth 2 entry)
-                (condition-case err
-                    (funcall (nth 2 entry))
-                  (error
-                   (message "tuned-async: drain handler failed: %s"
-                            (error-message-string err))))))
-          (let ((done-called nil))
-            (setf (nth 3 entry) t)
-            (let ((proc (condition-case err
-                            (funcall
-                             (car cell)
-                             (lambda ()
-                               (unless done-called
-                                 (setq done-called t)
-                                 (setf (nth 3 entry) nil)
-                                 (tuned-async--queue-start key))))
-                          (error
-                           ;; A job is user code.  Keep the queue alive: report
-                           ;; the error and let the next job run.  If the job
-                           ;; already called DONE, the queue has advanced.
-                           (message "tuned-async: queue job failed: %s"
-                                    (error-message-string err))
-                           (unless done-called
-                             (setf (nth 3 entry) nil)
-                             (tuned-async--queue-start key))
-                           nil))))
-              ;; A job that starts a process should return it, so that
-              ;; clearing the queue can abort the running job.
-              (when (and (processp proc) (not done-called))
-                (setf (nth 3 entry) proc)))))))))
+  "Start KEY's next job, or drain the queue when it is empty.
+This is a loop, not recursion: a job that calls DONE in the same call
+stack only asks the loop for another pass, so stack depth does not grow
+with the number of jobs."
+  (if (tuned-async--queue-active-p key)
+      (puthash key t tuned-async--queue-resume)
+    (unless (hash-table-p tuned-async--queue-active)
+      (setq tuned-async--queue-active (make-hash-table :test #'equal)))
+    (unless (hash-table-p tuned-async--queue-resume)
+      (setq tuned-async--queue-resume (make-hash-table :test #'equal)))
+    (puthash key t tuned-async--queue-active)
+    (unwind-protect
+        (let ((again t))
+          (while again
+            (setq again nil)
+            (remhash key tuned-async--queue-resume)
+            (let ((entry (assoc key tuned-async--queue-table)))
+              (cond
+               ((null entry) nil)
+               ((nth 3 entry) nil)
+               (t
+                (let ((cell (pop (nth 1 entry))))
+                  (if (null cell)
+                      (progn
+                        (when (eq entry (assoc key tuned-async--queue-table))
+                          (setq tuned-async--queue-table
+                                (assoc-delete-all key tuned-async--queue-table)))
+                        (tuned-async--run-drain (nth 2 entry)))
+                    (setf (nth 3 entry) t)
+                    (let ((done-called nil)
+                          (job-failed nil))
+                      (let ((proc
+                             (condition-case err
+                                 (funcall
+                                  (car cell)
+                                  (lambda ()
+                                    (unless done-called
+                                      (setq done-called t)
+                                      (when (eq entry
+                                                (assoc key
+                                                       tuned-async--queue-table))
+                                        (setf (nth 3 entry) nil))
+                                      (tuned-async--queue-request-start key))))
+                               (error
+                                (message "tuned-async: queue job failed: %s"
+                                         (error-message-string err))
+                                (setq job-failed t)
+                                nil))))
+                        (cond
+                         ((gethash key tuned-async--queue-resume)
+                          (setq again t))
+                         ((and (processp proc) (not done-called))
+                          ;; The job returned a process; clearing the queue
+                          ;; can abort it.
+                          (setf (nth 3 entry) proc))
+                         (job-failed
+                          (when (eq entry (assoc key tuned-async--queue-table))
+                            (setf (nth 3 entry) nil))
+                          (setq again t)))))
+                    )))
+              )) ; cond, entry
+            (when (gethash key tuned-async--queue-resume)
+              (setq again t))) ; while
+        ) ; let again
+      (remhash key tuned-async--queue-active)
+      (remhash key tuned-async--queue-resume))))
 
 (defun tuned-async-job (thunk)
   "Return a job that runs THUNK and finishes when its process does.
@@ -570,10 +731,13 @@ ON-ATTEMPT, when given, is called with each process as it starts."
 (defun tuned-async-queue-busy-p (key &optional buffer)
   "Return non-nil while KEY's queue runs or has jobs waiting.
 KEY may be an explicit queue key, as `tuned-async-enqueue' accepts, or a
-SLOT in BUFFER."
+SLOT in BUFFER.  A polite clear keeps the queue busy until the stopped
+process has gone and ON-DRAIN has run."
   (let ((buffer (or buffer (current-buffer))))
     (or (and (assoc key tuned-async--queue-table) t)
-        (and (assoc (cons buffer key) tuned-async--queue-table) t))))
+        (and (assoc (cons buffer key) tuned-async--queue-table) t)
+        (and (assoc key tuned-async--queue-stopping) t)
+        (and (assoc (cons buffer key) tuned-async--queue-stopping) t))))
 
 (defun tuned-async-queue-running (key)
   "Return the process of KEY's running job, or nil.
@@ -582,14 +746,40 @@ process."
   (let ((running (nth 3 (assoc key tuned-async--queue-table))))
     (and (processp running) running)))
 
-(defun tuned-async-queue-clear (key)
-  "Drop KEY's waiting jobs and abort the running one when known."
+(defun tuned-async-queue-clear (key &optional polite)
+  "Drop KEY's waiting jobs and stop the running one when known.
+ON-DRAIN runs exactly once: now for an aborted or idle queue, and after
+the process has gone when POLITE is non-nil.  A polite clear asks the
+process group to stop with `tuned-async-interrupt' and kills it after
+the grace period.  The queue stays busy until that process has gone."
   (let ((entry (assoc key tuned-async--queue-table)))
     (when entry
-      (setq tuned-async--queue-table
-            (assoc-delete-all key tuned-async--queue-table))
-      (let ((running (nth 3 entry)))
-        (when (processp running) (tuned-async-abort running))))))
+      (let ((drain (nth 2 entry))
+            (running (nth 3 entry)))
+        (setq tuned-async--queue-table
+              (assoc-delete-all key tuned-async--queue-table))
+        (cond
+         ((processp running)
+          (if polite
+              (progn
+                (push (cons key running) tuned-async--queue-stopping)
+                (tuned-async-finally
+                 running
+                 (lambda (_proc)
+                   (tuned-async--run-drain drain)
+                   (setq tuned-async--queue-stopping
+                         (seq-remove
+                          (lambda (cell)
+                            (and (equal (car cell) key)
+                                 (eq (cdr cell) running)))
+                          tuned-async--queue-stopping))))
+                (tuned-async-interrupt running))
+            (tuned-async-abort running)
+            (tuned-async--run-drain drain)))
+         (t
+          ;; No process, or a synchronous job still on the stack.  Its
+          ;; DONE finds no entry, so it cannot drain a second time.
+          (tuned-async--run-drain drain)))))))
 
 ;;; ---- Compatibility layer ----
 ;;
@@ -756,14 +946,23 @@ command, and the queue moves on."
                     (assoc slot tuned-async--queue-table))))
     (length (nth 1 entry))))
 
-(defun tuned-async-clear-queue (slot &optional buffer)
-  "Drop SLOT's waiting jobs in BUFFER and kill the running one.
-SLOT may also be a cons queue KEY, as `tuned-async-enqueue' accepts."
-  (let ((buffer (or buffer (current-buffer))))
-    (tuned-async-queue-clear (tuned-async--queue-key slot buffer))
+(defun tuned-async-clear-queue (slot &optional buffer polite)
+  "Drop SLOT's waiting jobs in BUFFER and stop the running one.
+SLOT may also be a cons queue KEY, as `tuned-async-enqueue' accepts.
+With POLITE, the running process is stopped politely and ON-DRAIN runs
+once it has gone."
+  (let* ((buffer (or buffer (current-buffer)))
+         (key (tuned-async--queue-key slot buffer))
+         (entry (assoc key tuned-async--queue-table))
+         (running (nth 3 entry)))
+    (tuned-async-queue-clear key polite)
     ;; A symbol slot may also have a run that the queue did not start.
     (unless (consp slot)
-      (tuned-async-cancel slot buffer))))
+      (let ((task (cdr (assoc (cons buffer slot) tuned-async--slots))))
+        (when (and task (not (eq task running)))
+          (if polite
+              (tuned-async-interrupt task)
+            (tuned-async-abort task)))))))
 
 
 (provide 'tuned-async)

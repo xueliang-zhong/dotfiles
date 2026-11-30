@@ -79,13 +79,13 @@ Starts the process, sends its output to a buffer, and returns the process. Keywo
 | Keyword | Meaning | Default |
 |---|---|---|
 | `:directory` | Working directory | `default-directory` |
-| `:stdin` | Text to write to standard input | none |
+| `:stdin` | Text to write to standard input, in 64 KB chunks from the event loop | none |
 | `:keep-input` | When non-nil, standard input stays open (the worker needs this) | nil: standard input is closed after `:stdin` is written, so commands that read stdin, such as `git apply`, can finish |
 | `:name` | Process name, also used in perfetto and error messages | `"tuned-async"` |
 | `:buffer-name` | Output buffer name; may contain `%d`, replaced by the pid. When given, the buffer is **kept** after the task ends. | Hidden buffer `" *tuned-async*"`, deleted when the task ends |
 | `:coding` | Process coding system | `utf-8-unix` |
 
-It calls `make-process` (with `:connection-type 'pipe` and `:noquery t`), installs the one filter and sentinel, sets the status to `running`, and starts the reaper (checks every 0.25 s until the task ends).
+It calls `make-process` (with `:connection-type 'pipe` and `:noquery t`), installs the one filter and sentinel, sets the status to `running`, and starts the one shared reaper (checks every 0.25 s while any task is live). A large `:stdin` is not written inside the call: the call returns at once and the event loop feeds it in chunks, so the UI never waits for a big patch. A write that fails because the child closed its input is not a start failure; the child's exit code tells the caller what happened.
 
 ### `(tuned-async-on-output PROC FN)` → PROC
 
@@ -123,7 +123,7 @@ Write to standard input and close it. These only matter for `:keep-input` tasks.
 
 Both the sentinel and the reaper call the same end function. `tuned-async-finished` ensures it runs once. The order is fixed:
 
-1. **Read all output.** The process may have exited while data remains in the pipe, so `accept-process-output` loops until the pipe is empty. The reaper does this too. On Emacs 30.1, a process that exits while another sentinel is running may never get its own sentinel called. Calling back without draining would deliver truncated output.
+1. **Read all output.** The process may have exited while data remains in the pipe, so `accept-process-output` loops until the pipe is empty. The integer `JUST-THIS-ONE` argument makes it process only this pipe and run no timers, so another task's reaper cannot start a second end flow inside this one. The reaper does this too. On Emacs 30.1, a process that exits while another sentinel is running may never get its own sentinel called. Calling back without draining would deliver truncated output.
 2. **Set the final status.** Keep `cancelled` or `timeout` if already set; otherwise set `done`.
 3. **Save the output** by copying the buffer into the `tuned-async-output` property.
 4. **Call the exit handlers** (only for `done` and `timeout`), in registration order. With an owner they run in the owner buffer. If the owner has been killed, the status becomes `cancelled` and the exit handlers are skipped.
@@ -131,6 +131,8 @@ Both the sentinel and the reaper call the same end function. `tuned-async-finish
 6. **Dispose of the buffer.** A hidden buffer without `:buffer-name` is deleted; a named buffer is kept.
 
 Each handler runs inside `condition-case`. A failing handler writes its error to `*Messages*`, with the task name, and the other handlers still run. When `tuned-async-debug-on-error` is non-nil, errors are re-signalled instead; the tests use this.
+
+An end flow requested while another one is running is queued and run by the outer one in a loop. The Lisp stack therefore stays constant when hundreds of tasks end in the same event-loop turn.
 
 **Late registration.** A handler added with `tuned-async-on-exit` or `tuned-async-finally` after the task has ended runs on the next event loop turn (`run-at-time 0`), following the same rules (a cancelled task does not run exit handlers). Composition is therefore order-independent, even when the command exits before `tuned-async-start` returns.
 
@@ -187,7 +189,11 @@ Two helpers:
 | `(tuned-async-job THUNK)` | THUNK returns a process; the process's finally handler calls DONE |
 | `(tuned-async-attempts THUNKS ON-DONE)` | Tries each thunk in turn: the next one runs only if the previous exit code was non-zero. When the last one finishes, it calls ON-DONE and DONE. This is the `:attempts` used by `tuned-async-enqueue`. |
 
-Queries: `(tuned-async-queue-size KEY)`, `(tuned-async-queue-busy-p KEY)`. Clear: `(tuned-async-queue-clear KEY)`, which aborts the job that is running.
+Queries: `(tuned-async-queue-size KEY)`, `(tuned-async-queue-busy-p KEY)`.
+
+Clear: `(tuned-async-queue-clear KEY &optional POLITE)`. It drops the waiting jobs, removes the entry, and calls ON-DRAIN exactly once. The running job is aborted at once, or, with POLITE, stopped with `tuned-async-interrupt`; ON-DRAIN then waits until that process has gone. A polite clear keeps `tuned-async-queue-busy-p` true until the drain has run, so a caller can wait for the status refresh. The aborted job's DONE finds no queue entry and cannot drain a second time. `tuned-async-clear-queue` passes POLITE through.
+
+The start loop is a loop, not recursion: a job that calls DONE synchronously only asks the active loop for another pass, so a queue of any length drains with constant stack.
 
 ## Composition examples
 
@@ -226,12 +232,12 @@ Evaluate and the worker use the **same** child-process loop. Evaluate sends one 
 
 - Start command: `emacs -Q --batch --eval <short bootstrap>`. The form is **not** on the command line. It is sent on standard input. This avoids command-line quoting problems and the Windows limit of 32767 characters.
 - Request: one line `(ID . FORM)`, printed with `prin1`, with `print-escape-newlines`, `print-escape-multibyte` and `print-escape-nonascii` on, and `print-length` and `print-level` nil. The line is pure ASCII, so the child's locale encoding does not matter (this matters most on Windows).
-- Child: `read-from-minibuffer` reads one line (in batch mode, from stdin), `read` parses the request, `(eval FORM t)` runs inside `condition-case`, and the child prints a newline, a marker, the ID and the result: `XL-ASYNC-RESULT <ID> (:ok VALUE)` or `XL-ASYNC-RESULT <ID> (:error MESSAGE)`. A newline is printed first, so the marker starts a line even if the form printed half a line. At end of file the child exits.
-- Parent: `on-output` splits the output into lines, accepts only lines that start with the marker, and passes each result to the callback for its ID. Other output stays in the buffer for a person to read. Results are read with `read-eval` nil. A single line over the limit (8 MB) is an error and is not read.
+- Each child gets a random nonce, passed to the bootstrap on its command line. Child: `read-from-minibuffer` reads one line (in batch mode, from stdin), `read` parses the request, `(eval FORM t)` runs inside `condition-case`, and the child prints a newline, a marker, the nonce, the ID and the result: `XL-ASYNC-RESULT <NONCE> <ID> (:ok VALUE)` or `XL-ASYNC-RESULT <NONCE> <ID> (:error MESSAGE)`. A newline is printed first, so the marker starts a line even if the form printed half a line. At end of file the child exits.
+- Parent: `on-output` splits the output into lines, accepts only lines that start with the full marker including the child's nonce, and hands each result to the callback for its ID. Other output stays in the buffer for a person to read. A line without the nonce, or with the wrong one, is just output: a form cannot forge its own result by printing a marker. The last marker line for an ID wins, so output printed before the real result cannot replace it. Results are read with `read-eval` nil. A single line over the limit (8 MB) is an error and is not read.
 
 ### `(tuned-async-evaluate FORM &optional CALLBACK &rest ARGS)` → process
 
-Evaluates FORM in a clean child Emacs. CALLBACK receives `(:ok VALUE)` or `(:error MESSAGE)`. Output goes to `*async-buffer <pid>*`, which is kept after the task ends.
+Evaluates FORM in a clean child Emacs. CALLBACK is called once with the process; `(tuned-async-evaluate-result PROC)` returns `(:ok VALUE)` or `(:error MESSAGE)`. Output goes to `*async-buffer <pid>*`, which is kept after the task ends.
 
 Composed from layer 0 and 1 primitives:
 
@@ -244,7 +250,7 @@ Composed from layer 0 and 1 primitives:
   (tuned-async-on-exit (lambda (p) (funcall callback (tuned-async-evaluate--result p 0)))))
 ```
 
-If the child exits without a result (it crashed, was killed, or the command was not Emacs), CALLBACK receives `(:error "no result; …")` with the reason.
+If the child exits without a result (it crashed, was killed, or the command was not Emacs), the result is `(:error "no result; …")` with the reason.
 
 ### Worker: a long-lived child Emacs
 
@@ -313,12 +319,22 @@ Perfetto records asynchronous work by advising the entry point. The design moves
 
 - Each child Emacs starts in about 0.13 to 0.18 s (`-Q`, measured in tests). A worker amortises this over many small tasks.
 - Dispatching output to handlers walks a list of handlers, usually 0 to 2 entries.
-- The reaper checks each running task every 0.25 s and stops when the task ends, as before.
+- One shared reaper checks every 0.25 s while any task is live, instead of one timer per task, so idle cost and the burst of simultaneous reapers are gone.
 - At the end, output is copied into a string, so briefly there are two copies (the buffer and the string). This does not matter for Git output sizes.
 
 ## Test plan
 
-Each contract has a test. Layer 0 and 1 tests are in `tests/tuned-async-tests.el`; layer 2 tests are in `tests/tuned-async-evaluate-tests.el`. The compatibility layer is still covered by `smoke-tests.el`.
+Each contract has a test. Layer 0 and 1 tests are in `tests/tuned-async-tests.el`; layer 2 tests are in `tests/tuned-async-evaluate-tests.el`. The compatibility layer is still covered by `smoke-tests.el`. The plan for testing the layer to a product standard is in [tuned-async-testing.md](tuned-async-testing.md); its suites are:
+
+| File | Level |
+|---|---|
+| `tests/tuned-async-tests.el` | L1 contracts, including ON-DRAIN after a clear and attempts after a timeout |
+| `tests/tuned-async-interleaving-tests.el` | L2 every order of one task's racing events |
+| `tests/tuned-async-model-tests.el` | L3 seeded model-based sequences |
+| `tests/tuned-async-stress-tests.el` | L4 scale (tag `:stress`) |
+| `tests/tuned-async-fault-tests.el` | L5 fault injection (tag `:fault`) |
+| `tests/tuned-async-bench.el` | L6 budgets, run by `tuned bench async` |
+| `tests/tuned-test-fixture.el` | L7 leak fixture, loaded by `tuned test` for every suite |
 
 | Contract | Test |
 |---|---|

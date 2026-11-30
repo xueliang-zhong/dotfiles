@@ -8,6 +8,20 @@
   background native compilation no longer appear in `switch-to-buffer`,
   `list-buffers` or the completion lists, while `RET` in `SPC a j` still
   shows them. `tuned-windows` gives the hidden logs the `jobs` role.
+- **The async layer is tested to a product standard, and five defects are
+  fixed.** `doc/tuned-async-testing.md` now has its test kit, scripted child,
+  interleaving and seeded model suites, stress and fault suites, a leak
+  fixture on every `tuned test` suite, and `tuned bench async` with
+  `reports/async-bench.json`. The fixes: the queue drains in a loop, so 2000
+  synchronous jobs no longer overflow the stack; the end flow runs one task
+  at a time with no timers inside it, so 1000 tasks ending together each run
+  their `finally`; `:stdin` is written in chunks from the event loop, so an
+  8 MB patch no longer freezes Emacs and a child that closed its input is not
+  a start error; each child Emacs gets a random result marker nonce, so a
+  form cannot forge its own result; and `tuned-async-queue-clear` calls
+  ON-DRAIN once, with an optional polite mode that waits for the stopped
+  process. `tuned test` skips `:stress`, `:fault` and `:deep` by default;
+  pass `--stress`, `--fault`, `--deep` or `--all` to include them.
 - **Runtime Evil keymaps survive a compile without Evil loaded.** The
   `with-eval-after-load 'evil` forms in `tuned-dired`, `tuned-tagbar`,
   `tuned-git-status` and `tuned-git-commands` used the `evil-define-key`
@@ -16,12 +30,14 @@
   They now use the function `evil-define-key*`, which is safe either way.
   The smoke suite's function-key check also follows the current author
   config (F7 tagbar, F8 imenu or Org today, F11 tagbar).
-- **The home screen's tool links have letter keys.** `a`, `e`, `p` and `t`
+- **The home screen's tool links have letter keys.** `a`, `b`, `c` and `d`
   open Tuned Async Jobs, the Eln-opt native compilation report, the Perfetto
   trace folder and the tuned-emacs source folder; they are shown as `[a]`,
-  `[e]`, `[p]`, `[t]`, like the numbered recent files, and are bound in
+  `[b]`, `[c]`, `[d]`, like the numbered recent files, and are bound in
   Evil's normal and motion states too.  The rows read Async, Eln-opt,
-  Profiling, Tuned Emacs.  See `tuned-home--actions`.
+  Profiling, Tuned Emacs under a `Quick Links:` heading, like the
+  `Recent Files:` one above; `To start:` heads its links the same way.
+  See `tuned-home--actions`.
 - **`M-x tuned-upgrade` updates the distribution without leaving Emacs.** The
   command runs `bin/tuned upgrade` in a child process: snapshot, pull, Crafted
   re-pin, sync and relock.  Its output goes to `*tuned-upgrade*` with a spinner

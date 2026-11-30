@@ -346,6 +346,9 @@ The suites run in `emacs --batch`, without a graphical frame:
 | --- | --- |
 | `tests/smoke-tests.el` | Profile structure, key bindings, startup settings, Org, Magit, Dired, completion, restart, and more |
 | `tests/tuned-async-tests.el`, `tests/tuned-async-compat-tests.el`, `tests/tuned-async-evaluate-tests.el` | Asynchronous process layer, compatibility API and child Emacs |
+| `tests/tuned-async-regression-tests.el`, `tests/tuned-async-interleaving-tests.el`, `tests/tuned-async-model-tests.el` | Defects D1 to D5, every order of one task's events, seeded model sequences |
+| `tests/tuned-async-stress-tests.el`, `tests/tuned-async-fault-tests.el` | Scale (tag `:stress`) and fault injection (tag `:fault`) |
+| `tests/tuned-test-fixture.el` | Leak check around every suite, loaded by `tuned test` |
 | `tests/tuned-spinner-tests.el`, `tests/tuned-consult-spinner-tests.el` | Loader frames and mode-line slot, Consult indicator |
 | `tests/tuned-git-status-tests.el`, `tests/tuned-git-commands-tests.el` | Git status, auto refresh, the write queue, GBlame |
 | `tests/tuned-org-babel-async-tests.el` | `:async yes` Org blocks |
@@ -375,10 +378,14 @@ module needs no script change. `tuned-init-tests` starts a child Emacs
 through the throwaway profile to exercise the real startup path.
 
 `bin/tuned test` runs every suite even when one fails, then exits non-zero,
-so a single failure no longer hides the rest. The smoke suite loads the
-source (`load-prefer-newer`), never a stale `.elc` left beside it.  The
-module suites have been run on Emacs 31.1 (macOS) and Emacs 30.1
-(Linux/aarch64).
+so a single failure no longer hides the rest. The quick tier skips tests
+tagged `:stress`, `:fault` and `:deep`; run them with `tuned test --stress`,
+`--fault`, `--deep` or `--all`. `tuned bench async` records the L6 async
+budgets in `reports/async-bench.json` and fails when one is broken.
+
+The smoke suite loads the source (`load-prefer-newer`), never a stale `.elc`
+left beside it.  The module suites have been run on Emacs 31.1 (macOS) and
+Emacs 30.1 (Linux/aarch64).
 
 ## Common changes
 
@@ -412,6 +419,7 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/tuned-git-write-queue.md](doc/tuned-git-write-queue.md) | One serial Git write queue per repository: Gwrite and Gcommit with pull |
 | [doc/windows.md](doc/windows.md) | Windows setup, platform differences, line endings |
 | [doc/tuned-async.md](doc/tuned-async.md) | The asynchronous process layer |
+| [doc/tuned-async-testing.md](doc/tuned-async-testing.md) | Test plan for the async layer: invariants, interleaving, model-based, stress, fault and performance tests; the five defects it found and fixed |
 | [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md) | Background native compilation: sources, verdicts, the child, reports |
 | [doc/tuned-perf-trace.md](doc/tuned-perf-trace.md) | Chrome JSON timelines of Lisp work |
 | [doc/tuned-perf-trace-prompt.md](doc/tuned-perf-trace-prompt.md) | Prompt for generating trace-based investigations |
