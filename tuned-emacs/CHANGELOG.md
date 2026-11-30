@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A failed native compile now fails its job, and no longer piles up
+  records.** The compile child used to exit 0 while recording per-file
+  failures, so `*Tuned Jobs*` said "0 failures" for a run whose report said
+  `failed`. A run that records a failure now exits non-zero, and `tuned-jobs`
+  lists it as failed and keeps its log. `failed.eld` also keeps one record per
+  source (the pid-lock race can record a file twice) and drops a record once
+  the source changes. A test file of the distribution is no longer a compile
+  candidate at all: its kit is not on the child's `load-path`, so the attempt
+  could only fail.
 - **`init` and `early-init` now run native, like the modules.** The profile
   stubs used `(load ".../init.el")`; an explicit suffix makes `load` read that
   exact file, so the `.elc`/`.eln` beside it were never used and the

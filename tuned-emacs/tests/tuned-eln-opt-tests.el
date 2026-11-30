@@ -19,6 +19,7 @@
 ;; a `let' binding is what `boundp' sees inside tuned-eln-opt.
 (defvar savehist-file)
 (defvar recentf-save-file)
+(defvar tuned-root)
 
 (defmacro tuned-eln-opt-test--with-root (var &rest body)
   "Run BODY with VAR a fresh folder that is the only trusted root.
@@ -201,6 +202,21 @@ The state folder and the facts cache are fresh too."
       ;; The size limit is not a hard skip: a forced compile overrides it.
       (should-not (tuned-eln-opt--hard-skip-p big)))))
 
+(ert-deftest tuned-eln-opt-skips-distribution-test-files ()
+  "A test file needs its kit on `load-path'; the child would always fail.
+Like the size limit, this is not a hard skip: a forced compile still tries."
+  (skip-unless (and (fboundp 'native-comp-available-p) (native-comp-available-p)))
+  (tuned-eln-opt-test--with-root root
+    (let* ((tuned-root root)
+           (test (tuned-eln-opt-test--write
+                  (expand-file-name "tests/kit-test.el" root) ";;; t\n"))
+           (plain (tuned-eln-opt-test--write
+                   (expand-file-name "lisp/plain.el" root) ";;; p\n")))
+      (should (equal (tuned-eln-opt--verdict test)
+                     '(skip . "test file of the distribution")))
+      (should-not (tuned-eln-opt--hard-skip-p test))
+      (should (eq (car (tuned-eln-opt--verdict plain)) 'todo)))))
+
 (ert-deftest tuned-eln-opt-retries-a-failed-file-only-after-it-changes ()
   "A failure is remembered against the file's mtime; editing the file clears it."
   (skip-unless (and (fboundp 'native-comp-available-p) (native-comp-available-p)))
@@ -224,6 +240,55 @@ The state folder and the facts cache are fresh too."
     (should (equal (tuned-eln-opt--failed-entry "/a.el") '(12.0 "earlier run" "?")))
     (should (equal (tuned-eln-opt--failed-entry "/b.el") '(13.0 "boom" "09:30")))
     (should-not (tuned-eln-opt--failed-entry "/c.el"))))
+
+(ert-deftest tuned-eln-opt-saves-one-failed-record-per-source ()
+  "The lock race can record a file twice; only the newest record is kept.
+A record whose source has changed can no longer decide a verdict, so it goes."
+  (tuned-eln-opt-test--with-root root
+    (let* ((src (tuned-eln-opt-test--write
+                 (expand-file-name "failed-twice.el" root) ";;; x\n"))
+           (mtime (tuned-eln-opt--mtime src)))
+      (tuned-eln-opt--save-failed
+       (list (list src mtime "newer" "12:05")
+             (list src mtime "older" "12:00")
+             (list src (+ mtime 5) "stale" "11:00")))
+      (should (equal (tuned-eln-opt--failed)
+                     (list (list src mtime "newer" "12:05"))))
+      (set-file-times src (time-add nil 5))
+      (tuned-eln-opt--save-failed (tuned-eln-opt--failed))
+      (should-not (tuned-eln-opt--failed)))))
+
+(ert-deftest tuned-eln-opt-child-exits-nonzero-after-a-failure ()
+  "A run that recorded a failure fails the job, so jobs cannot report 0."
+  (let (form)
+    (cl-letf (((symbol-function 'tuned-eln-opt--native-available-p) (lambda () t))
+              ((symbol-function 'tuned-async-start)
+               (lambda (command &rest _) (setq form (car (last command))) nil))
+              ((symbol-function 'tuned-jobs-register) #'ignore))
+      (tuned-eln-opt--spawn nil nil))
+    (should (stringp form))
+    (should (string-match-p "tuned-eln-opt--run-failures" form))
+    (should (string-match-p "kill-emacs 1" form))))
+
+(ert-deftest tuned-eln-opt-run-counts-this-runs-failures ()
+  "A file that fails is counted for the child's exit code, not only recorded."
+  (skip-unless (and (fboundp 'native-comp-available-p)
+                    (native-comp-available-p)))
+  (tuned-eln-opt-test--with-root root
+    (let ((src (tuned-eln-opt-test--write
+                (expand-file-name "boom.el" root) ";;; boom\n")))
+      (cl-letf (((symbol-function 'tuned-eln-opt--todo) (lambda (_) (list src)))
+                ((symbol-function 'tuned-eln-opt--lock) (lambda () t))
+                ((symbol-function 'tuned-eln-opt--ensure-elc) #'ignore)
+                ((symbol-function 'native-compile)
+                 (lambda (&rest _) (error "boom")))
+                ((symbol-function 'tuned-eln-opt--prebuild-trampolines)
+                 (lambda () 0))
+                ((symbol-function 'tuned-perf-follow-marker) #'ignore)
+                ((symbol-function 'tuned-perf-follow-finish) #'ignore))
+        (should (= 0 (tuned-eln-opt-run)))
+        (should (= 1 tuned-eln-opt--run-failures))
+        (should (= 1 (length (tuned-eln-opt--failed))))))))
 
 ;;; One child at a time
 

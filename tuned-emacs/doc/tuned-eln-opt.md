@@ -31,10 +31,11 @@ Each source gets one verdict. The first rule that applies decides:
 
 1. Outside the trusted roots: skipped, "outside the trusted roots".
 2. Opted out: skipped, "opts out with `no-native-compile`" (or `no-byte-compile`).
-3. Larger than `tuned-eln-opt-max-source-bytes` (1 MB, uncompressed): skipped, with the size and the limit.
-4. An `.eln` exists and is not older than the source, and for a `.el` the `.elc` is not older than the source and the `.eln` is newer than the `.elc`: "eln already". An `.eln` without its `.elc` is not current: Emacs does not load it. The `.eln` is looked for in the user's eln folder first, then in the folders of `native-comp-eln-load-path`, where Emacs keeps its own preloaded elns (`<version>/preloaded/`). A library that Emacs ships precompiled is therefore not compiled again.
-5. Failed before, and the source has not changed since: "failed at <time>: <reason>".
-6. Otherwise: "to compile".
+3. A test file of the distribution (`tuned-emacs/tests/`): skipped, "test file of the distribution". Its kit is only on the test `load-path`, which the compile child does not have, so native-compiling one can only fail. A forced compile still tries.
+4. Larger than `tuned-eln-opt-max-source-bytes` (1 MB, uncompressed): skipped, with the size and the limit.
+5. An `.eln` exists and is not older than the source, and for a `.el` the `.elc` is not older than the source and the `.eln` is newer than the `.elc`: "eln already". An `.eln` without its `.elc` is not current: Emacs does not load it. The `.eln` is looked for in the user's eln folder first, then in the folders of `native-comp-eln-load-path`, where Emacs keeps its own preloaded elns (`<version>/preloaded/`). A library that Emacs ships precompiled is therefore not compiled again.
+6. Failed before, and the source has not changed since: "failed at <time>: <reason>".
+7. Otherwise: "to compile".
 
 Trusted roots are Emacs's `lisp-directory`, the package folder, the profile folder (`user-emacs-directory`), and `tuned-emacs/` when `tuned-dotfiles` is set. A file counts only when it is a regular file, not a symbolic link, and its true name lies under a root.
 
@@ -48,7 +49,8 @@ A file opts out by setting `no-native-compile` or `no-byte-compile` to `t`. The 
 - Planning caches, per source, the opt-out cookie and the uncompressed size, in `tuned-eln-opt/facts.eld`, keyed by path, modification time and size. A source that has not changed is not opened again. Only the sources asked for in the run are kept in the file.
 - A pid file, `tuned-eln-opt/pid` in the profile, allows one run at a time. A zombie process (exited but not yet reaped) does not count as alive.
 - For each file, in history order: follow the trace marker (see Tracing), make the `.elc` beside an `.el` if it is missing or older (Emacs uses an `.eln` only beside a `.elc` older than it, so a bare `.el` never picks the `.eln` up; `.elc` files are git-ignored), then `native-compile` to the `.eln` path given by `comp-el-to-eln-filename`. The file succeeds when the `.eln` exists afterwards. The `.eln` files of earlier contents of the same file are then deleted: the name is a hash of the path plus a hash of the content, so an edit would otherwise leave the old `.eln` behind.
-- A failure (an error, or no `.eln` written) is recorded with the source, its modification time, the reason and the time. The record is kept in `tuned-eln-opt/failed.eld` until the source changes.
+- A failure (an error, or no `.eln` written) is recorded with the source, its modification time, the reason and the time, and its record is kept in `tuned-eln-opt/failed.eld` until the source changes. Only the newest record of a source is kept: the pid lock's race can let two children work at once, and an edited source drops its old record.
+- A run that recorded a failure exits non-zero, so `tuned-jobs` lists that run as failed and keeps its log instead of reporting a silent success. A file already on the failed list is not retried until it changes, so later runs are not marked failed for it; the report still names it as `failed`.
 - Because the child loads the profile, advice added at load time makes Emacs build the trampolines of advised C primitives in the child, so the main Emacs does not build them on its first use.
 - The child remembers the primitives that were advised in any session in `tuned-eln-opt/advised.eld`. For each remembered primitive that is not advised in the child and has no cached trampoline, it calls `comp-trampoline-compile`, so a feature that advises a primitive after startup does not make the next start compile it on the main thread. A trampoline is named after the primitive alone, so a cached one survives edits to the files that advise it.
 
@@ -95,7 +97,7 @@ While `tuned-perf-trace-start` records in the main Emacs, a child run follows th
 `tuned-eln-opt-scope` is a set of two kinds of choice.
 
 - Where a source comes from: `savehist` (the commands you ran), `minor-modes` (the minor modes that were enabled), `recentf` (the major modes of recent files, and the recent Emacs Lisp files).
-- Where the file lies: `packages` (Emacs's own libraries, installed packages, and the profile folder), or `distro` (`tuned-emacs/`). With `distro`, every Emacs Lisp file of the distro is a candidate, whether or not the history mentions it: `tuned-emacs/*.el` and `tuned-emacs/lisp/*.el`. Files under `configs/`, `tests/`, `bin/` and `install/` are not distro candidates; the user folder (or `configs/` with `TUNED_AUTHOR_CONFIG=1`) is a separate trusted root.
+- Where the file lies: `packages` (Emacs's own libraries, installed packages, and the profile folder), or `distro` (`tuned-emacs/`). With `distro`, every Emacs Lisp file of the distro is a candidate, whether or not the history mentions it: `tuned-emacs/*.el` and `tuned-emacs/lisp/*.el`. Files under `configs/`, `tests/`, `bin/` and `install/` are not distro candidates; the user folder (or `configs/` with `TUNED_AUTHOR_CONFIG=1`) is a separate trusted root. A `tests/` file that still reaches the scope through recentf or a command is skipped by the verdict above: its kit is not on the compile child's `load-path`.
 
 The default is all five, which is what tuned-eln-opt did before the option existed. A source from a kind that is out of scope is not read at all. A source that lies in a location out of scope has no source in the report, and the row says "outside tuned-eln-opt-scope (packages)" or "(distro)". The report prints the scope it used. The explicit commands `tuned-eln-opt-compile` and `tuned-eln-opt-compile-file` ignore the scope.
 

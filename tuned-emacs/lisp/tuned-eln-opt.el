@@ -191,6 +191,18 @@ option."
          (ignore-errors
            (string-prefix-p (file-truename root) (file-truename src))))))
 
+(defun tuned-eln-opt--distro-test-p (src)
+  "Non-nil when SRC is a test file of the distribution.
+Its kit is only on the test `load-path', which the compile child does not
+have, so native-compiling one can only fail.  A forced compile still tries."
+  (let ((root (and (boundp 'tuned-root) tuned-root)))
+    (and root
+         (ignore-errors
+           (string-prefix-p
+            (file-truename (file-name-as-directory
+                            (expand-file-name "tests" root)))
+            (file-truename src))))))
+
 (defun tuned-eln-opt--scoped (label src why)
   "The row (LABEL SOURCE WHY).  A source outside `tuned-eln-opt-scope' is dropped
 from the row, and WHY says which scope it is outside."
@@ -282,10 +294,30 @@ A corrupt or circular state file gives nil instead of breaking the report."
          (seq-filter (lambda (row) (and (consp row) (stringp (car row))))
                      raw))))
 
+(defun tuned-eln-opt--failed-row-current-p (row)
+  "Non-nil when ROW can still decide a verdict: its source is gone or unchanged.
+A source that is gone keeps its record; there is no mtime to compare."
+  (let ((mtime (if (numberp (cdr row)) (cdr row) (nth 1 row)))
+        (attrs (ignore-errors (file-attributes (car row)))))
+    (or (null attrs)
+        (not (numberp mtime))
+        (equal (float-time (file-attribute-modification-time attrs)) mtime))))
+
 (defun tuned-eln-opt--save-failed (list)
-  (make-directory tuned-eln-opt-state-dir t)
-  (with-temp-file (tuned-eln-opt--state "failed.eld")
-    (prin1 `(setq tuned-eln-opt-failed-list ',list) (current-buffer))))
+  "Write LIST with one record per source, newest first.
+An edited source can no longer match a verdict, so its record is dropped.
+Two children can record the same file when the pid lock race lets both work,
+so only the first (newest) record of a source is kept."
+  (let (rows)
+    (dolist (row list)
+      (when (and (consp row) (stringp (car row))
+                 (not (assoc (car row) rows))
+                 (tuned-eln-opt--failed-row-current-p row))
+        (push row rows)))
+    (make-directory tuned-eln-opt-state-dir t)
+    (with-temp-file (tuned-eln-opt--state "failed.eld")
+      (prin1 `(setq tuned-eln-opt-failed-list ',(nreverse rows))
+             (current-buffer)))))
 
 (defun tuned-eln-opt--mtime (file)
   (float-time (file-attribute-modification-time (file-attributes file))))
@@ -465,6 +497,8 @@ is checked first, so a missing file is skipped and never signals an error."
    ((not (tuned-eln-opt--trusted-p src)) (cons 'skip "outside the trusted roots"))
    ((tuned-eln-opt--opted-out-p src)
     (cons 'skip (format "opts out with %s" (tuned-eln-opt--opted-out-p src))))
+   ((tuned-eln-opt--distro-test-p src)
+    (cons 'skip "test file of the distribution"))
    ((> (tuned-eln-opt--source-bytes src) tuned-eln-opt-max-source-bytes)
     (cons 'skip (format "source is %d KB, over the %d KB limit"
                         (/ (tuned-eln-opt--source-bytes src) 1024)
@@ -522,13 +556,20 @@ process's copies over the user's files.  Called first in every child."
         recentf-save-file nil
         kill-emacs-hook nil))
 
+(defvar tuned-eln-opt--run-failures 0
+  "Files that failed in the last `tuned-eln-opt-run' in this process.
+The child exits non-zero when it is above zero, so `tuned-jobs' lists the
+run as failed and keeps its log instead of reporting a silent success.")
+
 (defun tuned-eln-opt-run (&optional files force)
   "In the child: compile the todo list one file at a time; record failures.
 With FILES, compile those instead of the history; with FORCE, do not skip
 the files on the failed list.  Returns the number of files compiled.
+Sets `tuned-eln-opt--run-failures' to the number of files that failed.
 While the main Emacs records with `tuned-perf-trace-start', the run is
 recorded too: it follows the marker between files (see
 `tuned-perf-follow-marker'), and each file is a span."
+  (setq tuned-eln-opt--run-failures 0)
   (catch 'tuned-eln-opt-unavailable
     (unless (tuned-eln-opt--native-available-p)
       (message "tuned-eln-opt: native compilation is not available")
@@ -565,18 +606,20 @@ recorded too: it follows the marker between files (see
                           (progn (tuned-eln-opt--remove-stale src) (cl-incf done))
                         (push (list src (tuned-eln-opt--mtime src) "no .eln was written"
                                     (format-time-string "%Y-%m-%d %H:%M"))
-                              failed)))
+                              failed)
+                        (cl-incf tuned-eln-opt--run-failures)))
                   (error
                    (let ((reason (error-message-string err)))
                      (message "tuned-eln-opt: %s failed: %s" src reason)
                      (push (list src (tuned-eln-opt--mtime src) reason
                                  (format-time-string "%Y-%m-%d %H:%M"))
-                           failed))))))
+                           failed)
+                     (cl-incf tuned-eln-opt--run-failures))))))
             (tuned-eln-opt--save-failed failed)
             (tuned-eln-opt--facts-save)
             (let ((trampolines (tuned-eln-opt--prebuild-trampolines)))
               (message "tuned-eln-opt: %d compiled, %d todo, %d failed, %d trampolines"
-                       done (length todo) (length failed) trampolines))
+                       done (length todo) tuned-eln-opt--run-failures trampolines))
             done)))
       (tuned-perf-follow-finish)
       (tuned-eln-opt--unlock)))))
@@ -1041,7 +1084,7 @@ Do nothing when this Emacs cannot native-compile."
         nil)
     (let* ((proc (tuned-async-start
                   (tuned-eln-opt--child-args
-                   "--eval" (format "(progn (require 'tuned-eln-opt) (tuned-eln-opt--quiet-child) (tuned-eln-opt-run '%S %s))"
+                   "--eval" (format "(progn (require 'tuned-eln-opt) (tuned-eln-opt--quiet-child) (tuned-eln-opt-run '%S %s) (when (> tuned-eln-opt--run-failures 0) (kill-emacs 1)))"
                                     files (if force "t" "nil")))
                   :name "tuned-eln-opt")))
       (tuned-jobs-register
