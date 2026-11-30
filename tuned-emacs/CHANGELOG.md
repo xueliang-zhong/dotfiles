@@ -24,6 +24,9 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **Git paths with spaces, a leading dash, non-ASCII, glob characters and
+  a newline are staged exactly.** G4 now has a test that runs the real
+  queue and checks the raw `git status --porcelain -z` output.
 - **Git fault rows and the ELN pid race are covered.** An existing
   `index.lock` and a failing `pre-commit` hook now have `:fault` tests that
   prove the write fails truthfully and HEAD does not move; the ELN pid lock
