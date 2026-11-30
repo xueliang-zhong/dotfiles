@@ -107,3 +107,31 @@
                      20))
             (should (tuned-system-eval handle `(and (get-file-buffer ,file) t)))))
       (delete-file file))))
+
+(ert-deftest tuned-system-j5-dired-lists-and-previews ()
+  "A daemon Dired lists a folder and renders a preview buffer."
+  :tags '(:system)
+  (let* ((directory (make-temp-file "tuned-j5-" t))
+         (buffer nil))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "a.txt" directory) (insert "hello\n"))
+          (with-temp-file (expand-file-name "bin.dat" directory)
+            (set-buffer-multibyte nil)
+            (insert (make-string 64 0)))
+          (make-directory (expand-file-name "sub" directory))
+          (tuned-system-with-emacs (handle)
+            (setq buffer (tuned-system-eval
+                          handle `(buffer-name (tuned-dired-noselect ,directory))))
+            (should (tuned-system-wait-until
+                     handle `(with-current-buffer ,buffer buffer-read-only) 15))
+            (should (tuned-system-eval
+                     handle `(with-current-buffer ,buffer
+                               (and (string-match-p "a.txt" (buffer-string))
+                                    (string-match-p "bin.dat" (buffer-string))))))
+            (tuned-system-eval handle '(progn (tuned-dired-preview--show "hello") nil))
+            (should (tuned-system-eval
+                     handle '(with-current-buffer tuned-dired-preview-buffer-name
+                               (string-match-p "hello" (buffer-string)))))))
+      (when (and buffer (get-buffer buffer)) (kill-buffer buffer))
+      (delete-directory directory t))))
