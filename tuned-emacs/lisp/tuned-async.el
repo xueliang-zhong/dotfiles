@@ -287,6 +287,9 @@ command that reads it such as `git apply' can finish."
                 :buffer nil
                 :command command
                 :connection-type 'pipe
+                ;; Its own process group: `tuned-async-interrupt' signals the
+                ;; group, and that must never reach Emacs itself.
+                :pgroup t
                 :noquery t
                 :coding (or (plist-get args :coding) 'utf-8-unix)
                 :filter #'tuned-async--output-filter

@@ -453,11 +453,12 @@ cmd_test() {
     local selector=$QUICK_SELECTOR
     local repeat=1
     local tier=
+    local deep=0
     while [ "$#" -gt 0 ]; do
         case $1 in
             --stress) selector='(tag :stress)' ;;
             --fault) selector='(tag :fault)' ;;
-            --deep) selector='(tag :deep)' ;;
+            --deep) deep=1; selector='(tag :deep)' ;;
             --all) selector='t' ;;
             --system) tier=system; selector='(tag :system)' ;;
             --integration) tier=integration; selector='(not (tag :deep))' ;;
@@ -475,6 +476,10 @@ cmd_test() {
         esac
         shift
     done
+    if [ "$deep" = 1 ] && [ "$tier" = system ]; then
+        selector='(tag :system)'
+        export TUNED_MONKEY_DEEP=1
+    fi
     # A failing suite must not hide the rest within a round.  Between rounds,
     # stop at the first failure: the repeat run is the local flake hunt.
     local round=1
@@ -500,6 +505,11 @@ cmd_test() {
                 for suite in "$DOTFILES"/tuned-emacs/tests/integration-*-tests.el; do
                     [ -r "$suite" ] &&
                         run_integration_suite "$suite" "$selector" || failed=1
+                done
+            elif [ "$tier" = lifecycle ]; then
+                for suite in "$DOTFILES"/tuned-emacs/tests/lifecycle*-tests.el; do
+                    [ -r "$suite" ] &&
+                        run_system_suite "$suite" "$selector" || failed=1
                 done
             else
                 # Every suite, with the profile-level checks first.

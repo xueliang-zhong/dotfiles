@@ -14,6 +14,10 @@
 
 (defvar tuned-system--counter 0)
 
+(defvar tuned-system--tests-directory
+  (file-name-directory (or load-file-name buffer-file-name))
+  "The tests folder, for loading kits into the daemon.")
+
 (defun tuned-system--emacs ()
   (expand-file-name invocation-name invocation-directory))
 
@@ -54,14 +58,15 @@ ARGS may give :timeout; the profile is TUNED_SYSTEM_PROFILE."
                 (make-temp-file "ts-" t)))
          (socket (expand-file-name "server/" dir))
          (log (expand-file-name "daemon.log" dir))
-         (process (make-process
-                   :name name
-                   :buffer (get-buffer-create log)
-                   :command (list (tuned-system--emacs)
-                                  "--init-directory" (tuned-system--profile)
-                                  "--eval" (format "(setq server-socket-dir %S)" socket)
-                                  (format "--fg-daemon=%s" name))
-                   :noquery t))
+         (process (let ((default-directory temporary-file-directory))
+                    (make-process
+                     :name name
+                     :buffer (get-buffer-create log)
+                     :command (list (tuned-system--emacs)
+                                    "--init-directory" (tuned-system--profile)
+                                    "--eval" (format "(setq server-socket-dir %S)" socket)
+                                    (format "--fg-daemon=%s" name))
+                     :noquery t)))
          (handle (list :name name :dir dir :process process :socket socket)))
     (let ((deadline (+ (float-time) (or (plist-get args :timeout) 30))))
       (while (and (not (file-exists-p (expand-file-name name socket)))
@@ -74,6 +79,23 @@ ARGS may give :timeout; the profile is TUNED_SYSTEM_PROFILE."
                           (with-current-buffer (process-buffer process)
                             (buffer-string))))))
     (tuned-system-wait-until handle '(boundp 'after-init-time) 30)
+    (tuned-system-eval
+     handle
+     `(progn
+        (setq debug-on-event 'sigusr2
+              debugger
+              (lambda (&rest _)
+                (with-temp-file ,(expand-file-name "hang-backtrace.txt" dir)
+                  (insert (format "%S\n" (backtrace-frames))))))
+        nil))
+    (when (plist-get args :strict)
+      (tuned-system-eval
+       handle
+       `(progn
+          (add-to-list 'load-path ,tuned-system--tests-directory)
+          (require 'tuned-strict-kit)
+          (tuned-strict-install)
+          nil)))
     handle))
 
 (defun tuned-system-stop (handle)

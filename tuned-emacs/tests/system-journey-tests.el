@@ -49,8 +49,6 @@
       (when handle (tuned-system-stop handle))
       (delete-directory repo t))))
 
-(provide 'system-journey-tests)
-;;; system-journey-tests.el ends here
 
 (ert-deftest tuned-system-j3-cancel-a-slow-commit ()
   "A slow commit can be cancelled from the daemon without leaving a lock."
@@ -65,7 +63,10 @@
           (with-temp-file hook (insert "#!/bin/sh\nsleep 30\n"))
           (set-file-modes hook #o755)
           (tuned-system-with-emacs (handle)
-            (tuned-system-eval handle `(progn (find-file ,(expand-file-name "untracked.txt" repo)) nil))
+            (tuned-system-eval
+             handle
+             `(progn (find-file ,(expand-file-name "untracked.txt" repo))
+                     nil))
             (tuned-system-eval
              handle
              `(progn
@@ -135,3 +136,118 @@
                                (string-match-p "hello" (buffer-string)))))))
       (when (and buffer (get-buffer buffer)) (kill-buffer buffer))
       (delete-directory directory t))))
+
+(ert-deftest tuned-system-j4-conflict-is-shown ()
+  "A conflicted merge is visible in the daemon status buffer."
+  :tags '(:system)
+  (let* ((fixture (tuned-git-test-remote-with-peer))
+         (repo (plist-get fixture :repo))
+         (peer (plist-get fixture :peer))
+         (file (expand-file-name "file-0.txt" repo))
+         (branch (tuned-git-test-output repo "rev-parse" "--abbrev-ref" "HEAD")))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "file-0.txt" peer)
+            (insert "peer\n"))
+          (tuned-git-test--run-ok peer "commit" "-am" "peer")
+          (tuned-git-test--run-ok peer "push" "-q" "origin" branch)
+          (with-temp-file file (insert "local\n"))
+          (tuned-git-test--run-ok repo "commit" "-am" "local")
+          (tuned-git-test--run-ok repo "fetch" "-q" "origin")
+          (should-not (zerop (tuned-git-test--run
+                              repo "merge" "--no-edit"
+                              (format "origin/%s" branch))))
+          (should (string-match-p
+                   "UU"
+                   (tuned-git-test-output repo "status" "--porcelain")))
+          (tuned-system-with-emacs (handle)
+            (tuned-system-eval handle `(progn (find-file ,file) nil))
+            (tuned-system-eval handle `(let ((default-directory ,repo))
+                                         (tuned-git-status) nil))
+            (should (tuned-system-wait-until
+                     handle
+                     '(let ((buffer (seq-find
+                                     (lambda (candidate)
+                                       (string-prefix-p "*git-status:"
+                                                        (buffer-name candidate)))
+                                     (buffer-list))))
+                        (and buffer (with-current-buffer buffer buffer-read-only)))
+                     15))
+            (should (tuned-system-eval
+                     handle
+                     '(let ((buffer (seq-find
+                                     (lambda (candidate)
+                                       (string-prefix-p "*git-status:"
+                                                        (buffer-name candidate)))
+                                     (buffer-list))))
+                        (and buffer
+                             (with-current-buffer buffer
+                               (string-match-p "unmerged\\|conflict"
+                                               (buffer-string)))))))))
+      (dolist (directory (list repo peer (plist-get fixture :remote)))
+        (ignore-errors (delete-directory directory t))))))
+
+(ert-deftest tuned-system-j6-org-block-runs-and-cancels ()
+  "An Org block runs in the daemon, is cancelled, and leaves no process."
+  :tags '(:system)
+  (let ((file (make-temp-file "tuned-j6-" nil ".org")))
+    (unwind-protect
+        (progn
+          (with-temp-file file
+            (insert "* Test\n\n#+begin_src bash :async yes\nsleep 30\n#+end_src\n"))
+          (tuned-system-with-emacs (handle)
+            (tuned-system-eval
+             handle
+             `(progn
+                (require 'org)
+                (require 'ob-shell)
+                (require 'tuned-org-babel-async)
+                (require 'tuned-jobs)
+                (find-file ,file)
+                (org-mode)
+                (setq org-confirm-babel-evaluate nil)
+                (goto-char (point-min))
+                (re-search-forward "^#\\+begin_src")
+                (goto-char (match-beginning 0))
+                (org-babel-execute-src-block)
+                nil))
+            (accept-process-output nil 0.5)
+            (should (tuned-system-eval
+                     handle
+                     '(seq-some (lambda (task)
+                                  (and (eq (tuned-jobs--task-kind task) 'operation)
+                                       (tuned-jobs--running-p task)))
+                                tuned-jobs--tasks)))
+            (tuned-system-eval
+             handle
+             '(let ((task (seq-find
+                           (lambda (task)
+                             (and (eq (tuned-jobs--task-kind task) 'operation)
+                                  (tuned-jobs--running-p task)))
+                           tuned-jobs--tasks)))
+                (when task (tuned-jobs-cancel task))
+                nil))
+            (should (tuned-system-wait-until
+                     handle
+                     '(not (seq-some (lambda (task)
+                                       (and (eq (tuned-jobs--task-kind task) 'operation)
+                                            (tuned-jobs--running-p task)))
+                                     tuned-jobs--tasks))
+                     10))
+            (should (tuned-system-eval
+                     handle
+                     `(with-current-buffer (get-file-buffer ,file)
+                        (string-match-p "cancelled" (buffer-string)))))))
+      (delete-file file))))
+
+(ert-deftest tuned-system-j8-spell-checker-is-available ()
+  "The daemon can build the spell checker command when one is installed."
+  :tags '(:system)
+  (tuned-system-with-emacs (handle)
+    (if (tuned-system-eval handle '(tuned-consult-spell--program))
+        (should (tuned-system-eval
+                 handle '(and (listp (tuned-consult-spell--command)) t)))
+      (ert-skip "No spell checker is on the daemon's PATH"))))
+
+(provide 'system-journey-tests)
+;;; system-journey-tests.el ends here
