@@ -343,7 +343,8 @@ make_test_profile() {
     done
     # Linked, not copied: packages and native code are large, and tests only
     # read them.  (Git Bash copies instead of linking; that is slower, not wrong.)
-    for f in "$PROFILE_DIR"/elpa-* "$PROFILE_DIR/eln-cache"; do
+    for f in "$PROFILE_DIR"/elpa-* "$PROFILE_DIR/eln-cache" \
+             "$PROFILE_DIR/tree-sitter"; do
         if [ -e "$f" ]; then ln -s "$f" "$dir/${f##*/}"; fi
     done
     printf '%s' "$dir"
