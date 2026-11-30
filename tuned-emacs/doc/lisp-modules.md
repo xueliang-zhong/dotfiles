@@ -96,6 +96,8 @@ See [tuned-git-write-queue.md](tuned-git-write-queue.md) for the repository queu
 
 `:async yes` on a source block runs it in the background, and `C-c C-c` returns at once. Without the header argument, blocks run synchronously as before. Blocks with `:session` cannot run asynchronously, so they run synchronously with a message.
 
+The background path asks for confirmation exactly as org does (`org-confirm-babel-evaluate`) and honours `:eval no`, so a file cannot run a shell block just by asking for `:async yes`. It does not need shell in `org-babel-load-languages`: a block without `:results` counts as output, which is ob-shell's default, even before ob-shell is loaded.
+
 Output has two stages, so long output does not slow editing:
 
 - While running, all output goes to `*Org Babel Output: file:line*`. Below the block only the last `tuned-org-babel-live-lines` (default 20) lines are shown.

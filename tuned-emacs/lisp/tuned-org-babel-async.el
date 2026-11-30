@@ -45,7 +45,11 @@
 
 (declare-function org-babel-get-src-block-info "ob-core")
 (declare-function org-babel-where-is-src-block-head "ob-core")
+(declare-function org-babel-confirm-evaluate "ob-core" (info))
 (defvar org-mode-map)
+;; Defined by ob-shell, which org loads only for users who enable shell in
+;; `org-babel-load-languages'.
+(defvar org-babel-shell-results-defaults-to-output)
 
 (defgroup tuned-org-babel-async nil
   "Asynchronous shell source blocks."
@@ -360,7 +364,9 @@ Only a block with `:async yes' whose results are its output can run in
 the background.  Any other block runs as org-babel does, without a word:
 a `:session', or `:results' that are not output (value, file, silent,
 ...), since the background path writes output only.  A block without
-`:results' counts as output when `org-babel-shell-results-defaults-to-output'."
+`:results' counts as output when `org-babel-shell-results-defaults-to-output'
+is non-nil, or when ob-shell has not been loaded: t is that option's
+default, and the background path does not need ob-shell to run."
   (and (member lang tuned-org-babel-async-languages)
        (equal (cdr (assq :async params)) "yes")
        (let* ((session (cdr (assq :session params)))
@@ -374,16 +380,27 @@ a `:session', or `:results' that are not output (value, file, silent,
               (if kinds
                   (and (member "output" kinds)
                        (not (member "file" kinds)))
-                (bound-and-true-p org-babel-shell-results-defaults-to-output))))))
+                ;; With ob-shell not loaded yet (shell not in
+                ;; `org-babel-load-languages'), the option is unbound; reading
+                ;; that as nil sent every `:async yes' block without `:results'
+                ;; down org's synchronous path, freezing Emacs.
+                (if (boundp 'org-babel-shell-results-defaults-to-output)
+                    org-babel-shell-results-defaults-to-output
+                  t))))))
 
 (defun tuned-org-babel--execute-around (orig &optional arg info params executor-type)
   "Run the block asynchronously when it asks for it; else ORIG.
-ARG, INFO, PARAMS and EXECUTOR-TYPE are those of `org-babel-execute-src-block'."
+ARG, INFO, PARAMS and EXECUTOR-TYPE are those of `org-babel-execute-src-block'.
+The background path asks for confirmation exactly as org does
+\(`org-confirm-babel-evaluate'), so an untrusted file cannot run a shell
+block just because it says `:async yes'."
   (let* ((info (or info (org-babel-get-src-block-info)))
          (params (or params (nth 2 info))))
     (if (tuned-org-babel--async-p (nth 0 info) params)
         (progn
-          (tuned-org-babel--start info params)
+          ;; org says why when the user declines; then nothing runs.
+          (when (org-babel-confirm-evaluate info)
+            (tuned-org-babel--start info params))
           nil)
       (funcall orig arg info params executor-type))))
 

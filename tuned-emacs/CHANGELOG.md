@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Org blocks with `:async yes` run in the background for every user, and
+  ask first.** When shell is not in `org-babel-load-languages` (the default),
+  ob-shell is not loaded, the option that decides whether a block's results
+  are its output was unbound and read as nil, and an `:async yes` block ran
+  on org's synchronous path, freezing Emacs. It now runs in the background.
+  The background path also asks `org-confirm-babel-evaluate` and honours
+  `:eval no`, as org does, so an untrusted file cannot run a shell block just
+  by asking for `:async yes`. Found by the monkey under the blank
+  configuration.
 - **The home screen is replaced, not split.** Opening a recent file or a
   quick link from `*Tuned Emacs*` now reuses the home window. The screen has
   its own `home` role in `tuned-windows`, which is not respected and which

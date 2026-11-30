@@ -378,6 +378,61 @@ HEADER is added to the block's header line.  Point is in the block."
         (large (tuned-org-babel-test--tail-time (* 4 1024 1024))))
     (should (<= large (* 1.5 small)))))
 
+(ert-deftest tuned-org-babel-async-without-ob-shell-is-still-async ()
+  "An `:async yes' block without `:results' runs in the background before
+ob-shell is loaded.  A user who has not put shell in
+`org-babel-load-languages' has no ob-shell yet; the option deciding
+whether such a block's results are output was then unbound, read as nil,
+and the block ran on org's synchronous path, freezing Emacs.  Found by
+the monkey under the blank configuration; this suite loads ob-shell in
+its helper, so it never saw that state."
+  (let ((bound (boundp 'org-babel-shell-results-defaults-to-output))
+        (value (bound-and-true-p org-babel-shell-results-defaults-to-output)))
+    (unwind-protect
+        (progn
+          (makunbound 'org-babel-shell-results-defaults-to-output)
+          (should (tuned-org-babel--async-p
+                   "bash" '((:async . "yes") (:results . "replace"))))
+          (should-not (tuned-org-babel--async-p
+                       "bash" '((:async . "yes") (:results . "replace value")))))
+      (when bound
+        (set 'org-babel-shell-results-defaults-to-output value)))))
+
+(ert-deftest tuned-org-babel-async-asks-before-running-a-block ()
+  "The background path asks `org-confirm-babel-evaluate' as org does.
+Declining runs nothing; accepting runs the block.  Without this, an
+untrusted file could run shell commands just by saying `:async yes'."
+  (let ((buffer (tuned-test-org-buffer "echo confirmed"))
+        (asked 0))
+    (unwind-protect
+        (let ((org-confirm-babel-evaluate t))
+          (cl-letf (((symbol-function 'yes-or-no-p)
+                     (lambda (&rest _) (setq asked (1+ asked)) nil)))
+            (with-current-buffer buffer
+              (let ((inhibit-message t)) (org-babel-execute-src-block))))
+          (should (= asked 1))
+          (should-not (buffer-local-value 'tuned-org-babel--runs buffer))
+          ;; The body says "echo confirmed"; a result line is ": confirmed".
+          (should-not (string-match-p "^: confirmed" (tuned-test-org-text buffer)))
+          (cl-letf (((symbol-function 'yes-or-no-p)
+                     (lambda (&rest _) (setq asked (1+ asked)) t)))
+            (with-current-buffer buffer (org-babel-execute-src-block)))
+          (should (= asked 2))
+          (tuned-test-org-wait buffer)
+          (should (string-match-p "^: confirmed" (tuned-test-org-text buffer))))
+      (kill-buffer buffer))))
+
+(ert-deftest tuned-org-babel-async-respects-eval-no ()
+  "A block with `:eval no' does not run in the background either."
+  (let ((buffer (tuned-test-org-buffer "echo never" ":async yes :eval no")))
+    (unwind-protect
+        (progn
+          (with-current-buffer buffer
+            (let ((inhibit-message t)) (org-babel-execute-src-block)))
+          (should-not (buffer-local-value 'tuned-org-babel--runs buffer))
+          (should-not (string-match-p "^: never" (tuned-test-org-text buffer))))
+      (kill-buffer buffer))))
+
 (require 'tuned-conformance-kit)
 
 (tuned-conformance-define 'tuned-org-babel-async
