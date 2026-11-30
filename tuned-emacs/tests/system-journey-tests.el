@@ -253,5 +253,248 @@
                  handle '(and (listp (tuned-consult-spell--command)) t)))
       (ert-skip "No spell checker is on the daemon's PATH"))))
 
+
+(ert-deftest tuned-system-j9-restart-and-come-back ()
+  "A restart saves the place and a later start restores it."
+  :tags '(:system)
+  (let* ((directory (make-temp-file "tuned-j9-" t))
+         (file (expand-file-name "place.txt" directory))
+         (handle nil)
+         place)
+    (with-temp-file file
+      (dotimes (index 60) (insert (format "line %d\n" index))))
+    (setq handle (tuned-system-start))
+    (unwind-protect
+        (progn
+          (tuned-system-eval
+           handle
+           `(progn
+              (find-file ,file)
+              (goto-char (point-min))
+              (forward-line 39)
+              ;; `restart-emacs' is replaced so the daemon stays alive; the
+              ;; place must still be written, and a real restart would not
+              ;; reach the cleanup that deletes it.
+              (let ((original (symbol-function 'delete-file)))
+                (cl-letf
+                    (((symbol-function 'restart-emacs)
+                      (lambda (&rest _) t))
+                     ((symbol-function 'delete-file)
+                      (lambda (file &rest args)
+                        (unless (equal (expand-file-name file)
+                                       (expand-file-name
+                                        tuned-sk-restart-file))
+                          (apply original file args)))))
+                  (tuned-sk-restart-emacs)))
+              nil))
+          (should (= 40 (tuned-system-eval
+                         handle
+                         `(with-current-buffer (get-file-buffer ,file)
+                            (line-number-at-pos)))))
+          (setq place
+                (tuned-system-eval
+                 handle
+                 '(with-temp-buffer
+                    (insert-file-contents tuned-sk-restart-file)
+                    (read (current-buffer)))))
+          (should (equal (plist-get place :file) file))
+          (setq handle (tuned-system-restart handle))
+          (should (equal
+                   40
+                   (tuned-system-eval
+                    handle
+                    `(let* ((buffer (tuned-sk--restart-buffer ',place))
+                            (tuned-sk-restart--pending ',place)
+                            (tuned-sk-restart--buffer buffer))
+                       (tuned-sk--restore-restart-place)
+                       (with-current-buffer buffer
+                         (line-number-at-pos))))))
+          (setq handle (tuned-system-restart handle))
+          (should (equal "*Tuned Emacs*"
+                         (tuned-system-eval
+                          handle
+                          '(buffer-name (funcall initial-buffer-choice))))))
+      (when handle (tuned-system-stop handle))
+      (delete-directory directory t))))
+
+
+(defun tuned-system--blank-profile (user-dir)
+  "Make a blank-configuration copy of the test profile for USER-DIR.
+The copy symlinks the package folders and rewrites init.el to load
+USER-DIR instead of the author's configuration."
+  (let* ((source (getenv "TUNED_SYSTEM_PROFILE"))
+         (directory (make-temp-file "tuned-blank-profile-" t)))
+    (dolist (name '("early-init.el" "init.el" "custom.el"))
+      (let ((file (expand-file-name name source)))
+        (when (file-readable-p file)
+          (copy-file file (expand-file-name name directory) t))))
+    (dolist (entry (directory-files source t "\\`\\(?:elpa-\\|eln-cache\\|tree-sitter\\)"))
+      (make-symbolic-link entry
+                          (expand-file-name (file-name-nondirectory entry)
+                                            directory)))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "init.el" directory))
+      (goto-char (point-min))
+      (when (re-search-forward "^(setq tuned-load-author-config t)" nil t)
+        (replace-match "(setq tuned-load-author-config nil)"))
+      (goto-char (point-max))
+      (insert (format "\n(defvar tuned-user-dir \"%s/\")\n"
+                      (directory-file-name user-dir)))
+      (write-region (point-min) (point-max)
+                    (expand-file-name "init.el" directory)))
+    directory))
+
+(ert-deftest tuned-system-j11-broken-config-still-works ()
+  "A config.el that signals is reported, and the Git journey still works."
+  :tags '(:system)
+  (let* ((user (make-temp-file "tuned-j11-user-" t))
+         (profile (tuned-system--blank-profile user))
+         (repo (tuned-git-test-repo)))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "config.el" user)
+            (insert "(setq tuned-j11-loaded t)\n(error \"boom in config\")\n"))
+          (let ((process-environment
+                 (append (list (format "TUNED_SYSTEM_PROFILE=%s" profile)
+                               (format "TUNED_EMACS_USER_DIR=%s" user))
+                         process-environment)))
+            (tuned-system-with-emacs (handle)
+              (should (tuned-system-eval handle 'tuned-load-failures))
+              (should (string-match-p
+                       "boom in config"
+                       (tuned-system-eval
+                        handle
+                        '(progn
+                           (require 'tuned-doctor)
+                           (condition-case err
+                               (tuned-doctor-report)
+                             (error (format "DOCTOR-ERR %s"
+                                            (error-message-string err))))))))
+              (tuned-system-eval
+               handle
+               `(progn (find-file ,(expand-file-name "file-0.txt" repo))
+                       nil))
+              (tuned-system-eval
+               handle
+               `(let ((default-directory ,repo)) (tuned-git-status) nil))
+              (should (tuned-system-wait-until
+                       handle
+                       '(let ((buffer (seq-find
+                                       (lambda (candidate)
+                                         (string-prefix-p
+                                          "*git-status:" (buffer-name candidate)))
+                                       (buffer-list))))
+                          (and buffer
+                               (with-current-buffer buffer buffer-read-only)))
+                       15)))))
+      (ignore-errors (delete-directory profile t))
+      (delete-directory user t)
+      (delete-directory repo t))))
+
+(ert-deftest tuned-system-j12-missing-package-still-works ()
+  "A package that is not installed is reported, and Dired still works."
+  :tags '(:system)
+  (let* ((user (make-temp-file "tuned-j12-user-" t))
+         (profile (tuned-system--blank-profile user))
+         (folder (make-temp-file "tuned-j12-folder-" t)))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "packages.el" user)
+            (insert "(setq tuned-user-packages '(tuned-missing-package-xyz))\n"))
+          (with-temp-file (expand-file-name "a.txt" folder) (insert "a\n"))
+          (let ((process-environment
+                 (append (list (format "TUNED_SYSTEM_PROFILE=%s" profile)
+                               (format "TUNED_EMACS_USER_DIR=%s" user)
+                               "TUNED_OFFLINE=1")
+                         process-environment)))
+            (tuned-system-with-emacs
+                (handle
+                 :before-init
+                 '((dolist (function
+                            '(url-retrieve url-retrieve-synchronously))
+                     (advice-add function :around
+                                 (lambda (_original &rest _)
+                                   (error "offline for the test"))))))
+              (should (tuned-system-eval handle 'tuned-load-failures))
+              (should (string-match-p
+                       "tuned-missing-package-xyz"
+                       (tuned-system-eval
+                        handle
+                        '(progn
+                           (require 'tuned-doctor)
+                           (condition-case err
+                               (tuned-doctor-report)
+                             (error (format "DOCTOR-ERR %s"
+                                            (error-message-string err))))))))
+              (let ((buffer (tuned-system-eval
+                             handle
+                             `(buffer-name (tuned-dired-noselect ,folder)))))
+                (should (tuned-system-wait-until
+                         handle
+                         `(with-current-buffer ,buffer buffer-read-only)
+                         15))
+                (should (tuned-system-eval
+                         handle
+                         `(with-current-buffer ,buffer
+                            (string-match-p "a.txt" (buffer-string)))))))))
+      (ignore-errors (delete-directory profile t))
+      (delete-directory user t)
+      (delete-directory folder t))))
+
+
+(ert-deftest tuned-system-j10-native-compile-runs-in-a-child ()
+  "A background native compilation is a job and writes its .eln file."
+  :tags '(:system)
+  (let* ((file (expand-file-name "tuned-j10-sample.el"
+                                 (getenv "TUNED_SYSTEM_PROFILE")))
+         (eln nil))
+    (unwind-protect
+        (tuned-system-with-emacs (handle)
+          (with-temp-file file
+            (insert "(defun tuned-j10-sample () 42)\n"
+                    "(provide 'tuned-j10-sample)\n"))
+          (should (tuned-system-eval
+                   handle
+                   '(progn (require 'tuned-eln-opt)
+                           (fboundp 'tuned-eln-opt--spawn))))
+          (setq eln (tuned-system-eval
+                     handle
+                     `(comp-el-to-eln-filename ,file)))
+          (should (stringp eln))
+          (should-not (file-exists-p eln))
+          (let ((start (float-time)))
+            (tuned-system-eval
+             handle
+             `(progn (tuned-eln-opt--spawn (list ,file) t) nil))
+            ;; The spawn itself must not wait for the compiler.
+            (should (< (- (float-time) start) 0.5)))
+          (let ((deadline (+ (float-time) 30)))
+            (while (and (not (ignore-errors
+                               (tuned-system-eval handle `(file-exists-p ,eln))))
+                        (< (float-time) deadline))
+              (accept-process-output nil 0.2)))
+          (unless (ignore-errors
+                    (tuned-system-eval handle `(file-exists-p ,eln)))
+            (ert-fail
+             (format "no .eln; tasks=%S failed=%S"
+                     (tuned-system-eval
+                      handle
+                      '(mapcar (lambda (task)
+                                 (list (tuned-jobs--task-label task)
+                                       (tuned-jobs--task-status task)))
+                               tuned-jobs--tasks))
+                     (tuned-system-eval handle '(tuned-eln-opt--failed)))))
+          (should (tuned-system-eval
+                   handle
+                   '(seq-some
+                     (lambda (task)
+                       (and (equal "Background native compilation"
+                                   (tuned-jobs--task-label task))
+                            (eq 'done (tuned-jobs--task-status task))))
+                     tuned-jobs--tasks)))
+          (should (null (tuned-system-problems handle))))
+      (when eln (ignore-errors (delete-file eln)))
+      (ignore-errors (delete-file file)))))
+
 (provide 'system-journey-tests)
 ;;; system-journey-tests.el ends here

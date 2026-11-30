@@ -22,6 +22,8 @@
 (defvar tuned-monkey-deep-seeds 50)
 (defvar tuned-monkey-deep-steps 500)
 (defvar tuned-monkey-step-seconds 5)
+(defvar tuned-monkey--last-timings nil
+  "Alist of (ACTION . SECONDS) from the last `tuned-monkey--run'.")
 (defvar tuned-monkey-slow 0.1)
 
 (defvar tuned-monkey-report
@@ -174,7 +176,8 @@ The sequence for SEED is reproducible across runs."
     (nreverse steps)))
 
 (defun tuned-monkey--eval (handle form)
-  "Evaluate FORM in HANDLE, failing the run after `tuned-monkey-step-seconds'."
+  "Evaluate FORM in HANDLE, failing the run after `tuned-monkey-step-seconds'.
+Return the wall time."
   (let ((start (float-time)))
     (with-timeout
         (tuned-monkey-step-seconds
@@ -183,10 +186,12 @@ The sequence for SEED is reproducible across runs."
          (ignore-errors (delete-process (plist-get handle :process)))
          (ert-fail (format "monkey step took over %ss:\n%S"
                            tuned-monkey-step-seconds form)))
-      (prog1 (tuned-system-eval handle `(progn ,form nil))
-        (when (> (- (float-time) start) tuned-monkey-slow)
+      (tuned-system-eval handle `(progn ,form nil))
+      (let ((elapsed (- (float-time) start)))
+        (when (> elapsed tuned-monkey-slow)
           (message "monkey: slow step %.0f ms: %S"
-                   (* 1000 (- (float-time) start)) form))))))
+                   (* 1000 elapsed) form))
+        elapsed))))
 
 (defun tuned-monkey--idle-form (repo)
   "Return a form that is non-nil when the daemon is idle for REPO."
@@ -251,7 +256,8 @@ The sequence for SEED is reproducible across runs."
   "Run STEPS with SEED over SANDBOX in one daemon.
 Return nil when the run passed, or the failing step's index."
   (let ((handle (tuned-system-start :strict strict))
-        (failure nil))
+        (failure nil)
+        (timings nil))
     (unwind-protect
         (progn
           (when strict
@@ -268,7 +274,8 @@ Return nil when the run passed, or the failing step's index."
                 (condition-case err
                     (progn
                       (message "monkey: seed %s step %d: %s" seed index name)
-                      (tuned-monkey--eval handle form)
+                      (push (cons name (tuned-monkey--eval handle form))
+                            timings)
                       (tuned-monkey--check handle sandbox))
                   (error
                    (message "monkey: seed %s failed at step %d (%s): %s"
@@ -288,6 +295,7 @@ Return nil when the run passed, or the failing step's index."
                 (when violations
                   (message "monkey: synchronous calls: %S" violations)
                   (setq failure 'sync-calls)))))
+          (setq tuned-monkey--last-timings (nreverse timings))
           failure)
       (when (and strict (tuned-system-eval handle '(featurep 'tuned-strict-kit)))
         (condition-case err

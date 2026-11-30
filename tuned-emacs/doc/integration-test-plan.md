@@ -1,6 +1,6 @@
 # Integration and system tests: design for implementation
 
-Status: in progress. P0, P1, P2, P3 and P6 are complete. P2 has C1.1-C1.5, C2.1-C2.4 (the only source window is never reused now), C3.1-C3.3, C4.1-C4.3, C5.1, the full C6.1 key matrix (one known defect, `SPC y 2' reads the unbound `MV-YAO`) and C7.1-C7.3. P3 has J1-J8. P4 has the strict recorder, the monkey (3 seeds of 100 steps), the five chaos actions and `reports/sync-calls.json`; the 50x500 deep volume and per-configuration runs remain. P5 has C4, C5.1 and `tuned bench system` with cold/warm budgets; C5.2-C5.4 and J9-J12 remain. P5b has `tuned mutate NAME|--all` and a first score for every R1 module. P6 has L1-L6. P7 remains: the WP9 sample fixture (`tests/fixtures/user-config/`) does not exist yet.
+Status: in progress. P0, P1, P2, P3, P5, P5b and P6 are complete. P4 has the strict recorder, the monkey (3 seeds of 100 steps), the five chaos actions and `reports/sync-calls.json`; its 50x500 deep volume and per-configuration runs remain. P5 has C4, C5.1-C5.4, J9-J12 and `tuned bench system` with cold/warm, step-latency and key-journey numbers. P7 remains: the WP9 sample fixture (`tests/fixtures/user-config/`) and J13.
 
 Audience: the agent (or person) who implements it. It follows the same
 rules as [quality-test-plan.md](quality-test-plan.md) ("Rules for the

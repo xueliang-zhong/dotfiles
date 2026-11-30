@@ -88,7 +88,10 @@ Each package is installed the normal way, byte-compiled by `package.el'."
 `package-refresh-contents' with ASYNC starts every archive at once.  This
 waits for them and prints one dot per archive as it finishes, so progress is
 visible.  An archive has finished when it is no longer in
-`package--downloads-in-progress', which package.el keeps."
+`package--downloads-in-progress', which package.el keeps.
+With TUNED_OFFLINE=1, use the cached indexes and make no request."
+  (if (equal (getenv "TUNED_OFFLINE") "1")
+      (message "Offline: using the cached package index")
   (let ((total (length package-archives))
         (printed 0)
         (start (float-time)))
@@ -116,7 +119,7 @@ visible.  An archive has finished when it is no longer in
                                   (float-time (file-attribute-modification-time
                                                (file-attributes file)))))
           (message "Could not refresh archive %s (%s); using its cached index, if any"
-                   (car archive) (cdr archive)))))))
+                   (car archive) (cdr archive))))))))
 
 (defun tuned-install-missing-packages ()
   "Refresh the archives, then install what `package-selected-packages' lists.

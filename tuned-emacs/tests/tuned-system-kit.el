@@ -62,10 +62,15 @@ ARGS may give :timeout; the profile is TUNED_SYSTEM_PROFILE."
                     (make-process
                      :name name
                      :buffer (get-buffer-create log)
-                     :command (list (tuned-system--emacs)
-                                    "--init-directory" (tuned-system--profile)
-                                    "--eval" (format "(setq server-socket-dir %S)" socket)
-                                    (format "--fg-daemon=%s" name))
+                     :command
+                     (append
+                      (list (tuned-system--emacs)
+                            "--init-directory" (tuned-system--profile)
+                            "--eval" (format "(setq server-socket-dir %S)" socket))
+                      (mapcan (lambda (form)
+                                (list "--eval" (prin1-to-string form)))
+                              (plist-get args :before-init))
+                      (list (format "--fg-daemon=%s" name)))
                      :noquery t)))
          (handle (list :name name :dir dir :process process :socket socket)))
     (let ((deadline (+ (float-time) (or (plist-get args :timeout) 30))))
@@ -143,6 +148,13 @@ ARGS may give :timeout; the profile is TUNED_SYSTEM_PROFILE."
                      line)
                 (push line lines))))))
       (nreverse lines))))
+
+
+(defun tuned-system-restart (handle)
+  "Stop HANDLE's daemon and start a new one on the same profile.
+The profile, its files and its saved state stay in place."
+  (tuned-system-stop handle)
+  (tuned-system-start))
 
 (provide 'tuned-system-kit)
 ;;; tuned-system-kit.el ends here
