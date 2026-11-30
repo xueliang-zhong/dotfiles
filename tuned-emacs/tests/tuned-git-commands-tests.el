@@ -259,3 +259,33 @@ that shows blame has the mode-line loader only."
       (delete-directory repo t))))
 
 
+
+(ert-deftest tuned-git-commands-gwrite-queues-one-add ()
+  "Gwrite queues a single `git add -- FILE' write."
+  (with-temp-buffer
+    (setq buffer-file-name (expand-file-name "a file.txt" temporary-file-directory))
+    (let (job)
+      (cl-letf (((symbol-function 'tuned-git-core-write)
+                 (lambda (value) (setq job value))))
+        (Gwrite))
+      (should (equal (plist-get job :attempts)
+                     (list (list "add" "--" buffer-file-name))))
+      (should (string-match-p "Staged a file.txt" (plist-get job :action))))))
+
+(ert-deftest tuned-git-commands-gcommit-queues-one-commit ()
+  "Gcommit queues a single `git commit -m MESSAGE' write."
+  (with-temp-buffer
+    (setq buffer-file-name (expand-file-name "a file.txt" temporary-file-directory))
+    (let (job)
+      (cl-letf (((symbol-function 'tuned-git-core-write)
+                 (lambda (value) (setq job value))))
+        (Gcommit))
+      (should (equal (plist-get job :attempts)
+                     (list (list "commit" "-m" "Update a file.txt"))))
+      (should (string-match-p "Committed a file.txt" (plist-get job :action))))))
+
+(ert-deftest tuned-git-commands-refuse-a-buffer-without-a-file ()
+  "Gwrite and Gcommit are user errors outside a file buffer."
+  (with-temp-buffer
+    (should-error (Gwrite) :type 'user-error)
+    (should-error (Gcommit) :type 'user-error)))

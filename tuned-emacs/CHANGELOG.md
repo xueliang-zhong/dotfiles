@@ -16,6 +16,12 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **The Git core and commit renderer have their own suites.** G1 to G6 are
+  now written in `doc/tuned-git-write-queue.md`; `tuned-git-core-tests`
+  covers the parsers, queue key, network options and a clean cancel, and
+  `tuned-git-show-tests` covers many-file diffs, hunk sections, binary
+  diffs and log decoration. `tuned-git-commands-tests` now also checks the
+  `Gwrite` and `Gcommit` jobs and their no-file errors.
 - **The CLI has a fake-Emacs/fake-git test harness.** `tuned test cli`
   runs `tests/cli/run.sh` with a throwaway HOME and profile; the quick tier
   also runs it after the Lisp suites. It covers help, a missing profile,

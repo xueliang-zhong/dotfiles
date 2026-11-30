@@ -168,7 +168,42 @@ retry can be cancelled too.
 An external `git` in a terminal is outside Emacs's control and can still
 take `index.lock`.
 
+## Test invariants
+
+- **G1 One write at a time.** Per repository, at most one write runs; writes
+  run in the order they were issued.
+- **G2 Truthful result.** A write that fails, times out or is cancelled is
+  never reported as done; its message names the reason.
+- **G3 Clean cancel.** Cancelling a write leaves no `.git/index.lock` and no
+  half-applied patch, and the status buffer refreshes once the process has
+  gone.
+- **G4 Exact paths.** Every path reaches git as its own argument, after `--`.
+  Names with spaces, a leading `-`, non-ASCII characters, glob characters
+  and a newline are staged, unstaged and discarded exactly.
+- **G5 No prompts.** A network command never waits for a prompt: with an
+  unreachable remote or one that asks for credentials, it ends with a
+  message within its timeout.
+- **G6 The view tells the truth.** After any write and its refresh, the
+  status buffer lists exactly the entries `git status --porcelain=v2`
+  reports.
+
 ## Tests
+
+In `tests/tuned-git-core-tests.el`:
+
+- the branch, upstream, subject and porcelain parsers, including a rename
+  and a path with a newline;
+- the queue key for the same repository through a symlink and a subfolder;
+- network options only on network commands;
+- cancel with ALL: one refresh, after the process has gone, and no
+  `index.lock` left behind.
+
+In `tests/tuned-git-show-tests.el`:
+
+- many-file diffs split by path, spaces and renames;
+- a hunk becomes a section with its patch and faces;
+- a binary diff has no section but keeps its header notes;
+- a log line keeps its hash property and drops `HEAD ->`.
 
 In `tests/tuned-async-tests.el`:
 
