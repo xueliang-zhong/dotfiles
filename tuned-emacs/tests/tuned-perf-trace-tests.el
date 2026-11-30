@@ -35,7 +35,7 @@
   "Wait for PRED while letting idle timers run, for at most SECONDS."
   (let ((end (+ (float-time) (or seconds 5))))
     (while (and (not (funcall pred)) (< (float-time) end))
-      (sit-for 0.02))
+      (accept-process-output nil 0.02))
     (funcall pred)))
 
 (defmacro xlpt--with-recording (var &rest body)
@@ -304,7 +304,7 @@ FIELD values are compared with `equal'."
 
 (defun xlpt--slow-timer ()
   "A timer body that takes about 20 ms, like a slow refresh."
-  (sleep-for 0.02))
+  (accept-process-output nil 0.02))
 
 (ert-deftest tuned-perf-trace-says-what-a-key-waited-behind ()
   "A key taken right after a long slice names that slice.
@@ -331,7 +331,7 @@ behind it; the timestamp is when Emacs took the key, not when it was typed."
                        (plist-get (aref key 6) :busiest)))
         (should (>= (plist-get (aref key 6) :busiest-ms) 15)))
       ;; A key that comes long after the work names nothing.
-      (sit-for 0.05)
+      (accept-process-output nil 0.05)
       (let ((this-command 'xlpt--later)
             (last-command-event ?b))
         (run-hooks 'pre-command-hook)
@@ -427,7 +427,7 @@ behind it; the timestamp is when Emacs took the key, not when it was typed."
                            :filter #'ignore
                            :sentinel #'ignore))
             ;; One scan runs before the process writes its output.
-            (sit-for 0.15)
+            (accept-process-output nil 0.15)
             (should (xlpt--wait
                      (lambda () (not (process-live-p process))) 3))
             (should (xlpt--ring-event
@@ -675,10 +675,10 @@ behind it; the timestamp is when Emacs took the key, not when it was typed."
   "A command is the only slice; the time around it is left blank."
   (xlpt--with-recording _directory
     (tuned-perf-trace-start)
-    (sit-for 0.01)
+    (accept-process-output nil 0.01)
     (let ((this-command 'xlpt--band-command))
       (run-hooks 'pre-command-hook)
-      (sit-for 0.01)
+      (accept-process-output nil 0.01)
       (run-hooks 'post-command-hook))
     ;; Idle writes no event at all, so it cannot be selected in Perfetto.
     (should (equal '("xlpt--band-command") (xlpt--band-names)))
@@ -699,13 +699,13 @@ behind it; the timestamp is when Emacs took the key, not when it was typed."
     (tuned-perf-trace-start)
     (let ((this-command 'xlpt--band-first))
       (run-hooks 'pre-command-hook)
-      (sit-for 0.01)
+      (accept-process-output nil 0.01)
       (run-hooks 'post-command-hook))
-    (sit-for 0.01)
+    (accept-process-output nil 0.01)
     (let ((this-command 'xlpt--band-second))
       (run-hooks 'pre-command-hook)
       (run-hooks 'post-command-hook))
-    (sit-for 0.01)
+    (accept-process-output nil 0.01)
     (let* ((file (tuned-perf-trace-stop))
            (bands (xlpt--band-of (xlpt--read file))))
       (should (equal '("xlpt--band-first" "xlpt--band-second")
@@ -777,7 +777,7 @@ a no-op, so the timer cannot be resurrected over the idle time after it."
     (should (equal '("xlpt--frame-inside-timer" "redisplay")
                    (xlpt--band-names)))
     (tuned-perf--redisplay-frame-end)
-    (sit-for 0.02)
+    (accept-process-output nil 0.02)
     (let* ((file (tuned-perf-trace-stop))
            (trace (xlpt--read file))
            (metadata (gethash "metadata" trace)))
@@ -798,7 +798,7 @@ used to make one anonymous command cover whole seconds of idle time."
       (run-hooks 'post-command-hook)
       ;; The frame's timer fires only after the command has returned.
       (tuned-perf--redisplay-frame-end))
-    (sit-for 0.02)
+    (accept-process-output nil 0.02)
     (let* ((file (tuned-perf-trace-stop))
            (trace (xlpt--read file))
            (metadata (gethash "metadata" trace)))
@@ -834,9 +834,9 @@ used to make one anonymous command cover whole seconds of idle time."
     (tuned-perf-trace-start)
     (let ((this-command 'xlpt--band-tail))
       (run-hooks 'pre-command-hook)
-      (sit-for 0.02)
+      (accept-process-output nil 0.02)
       (run-hooks 'post-command-hook))
-    (sit-for 0.005)
+    (accept-process-output nil 0.005)
     (let* ((file (tuned-perf-trace-stop))
            (trace (xlpt--read file))
            (metadata (gethash "metadata" trace))
@@ -860,7 +860,7 @@ used to make one anonymous command cover whole seconds of idle time."
       (let ((this-command 'xlpt--band-off))
         (run-hooks 'pre-command-hook)
         (run-hooks 'post-command-hook))
-      (sit-for 0.01)
+      (accept-process-output nil 0.01)
       (let ((file (tuned-perf-trace-stop)))
         (should-not (xlpt--band-of (xlpt--read file)))))))
 

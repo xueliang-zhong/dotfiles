@@ -38,7 +38,7 @@ HEADER is added to the block's header line.  Point is in the block."
   (let ((end (+ (float-time) 15)))
     (while (and (buffer-local-value 'tuned-org-babel--runs buffer)
                 (< (float-time) end))
-      (sit-for 0.02)))
+      (accept-process-output nil 0.02)))
   (should-not (buffer-local-value 'tuned-org-babel--runs buffer)))
 
 (defun tuned-test-org-text (buffer)
@@ -183,7 +183,7 @@ HEADER is added to the block's header line.  Point is in the block."
     (unwind-protect
         (with-current-buffer buffer
           (org-babel-execute-src-block)
-          (sit-for 0.3)
+          (accept-process-output nil 0.3)
           (tuned-org-babel-cancel-at-point)
           (should-not tuned-org-babel--runs)
           (let ((text (tuned-test-org-text buffer)))
@@ -227,14 +227,14 @@ HEADER is added to the block's header line.  Point is in the block."
       (unwind-protect
           (with-current-buffer buffer
             (org-babel-execute-src-block)
-            (sit-for 0.3)
+            (accept-process-output nil 0.3)
             (let* ((task (car (tuned-jobs-running)))
                    (end (+ (float-time) 10)))
               (should task)
               (should (tuned-jobs-cancel task))
               (while (and (not (tuned-jobs--finished-p task))
                           (< (float-time) end))
-                (sit-for 0.02))
+                (accept-process-output nil 0.02))
               (should (eq 'cancelled (tuned-jobs--task-result task))))
             (should-not tuned-org-babel--runs)
             (let ((text (tuned-test-org-text buffer)))

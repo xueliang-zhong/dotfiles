@@ -124,7 +124,7 @@ rewrite .git/index and retrigger the auto refresh."
           (dotimes (_ 3)
             (tuned-git-status--on-event buffer '(1 changed "/repo/a.el")))
           (should (= refreshes 0))
-          (sit-for 0.3)
+          (accept-process-output nil 0.3)
           (should (= refreshes 1)))
       (kill-buffer buffer))))
 
@@ -140,7 +140,7 @@ rewrite .git/index and retrigger the auto refresh."
                    (lambda (&rest _) nil)))
           (with-current-buffer buffer (setq default-directory "/repo/"))
           (tuned-git-status--on-event buffer '(1 changed "/repo/a.el"))
-          (sit-for 0.2)
+          (accept-process-output nil 0.2)
           (should (= refreshes 0)))
       (kill-buffer buffer))))
 

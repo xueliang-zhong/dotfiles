@@ -31,14 +31,8 @@
   '(("tuned-async-evaluate.el" . "the child bootstrap evaluates its own form"))
   "Files allowed to evaluate read data.")
 
-(defconst tuned-static-no-sleep-in-tests-allowlist
-  '(("tuned-async-test-kit.el" . "the kit's own settle loop")
-    ("tuned-async-bench.el" . "benchmarks measure wall time")
-    ("tuned-git-status-tests.el" . "waits for the file-watch timer to fire")
-    ("tuned-org-babel-async-tests.el" . "waits for the redraw timer to fire")
-    ("tuned-perf-trace-tests.el"
-     . "waits for redisplay; xlpt--slow-timer is a deliberate slow timer"))
-  "Files allowed to sleep.")
+(defconst tuned-static-no-sleep-in-tests-allowlist nil
+  "Files allowed to sleep.  The tests now wait with `accept-process-output'.")
 
 (defconst tuned-static-sync-allowlist
   '("tuned-async.el" "tuned-bootstrap.el" "tuned-package-fetch.el"

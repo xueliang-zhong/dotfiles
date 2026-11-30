@@ -1,6 +1,6 @@
 # Integration and system tests: design for implementation
 
-Status: in progress. P0's six static checks, the test-volume ratchet and all six of its guards have landed; the sleep conversion and P1 to P7 remain.
+Status: in progress. P0 is complete: the six static checks, the test-volume ratchet, all six guards, and the sleep-to-condition-wait conversion. P1 has its private TMPDIR isolation; the system kit, journeys and P2 to P7 remain.
 
 Audience: the agent (or person) who implements it. It follows the same
 rules as [quality-test-plan.md](quality-test-plan.md) ("Rules for the
