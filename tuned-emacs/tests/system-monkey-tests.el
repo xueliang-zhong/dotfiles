@@ -212,9 +212,10 @@ The sequence for SEED is reproducible across runs."
                (process-live-p (plist-get handle :process))
                (ignore-errors
                  (tuned-system-eval handle '(mapcar (lambda (task)
-                                                      (list (format "%s" (tuned-jobs--task-kind task))
-                                                            (format "%s" (tuned-jobs--task-status task))
-                                                            (format "%s" (tuned-jobs--task-label task))
+                                                      (list
+                                                       (format "%s" (tuned-jobs--task-kind task))
+                                                       (format "%s" (tuned-jobs--task-status task))
+                                                       (format "%s" (tuned-jobs--task-label task))
                                                             (tuned-jobs--running-p task)))
                                                     tuned-jobs--tasks)))
                (ignore-errors

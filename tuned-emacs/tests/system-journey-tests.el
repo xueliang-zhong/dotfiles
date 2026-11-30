@@ -100,7 +100,11 @@
                                               (search-forward "ls")
                                               (backward-char 2)
                                               nil))
-            (tuned-system-eval handle '(progn (tuned-lookup--show "ls" "LS(1)\n\nlist directory") nil))
+            (tuned-system-eval
+             handle
+             '(progn
+                (tuned-lookup--show "ls" "LS(1)\n\nlist directory")
+                nil))
             (should (tuned-system-wait-until
                      handle '(seq-some (lambda (buffer)
                                         (string-prefix-p "*lookup:" (buffer-name buffer)))

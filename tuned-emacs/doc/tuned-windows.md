@@ -45,8 +45,13 @@ the status window, and another Dired listing reuses the Dired window.  These
 windows therefore respect each other; any of them may still reuse a window
 that is not in the list.
 
-Every window not in the list is reusable.  To keep Help, the task list, a
-monitor or a source window as well, add its role:
+Every window not in the list is reusable, with one exception: the only
+window showing a source buffer is never reused for a special view.  The view
+splits beside it instead, so a special buffer can never hide the user's only
+editing window.  When another source window exists, it can still be reused.
+
+To keep Help, the task list, a monitor or a source window as well, add its
+role:
 
 ```elisp
 (setq tuned-windows-respected-roles

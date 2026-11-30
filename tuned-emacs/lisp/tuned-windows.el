@@ -76,7 +76,10 @@ A window showing one of these roles is never reused for another role;
 a buffer of the same role may reuse it (a status for another
 repository, another Dired listing).  Every other window is reusable:
 source files, help, lookup pages, `*Messages*', the task list, the
-monitors, the Dired preview and the commit view.
+monitors, the Dired preview and the commit view.  The only window
+showing a source buffer is never reused for another role: the new view
+splits beside it, so a special buffer cannot hide the last editing
+window.
 
 The roles are the symbols `tuned-windows-buffer-role' returns:
 `source', `git-status', `git-show', `dired', `preview', `tagbar',
@@ -226,6 +229,16 @@ window."
   (car (sort (seq-filter predicate (window-list nil 'nomini))
              (lambda (a b) (> (window-use-time a) (window-use-time b))))))
 
+(defun tuned-windows--only-source-window-p (window)
+  "Return non-nil when WINDOW is the only live window showing a source buffer."
+  (and (eq (tuned-windows-window-role window) 'source)
+       (null (seq-filter (lambda (other)
+                           (and (not (eq other window))
+                                (window-live-p other)
+                                (eq (tuned-windows-window-role other)
+                                    'source)))
+                         (window-list nil 'nomini)))))
+
 (defun tuned-windows--reusable-p (window role &optional roles)
   "Non-nil when WINDOW may show a buffer with ROLE.
 The selected window, side windows and dedicated windows are never
@@ -240,7 +253,11 @@ every other window is reusable."
          (if roles
              (memq window-role roles)
            (or (eq window-role role)
-               (not (memq window-role tuned-windows-respected-roles)))))))
+               ;; Never take the last editing window: split beside it, so a
+               ;; special view cannot hide the only source buffer.
+               (and (not (memq window-role
+                               tuned-windows-respected-roles))
+                    (not (tuned-windows--only-source-window-p window))))))))
 
 (defun tuned-windows-reusable-window (buffer &optional roles)
   "Return a window already suitable for BUFFER, or nil.
@@ -459,8 +476,9 @@ buffer's window."
 While the mode is on, `display-buffer' follows `tuned-windows':
 the roles in `tuned-windows-respected-roles' never take each other's
 window, and a buffer of the same role may reuse its own window.  Every
-other window, source files included, is reusable.  A new window is
-split off the source area."
+other window, source files included, is reusable, except the only
+window showing a source buffer: a special view splits beside it.  A new
+window is split off the source area."
   :global t
   :group 'tuned-windows
   (if tuned-windows-mode
