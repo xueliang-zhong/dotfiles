@@ -563,11 +563,34 @@ Without this check a recycled pid would stop the background compile for good."
                           args))
           (should (member (expand-file-name "init.el" user-emacs-directory)
                           args))
-          (should (seq-some (lambda (arg)
-                              (and (stringp arg)
-                                   (string-match-p "savehist-file null-device" arg)))
-                            args)))
+          ;; The state files point at a missing path, never /dev/null: Emacs
+          ;; 30.1 on Linux cannot read the null device.
+          (let ((form (seq-find (lambda (arg)
+                                  (and (stringp arg)
+                                       (string-match-p "savehist-file" arg)))
+                                args)))
+            (should form)
+            (should-not (string-match-p "null-device" form))
+            (should-not (string-match-p "/dev/null" form))))
       (delete-directory user-emacs-directory t))))
+
+(ert-deftest tuned-eln-opt-quiet-child-state-files-are-missing-not-null ()
+  "Each child state path is a missing file, so reading it finds no state.
+Reading /dev/null fails on Linux Emacs 30.1, so the paths must be real names."
+  (let* ((forms (tuned-eln-opt--child-prefix))
+         (eval-form (cadr forms))
+         (paths (let ((pos 0) found)
+                  (while (string-match "\"\\([^\"]+\\)\"" eval-form pos)
+                    (push (match-string 1 eval-form) found)
+                    (setq pos (match-end 0)))
+                  found)))
+    (should (= (length paths) 5))
+    (dolist (path paths)
+      (should-not (string-match-p "/dev/null\\|null-device" path))
+      (should-not (file-exists-p path))
+      (should (string-prefix-p (file-name-as-directory
+                                (expand-file-name temporary-file-directory))
+                               path)))))
 
 (ert-deftest tuned-eln-opt-compile-file-enforces-the-trusted-roots ()
   "An untrusted file is refused; a trusted one is passed to a forced child."

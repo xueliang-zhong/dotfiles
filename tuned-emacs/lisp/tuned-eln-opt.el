@@ -1061,11 +1061,20 @@ ready.  Nothing is compiled."
 
 ;;; ---- Starting a child: the history, or an explicit list of files ----
 
-(defconst tuned-eln-opt--child-prefix
-  '("--eval" "(setq savehist-file null-device recentf-save-file null-device save-place-file null-device persistent-scratch-save-file null-device project-list-file null-device)")
-  "Arguments that come before init.el in a child: the state files are written to
-the null device, so loading init.el (which writes recentf, for one) and exiting
-cannot change the user's files.")
+(defun tuned-eln-opt--child-prefix ()
+  "Arguments that come before init.el in a child.
+The child's state files point at a path that does not exist and whose folder
+is never created.  Loading init.el (which writes recentf, for one) and exiting
+then cannot change the user's files.  The null device would be simpler, but
+Emacs 30.1 on Linux cannot read it: `insert-file-contents' on /dev/null signals
+\"Maximum buffer size exceeded\", and every child then failed at startup.  A
+missing file is read as no state at all, which is what the child needs."
+  (let ((missing (make-temp-name
+                  (expand-file-name "tuned-eln-opt-quiet-child-"
+                                    temporary-file-directory))))
+    (list "--eval"
+          (format "(setq savehist-file %S recentf-save-file %S save-place-file %S persistent-scratch-save-file %S project-list-file %S)"
+                  missing missing missing missing missing))))
 
 (defun tuned-eln-opt--child-args (&rest tail)
   "The command line of a child Emacs with the profile, then TAIL: the forms
@@ -1073,7 +1082,7 @@ it evaluates after init.el."
   (require 'tuned-async-evaluate)
   (tuned-async-child-command
    :init-directory user-emacs-directory
-   :before-init tuned-eln-opt--child-prefix
+   :before-init (tuned-eln-opt--child-prefix)
    :after-init tail))
 
 (defun tuned-eln-opt--spawn (files force)
