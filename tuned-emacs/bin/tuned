@@ -529,6 +529,40 @@ cmd_test() {
     return 0
 }
 
+# P5b: mutate one module and record its score.  `tuned mutate NAME'.
+cmd_mutate() {
+    require_emacs
+    require_profile
+    start_test_run
+    local name=${1:-}
+    [ -n "$name" ] || die "usage: $0 mutate NAME|--all"
+    local r1="tuned-git-core tuned-git-commands tuned-git-status
+tuned-bootstrap tuned-package-fetch tuned-package-install
+tuned-upgrade tuned-eln-opt"
+    local modules
+    if [ "$name" = --all ]; then
+        modules=$r1
+    else
+        modules="tuned-${name#tuned-}"
+        [ -r "$DOTFILES/tuned-emacs/lisp/$modules.el" ] ||
+            die "no module: $modules"
+    fi
+    local failed=0 module
+    for module in $modules; do
+        [ -r "$DOTFILES/tuned-emacs/lisp/$module.el" ] || continue
+        TUNED_MUTATE_MODULE="$module" \
+            TUNED_MUTATE_PROFILE="$TEST_PROFILE" \
+            TUNED_MUTATE_EMACS="$EMACS" \
+            "$EMACS" --batch -Q \
+            -L "$DOTFILES/tuned-emacs/lisp" \
+            -L "$DOTFILES/tuned-emacs/tests" \
+            --eval '(setq load-prefer-newer t)' \
+            -l "$DOTFILES/tuned-emacs/tests/tuned-mutate.el" \
+            --eval '(tuned-mutate-run)' || failed=1
+    done
+    return "$failed"
+}
+
 # L6 performance budgets.  `tuned bench async' writes
 # tuned-emacs/reports/async-bench.json and exits non-zero when a budget is
 # broken.
@@ -544,6 +578,17 @@ cmd_bench() {
                 --eval '(setq load-prefer-newer t)' \
                 -l "$DOTFILES/tuned-emacs/tests/tuned-async-bench.el" \
                 --eval '(tuned-async-bench-write)'
+            ;;
+        system)
+            require_profile
+            start_test_run
+            TUNED_SYSTEM_PROFILE="$TEST_PROFILE" \
+                "$EMACS" --batch -Q \
+                -L "$DOTFILES/tuned-emacs/lisp" \
+                -L "$DOTFILES/tuned-emacs/tests" \
+                --eval '(setq load-prefer-newer t)' \
+                -l "$DOTFILES/tuned-emacs/tests/tuned-system-bench.el" \
+                --eval '(tuned-system-bench-check)'
             ;;
         startup)
             require_profile
@@ -597,7 +642,7 @@ cmd_bench() {
             return "$failed"
             ;;
         *)
-            die "usage: $0 bench async|startup"
+            die "usage: $0 bench async|startup|system"
             ;;
     esac
 }
@@ -1244,6 +1289,7 @@ case "${1:-}" in
     sync) shift; cmd_sync "$@" ;;
     doctor) shift; cmd_doctor "$@" ;;
     test) shift; cmd_test "$@" ;;
+    mutate) shift; cmd_mutate "$@" ;;
     bench) shift; cmd_bench "$@" ;;
     coverage) shift; cmd_coverage "$@" ;;
     upgrade) shift; cmd_upgrade "$@" ;;
