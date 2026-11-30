@@ -612,6 +612,8 @@ cmd_coverage() {
     printf '}}\n' >>"$report"
     mkdir -p "$DOTFILES/tuned-emacs/reports"
     cp "$report" "$DOTFILES/tuned-emacs/reports/coverage.json"
+    "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/tests" \
+        -l "$DOTFILES/tuned-emacs/tests/tuned-test-volume.el" || failed=1
     local baseline="$DOTFILES/tuned-emacs/reports/coverage-baseline.json"
     if [ "$check" = 1 ]; then
         if [ ! -r "$baseline" ]; then

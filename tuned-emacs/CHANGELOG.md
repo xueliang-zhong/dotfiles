@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The integration plan's test-volume ratchet has landed.** Atoms, not
+  lines, compare each module's own tests with its code; the current debt
+  list is explicit and may only shrink. Four guards cover line length,
+  form density, tests that assert nothing and duplicate test bodies.
+  `tuned coverage` also writes `reports/test-volume.json`.
 - **The integration plan's six static checks have landed.** `lisp/` may not
   gain a synchronous call or wait, a global hook, advice, a repeating timer
   or a load of a test kit; only the three agreed monitoring exceptions

@@ -265,3 +265,216 @@ NEEDLE, when given, is searched for to report a line number."
 
 (provide 'tuned-static-tests)
 ;;; tuned-static-tests.el ends here
+
+;;; Test volume: atoms, not lines
+
+(defconst tuned-static-test-volume-debt
+  '(("tuned-perf-probes" . 0)
+    ("tuned-crafted" . 0)
+    ("tuned-key-bindings" . 178)
+    ("tuned-git-show" . 164)
+    ("tuned-tagbar" . 598)
+    ("tuned-spinner" . 327)
+    ("tuned-early" . 175)
+    ("tuned-completion" . 871)
+    ("tuned-eln-opt" . 1900)
+    ("tuned-git-commands" . 748)
+    ("tuned-perf-trace" . 3273)
+    ("tuned-jobs" . 1237)
+    ("tuned-async-evaluate" . 854)
+    ("tuned-native-compile" . 402)
+    ("tuned-home" . 402)
+    ("tuned-git-core" . 476))
+  "Modules below 1:1 at the start of the ratchet, with their test atoms.
+The list may only shrink.")
+
+(defun tuned-static--atom-size (form)
+  "Return the number of atoms in FORM; a quoted form is one."
+  (cond
+   ((and (consp form) (eq (car form) 'quote)) 1)
+   ((consp form)
+    (let ((sum 0))
+      (while (consp form)
+        (setq sum (+ sum (tuned-static--atom-size (car form))))
+        (setq form (cdr form)))
+      (if form (+ sum (tuned-static--atom-size form)) sum)))
+   ((vectorp form) (length form))
+   (t 1)))
+
+(defun tuned-static--file-atoms (file)
+  "Return the atoms of every top-level form in FILE."
+  (let ((sum 0))
+    (dolist (form (tuned-static--forms file))
+      (setq sum (+ sum (tuned-static--atom-size form))))
+    sum))
+
+(defun tuned-static--modules ()
+  "Return the measured module names."
+  (seq-remove (lambda (name) (string= name "tuned-autoloads"))
+              (mapcar #'file-name-base
+                      (directory-files (expand-file-name "lisp" tuned-static--root)
+                                       t "\\`tuned-.*\\.el\\'"))))
+
+(defun tuned-static--test-owner (file modules)
+  "Return the module that owns test FILE, or nil for a shared kit."
+  (let ((base (file-name-base file)))
+    (unless (string-match-p "test-kit\\|fixture\\|^smoke-tests$\\|^tuned-static"
+                            base)
+      (let (best)
+        (dolist (module modules)
+          (when (or (string= base (concat module "-tests"))
+                    (string-prefix-p (concat module "-") base))
+            (when (or (null best) (> (length module) (length best)))
+              (setq best module))))
+        best))))
+
+(defun tuned-static--test-atoms ()
+  "Return (CODE-ATOMS . TEST-ATOMS) per module and the repository total."
+  (let ((modules (tuned-static--modules))
+        (code (make-hash-table :test #'equal))
+        (tests (make-hash-table :test #'equal))
+        (repo-code 0)
+        (repo-tests 0))
+    (dolist (module modules)
+      (let ((atoms (tuned-static--file-atoms
+                    (expand-file-name (format "lisp/%s.el" module)
+                                      tuned-static--root))))
+        (puthash module atoms code)
+        (cl-incf repo-code atoms)))
+    (dolist (file (directory-files (expand-file-name "tests" tuned-static--root)
+                                   t "\\.el\\'"))
+      (let ((atoms (tuned-static--file-atoms file)))
+        (cl-incf repo-tests atoms)
+        (when-let* ((owner (tuned-static--test-owner file modules)))
+          (puthash owner (+ (gethash owner tests 0) atoms) tests))))
+    (list code tests repo-code repo-tests)))
+
+(ert-deftest tuned-static-test-volume ()
+  "Every module not in the debt list has at least as many test atoms."
+  (let* ((data (tuned-static--test-atoms))
+         (code (nth 0 data))
+         (tests (nth 1 data))
+         (repo-code (nth 2 data))
+         (repo-tests (nth 3 data)))
+    (should (>= repo-tests repo-code))
+    (maphash
+     (lambda (module atoms)
+       (let* ((test-atoms (gethash module tests 0))
+              (debt (assoc module tuned-static-test-volume-debt)))
+         (if debt
+             (progn
+               (should (>= test-atoms (cdr debt)))
+               (should (< test-atoms atoms))) ; meeting 1:1 means remove it
+           (should (>= test-atoms atoms)))))
+     code)))
+
+;;; Guards against gaming
+
+(defconst tuned-static-line-length-allowlist
+  '("tuned-bootstrap.el" "tuned-eln-opt.el" "tuned-git-show.el"
+    "tuned-git-status.el" "tuned-key-bindings.el" "tuned-lookup.el"
+    "tuned-org-babel-async.el" "tuned-package-install.el"
+    "tuned-perf-probes.el" "tuned-perf-trace.el" "tuned-windows.el"
+    "tuned-async-compat-tests.el" "tuned-async-evaluate-tests.el"
+    "tuned-async-interleaving-tests.el" "tuned-async-model-tests.el"
+    "tuned-async-tests.el" "tuned-compile-tests.el"
+    "tuned-consult-spinner-tests.el" "tuned-eln-opt-tests.el"
+    "tuned-git-core-tests.el" "tuned-git-status-tests.el"
+    "tuned-home-tests.el" "tuned-org-babel-async-tests.el"
+    "tuned-package-install-tests.el")
+  "Files with one or more existing lines over 100 columns.
+They are long messages and URLs; a new file may not join this list.")
+
+(ert-deftest tuned-static-line-length ()
+  "Code lines stay within 100 columns."
+  (dolist (file (append (tuned-static--files
+                         (expand-file-name "lisp" tuned-static--root)
+                         "\\.el\\'")
+                        (tuned-static--files tuned-static--directory
+                                             "\\.el\\'")))
+    (unless (member (file-name-nondirectory file)
+                    tuned-static-line-length-allowlist)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (while (not (eobp))
+          (when (> (- (line-end-position) (line-beginning-position)) 100)
+            (ert-fail (format "%s:%d: line over 100 columns"
+                              (file-name-nondirectory file)
+                              (line-number-at-pos))))
+          (forward-line 1))))))
+
+(ert-deftest tuned-static-form-density ()
+  "A code file averages no more than five atoms per code line."
+  (dolist (file (append (tuned-static--files
+                         (expand-file-name "lisp" tuned-static--root)
+                         "\\.el\\'")
+                        (tuned-static--files tuned-static--directory
+                                             "\\.el\\'")))
+    (let* ((atoms (tuned-static--file-atoms file))
+           (lines (with-temp-buffer
+                    (insert-file-contents file)
+                    (count-lines (point-min) (point-max))))
+           (density (if (zerop lines) 0 (/ (float atoms) lines))))
+      (when (> density 5.0)
+        (ert-fail (format "%s: %.2f atoms per line"
+                          (file-name-nondirectory file) density))))))
+
+(ert-deftest tuned-static-tests-assert-something ()
+  "Every ERT test has at least one real assertion."
+  (dolist (file (tuned-static--files tuned-static--directory "-tests\\.el\\'"))
+    (dolist (form (tuned-static--forms file))
+      (when (and (consp form) (eq (car form) 'ert-deftest))
+        (let ((body (nthcdr 3 form))
+              found)
+          (tuned-static--walk
+           body
+           (lambda (sub)
+             (when (and (consp sub)
+                        (or (memq (car sub) '(should should-not should-error
+                                          ert-fail))
+                            (and (symbolp (car sub))
+                                 (string-match-p "check\\|assert"
+                                                 (symbol-name (car sub))))))
+               (setq found t))))
+          (unless found
+            (ert-fail (format "%s: %s has no assertion"
+                              (file-name-nondirectory file)
+                              (nth 1 form)))))))))
+
+(ert-deftest tuned-static-no-duplicate-tests ()
+  "No two ERT tests have the same body."
+  (let ((seen (make-hash-table :test #'equal)))
+    (dolist (file (tuned-static--files tuned-static--directory "-tests\\.el\\'"))
+      (dolist (form (tuned-static--forms file))
+        (when (and (consp form) (eq (car form) 'ert-deftest))
+          (let ((body (format "%S" (nthcdr 3 form))))
+            (when-let* ((other (gethash body seen)))
+              (ert-fail (format "%s duplicates %s"
+                                (nth 1 form) other)))
+            (puthash body (nth 1 form) seen)))))))
+
+(ert-deftest tuned-static-test-data-in-fixtures ()
+  "Large literal test data belongs in tests/fixtures/."
+  (dolist (file (tuned-static--files tuned-static--directory "-tests\\.el\\'"))
+    (tuned-static--check
+     file
+     (lambda (form)
+       (cond
+        ((and (stringp form) (> (length form) 2000)) t)
+        ((and (consp form) (eq (car form) 'quote)
+              (> (length (format "%S" form)) 2000)) t)
+        (t nil)))
+     "literal test data over 2000 characters")))
+
+(ert-deftest tuned-static-distro-code-stays-in-lisp ()
+  "Distribution code does not move into configs/."
+  (dolist (file (tuned-static--files (expand-file-name "lisp" tuned-static--root)
+                                     "\\.el\\'"))
+    (unless (member (file-name-nondirectory file)
+                    '("tuned-core.el" "tuned-key-bindings.el"))
+      (tuned-static--check
+       file
+       (lambda (form)
+         (and (stringp form) (string-match-p "configs/" form)))
+       "reference to configs/"))))
