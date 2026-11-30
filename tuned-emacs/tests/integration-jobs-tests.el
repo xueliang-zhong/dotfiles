@@ -40,3 +40,18 @@
 
 (provide 'integration-jobs-tests)
 ;;; integration-jobs-tests.el ends here
+
+(ert-deftest tuned-integration-c3.3-history-keeps-the-newest ()
+  "The registry trims finished tasks to its history size."
+  (let ((tuned-jobs-history-size 100)
+        tasks)
+    (unwind-protect
+        (progn
+          (dotimes (index 120)
+            (push (tuned-jobs-register
+                   :kind 'operation :label (format "task %d" index))
+                  tasks))
+          (dolist (task tasks)
+            (tuned-jobs-finish task 'done))
+          (should (= 100 (length tuned-jobs--tasks))))
+      (tuned-jobs-clear-history))))

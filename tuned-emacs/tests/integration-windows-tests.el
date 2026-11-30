@@ -58,3 +58,46 @@
 
 (provide 'integration-windows-tests)
 ;;; integration-windows-tests.el ends here
+
+(ert-deftest tuned-integration-c2.2-respected-role-keeps-its-window ()
+  "A Git status window survives another special view opening."
+  (let* ((repo (tuned-git-test-repo))
+         (hash (tuned-git-test-output repo "rev-parse" "HEAD"))
+         (source (tuned-integration-windows--source))
+         status)
+    (unwind-protect
+        (progn
+          (let ((default-directory repo))
+            (cl-letf (((symbol-function 'display-buffer)
+                       (lambda (value &rest _) (setq status value) value)))
+              (tuned-git-status)))
+          (unless (get-buffer-window status) (display-buffer status))
+          (should (get-buffer-window status))
+          (let ((default-directory repo))
+            (tuned-git-show-commit hash))
+          (should (get-buffer-window status))
+          (should (tuned-integration-windows--source-ok-p source)))
+      (when (buffer-live-p source) (kill-buffer source))
+      (when (buffer-live-p status) (kill-buffer status))
+      (let ((show (get-buffer (format "*git-show: %s*" hash))))
+        (when (buffer-live-p show) (kill-buffer show)))
+      (delete-directory repo t))))
+
+(ert-deftest tuned-integration-c2.3-quit-restores-the-source ()
+  "Quitting the commit view leaves the source window and its buffer."
+  (let* ((repo (tuned-git-test-repo))
+         (hash (tuned-git-test-output repo "rev-parse" "HEAD"))
+         (source (tuned-integration-windows--source))
+         (show (let ((default-directory repo))
+                 (tuned-git-show-commit hash)
+                 (get-buffer (format "*git-show: %s*" hash)))))
+    (unwind-protect
+        (progn
+          (should (get-buffer-window show))
+          (with-current-buffer show (quit-window))
+          (should (tuned-integration-windows--source-ok-p source))
+          (should (or (not (buffer-live-p show))
+                      (not (get-buffer-window show)))))
+      (when (buffer-live-p source) (kill-buffer source))
+      (when (buffer-live-p show) (kill-buffer show))
+      (delete-directory repo t))))
