@@ -732,18 +732,71 @@ Returns the number built."
   "The history entries as rows: (LABEL SOURCE WHY), in scope."
   (tuned-eln-opt--rows))
 
+(defvar tuned-eln-opt--loaded nil
+  "What the Emacs that asked for the report runs, as an alist (SOURCE . KIND).
+KIND is \"eln\", \"elc\" or \"lisp\".  The report is computed in a child that
+loads the profile afresh, so on its own it would call every current .eln
+\"eln\", even for a file that the main Emacs loaded before the .eln existed.
+`tuned-eln-opt-report' fills the variable in the child with the main Emacs's
+`load-history'.")
+
+(defun tuned-eln-opt--loaded-source (file)
+  "The source file of a `load-history' FILE, or nil when there is none."
+  (let* ((f (expand-file-name file))
+         (el (replace-regexp-in-string "\\.elc\\'" ".el" f)))
+    (cond ((string-suffix-p ".el.gz" f) (and (file-exists-p f) f))
+          ((file-exists-p el) el)
+          ((file-exists-p (concat el ".gz")) (concat el ".gz")))))
+
+(defun tuned-eln-opt--loaded-kind (defs)
+  "What the functions in DEFS run as: \"eln\", \"elc\" or \"lisp\".
+Nil when DEFS names no function."
+  (require 'nadvice)
+  (let (native bytecode lisp)
+    (dolist (def defs)
+      (when (and (consp def) (eq (car def) 'defun)
+                 (symbolp (cdr def)) (fboundp (cdr def)))
+        (let ((fn (indirect-function (cdr def))))
+          (while (advice--p fn)
+            (setq fn (advice--cdr fn)))
+          (cond ((autoloadp fn) nil)
+                ((native-comp-function-p fn) (setq native t))
+                ((byte-code-function-p fn) (setq bytecode t))
+                ((subrp fn) nil)
+                (t (setq lisp t))))))
+    (cond (native "eln") (bytecode "elc") (lisp "lisp"))))
+
+(defun tuned-eln-opt--loaded-snapshot ()
+  "An alist of what this Emacs runs for each loaded source: (SOURCE . KIND)."
+  (let ((table (make-hash-table :test 'equal))
+        out)
+    (dolist (entry load-history)
+      (when (and (consp entry) (stringp (car entry)))
+        (let ((src (tuned-eln-opt--loaded-source (car entry))))
+          (when (and src (not (gethash src table)))
+            (let ((kind (tuned-eln-opt--loaded-kind (cdr entry))))
+              (when kind (puthash src kind table)))))))
+    (maphash (lambda (src kind) (push (cons src kind) out)) table)
+    out))
+
 (defun tuned-eln-opt--status-word (verdict src)
-  "What Emacs runs for SRC, as the status word: \"eln\" (native), \"elc\"
-(a current .elc, bytecode), \"lisp\" (the source, interpreted), \"failed\" or
-\"skipped\"."
-  (pcase (car verdict)
-    ('native "eln")
-    ('failed "failed")
-    ('todo (let ((elc (concat (replace-regexp-in-string "\\.el\\(\\.gz\\)?\\'" "" src) ".elc")))
-             (if (and (file-exists-p elc) (not (file-newer-than-file-p src elc)))
-                 "elc"
-               "lisp")))
-    (_ "skipped")))
+  "What Emacs runs for SRC, as the status word: \"eln\" (native), \"eln ready\"
+(an .eln is current, but this session still runs an older .elc or .el),
+\"elc\" (a current .elc, bytecode), \"lisp\" (the source, interpreted),
+\"failed\" or \"skipped\"."
+  (let ((loaded (cdr (assoc src tuned-eln-opt--loaded))))
+    (pcase (car verdict)
+      ('native (if (and loaded (not (equal loaded "eln"))) "eln ready" "eln"))
+      ('failed "failed")
+      ('todo (or loaded
+                 (let ((elc (concat (replace-regexp-in-string
+                                     "\\.el\\(\\.gz\\)?\\'" "" src)
+                                    ".elc")))
+                   (if (and (file-exists-p elc)
+                            (not (file-newer-than-file-p src elc)))
+                       "elc"
+                     "lisp"))))
+      (_ "skipped"))))
 
 (defun tuned-eln-opt--paint ()
   "Give the report its faces.  Only faces are added; the text stays as it is."
@@ -782,23 +835,35 @@ Returns the number built."
            ((string-match-p "\\`\\S-" line)
             (let ((name-end (or (string-match " " line) (length line))))
               (add-face-text-property bol (+ bol name-end) 'font-lock-type-face))
-            (when (string-match "\\`\\S-+ +[0-9.]+ +\\(eln\\|elc\\|lisp\\|failed\\|skipped\\) " line)
+            (when (string-match "\\`\\S-+ +[0-9.]+ +\\(eln ready\\|eln\\|elc\\|lisp\\|failed\\|skipped\\) " line)
               (let ((word (match-beginning 1)))
                 (add-face-text-property (+ bol word) (+ bol (match-end 1))
                                         (pcase (match-string 1 line)
                                           ("eln" 'success)
+                                          ("eln ready" 'warning)
                                           ("elc" 'font-lock-keyword-face)
                                           ("lisp" 'warning)
                                           ("skipped" 'shadow)
                                           (_ 'error)))))
-            (when (string-match "(tuned-eln-opt-compile-file" line)
-              (add-face-text-property (+ bol (match-beginning 0)) eol 'shadow))))
+            (cond ((string-match "(tuned-eln-opt-compile-file" line)
+                   (add-face-text-property (+ bol (match-beginning 0)) eol 'shadow))
+                  ((string-match "reboot to switch to eln" line)
+                   (add-face-text-property (+ bol (match-beginning 0))
+                                           (+ bol (match-end 0)) 'warning)))))
           (forward-line 1))))))
 
 (defun tuned-eln-opt--short-name (file)
   "FILE's base name without its .el or .el.gz suffix.  The full path is
 printed in the last column of the report, so the suffix is not needed."
   (replace-regexp-in-string "\\.el\\(\\.gz\\)?\\'" "" (file-name-nondirectory file)))
+
+(defun tuned-eln-opt--force-text (status src)
+  "The force column for a row whose STATUS is STATUS and source is SRC.
+A current .eln that this session has not loaded needs a restart, not another
+compile, so its row says so instead of naming `tuned-eln-opt-compile-file'."
+  (if (equal status "eln ready")
+      "reboot to switch to eln"
+    (format "(tuned-eln-opt-compile-file \"%s\")" (abbreviate-file-name src))))
 
 (defun tuned-eln-opt--report-text ()
   "The report as a string.  Runs in the child; nothing is compiled."
@@ -818,15 +883,16 @@ printed in the last column of the report, so the suffix is not needed."
                      "force tuned-eln-opt-compile-file"))
       (dolist (src srcs)
         (let* ((v (cdr (assoc src verdicts)))
+               (status (tuned-eln-opt--status-word v src))
                (from (delete-dups
                       (mapcar (lambda (r) (replace-regexp-in-string "\\`\\(command\\|mode\\|recent\\) " "" (car r)))
                               (seq-filter (lambda (r) (equal (cadr r) src)) rows)))))
-          (princ (format "%-28s %7.1f  %-10s  %-34s  (tuned-eln-opt-compile-file \"%s\")\n"
+          (princ (format "%-28s %7.1f  %-10s  %-34s  %s\n"
                          (tuned-eln-opt--short-name src)
                          (/ (tuned-eln-opt--source-bytes src) 1024.0)
-                         (tuned-eln-opt--status-word v src)
+                         status
                          (truncate-string-to-width (mapconcat #'identity from ", ") 34 nil nil "…")
-                         (abbreviate-file-name src)))))
+                         (tuned-eln-opt--force-text status src)))))
       (let ((skipped (seq-remove (lambda (v) (memq (cadr v) '(todo native))) verdicts)))
         (when skipped
           (princ "\nNot compiled, and why:\n")
@@ -892,6 +958,17 @@ nil removes it."
         (overlay-put tuned-eln-opt--center 'before-string
                      (concat (make-string pad ?\s) text))))))
 
+(defun tuned-eln-opt--report-form ()
+  "The form the report child evaluates after init.el.
+It carries this Emacs's loaded snapshot, because the child loads the profile
+afresh and would otherwise report the new .eln files as already in use."
+  (let ((print-length nil)
+        (print-level nil)
+        (print-escape-nonascii t)
+        (print-escape-multibyte t))
+    (format "(progn (require 'tuned-eln-opt) (setq tuned-eln-opt--loaded '%S) (tuned-eln-opt--quiet-child) (princ \"\\n<<XL-ELN-OPT-REPORT>>\\n\") (princ (tuned-eln-opt--report-text)))"
+            (tuned-eln-opt--loaded-snapshot))))
+
 ;;;###autoload
 (defun tuned-eln-opt-report ()
   "Show what tuned-eln-opt does with each source, in one table row per source.
@@ -911,7 +988,7 @@ ready.  Nothing is compiled."
       (tuned-spinner-mode-line-start "tuned-eln-opt report" :also #'tuned-eln-opt--draw-center)
       (let* ((proc (tuned-async-start
                     (tuned-eln-opt--child-args
-                     "--eval" "(progn (require 'tuned-eln-opt) (tuned-eln-opt--quiet-child) (princ \"\\n<<XL-ELN-OPT-REPORT>>\\n\") (princ (tuned-eln-opt--report-text)))")
+                     "--eval" (tuned-eln-opt--report-form))
                     :name "tuned-eln-opt-report")))
         (tuned-async-own proc buf)
         (tuned-async-slot proc 'tuned-eln-opt-report)

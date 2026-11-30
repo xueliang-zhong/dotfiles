@@ -118,7 +118,9 @@ failed file is not retried until its source changes.
   minor modes and recent files from the user's history, and the code from
   packages or from the distribution. All are on by default.
 - `M-x tuned-eln-opt-report` shows each source, its size, its status and
-  the command that forces a compile. Nothing is compiled by the report.
+  the command that forces a compile. A source whose `.eln` is current but
+  not loaded by this session is `eln ready`, and its row asks for a restart
+  instead of another compile. Nothing is compiled by the report.
 - `M-x tuned-eln-opt-start` runs the compile now.
   `M-x tuned-eln-opt-compile-file` and `M-x tuned-eln-opt-compile` force
   one file or one function.

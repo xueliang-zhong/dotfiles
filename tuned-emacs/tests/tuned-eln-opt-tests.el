@@ -532,6 +532,57 @@ Without this check a recycled pid would stop the background compile for good."
                                           (file-attributes src)) 10))
       (should (equal (tuned-eln-opt--status-word '(todo . "") src) "lisp")))))
 
+(ert-deftest tuned-eln-opt-status-word-says-eln-ready-until-a-restart ()
+  "A current .eln that this session has not loaded is \"eln ready\"."
+  (tuned-eln-opt-test--with-root root
+    (let ((src (tuned-eln-opt-test--write (expand-file-name "ready.el" root)
+                                          ";;; ready\n")))
+      (let ((tuned-eln-opt--loaded (list (cons src "elc"))))
+        (should (equal (tuned-eln-opt--status-word '(native . "") src) "eln ready"))
+        (should (equal (tuned-eln-opt--force-text "eln ready" src)
+                       "reboot to switch to eln")))
+      (let ((tuned-eln-opt--loaded (list (cons src "lisp"))))
+        (should (equal (tuned-eln-opt--status-word '(native . "") src) "eln ready"))
+        (should (equal (tuned-eln-opt--status-word '(todo . "") src) "lisp")))
+      (let ((tuned-eln-opt--loaded (list (cons src "eln"))))
+        (should (equal (tuned-eln-opt--status-word '(native . "") src) "eln")))
+      ;; Without a snapshot the disk decides, and a compile remains the hint.
+      (let ((tuned-eln-opt--loaded nil))
+        (should (equal (tuned-eln-opt--status-word '(native . "") src) "eln"))
+        (should (equal (tuned-eln-opt--force-text "eln" src)
+                       (format "(tuned-eln-opt-compile-file \"%s\")" src)))))))
+
+(ert-deftest tuned-eln-opt-loaded-snapshot-names-the-loaded-kind ()
+  "The snapshot says lisp for an interpreted source and elc for bytecode."
+  (tuned-eln-opt-test--with-root root
+    (let* ((source (tuned-eln-opt-test--write
+                    (expand-file-name "snap-source.el" root)
+                    "(defun tuned-eln-snap-source () nil)\n"))
+           (byte (tuned-eln-opt-test--write
+                  (expand-file-name "snap-byte.el" root)
+                  "(defun tuned-eln-snap-byte () nil)\n"))
+           (byte-elc (concat byte "c"))
+           (byte-compile-verbose nil))
+      (load source nil t)
+      (byte-compile-file byte)
+      (load byte-elc nil t)
+      (let ((snapshot (tuned-eln-opt--loaded-snapshot)))
+        (should (equal (cdr (assoc source snapshot)) "lisp"))
+        (should (equal (cdr (assoc byte snapshot)) "elc"))))))
+
+(ert-deftest tuned-eln-opt-report-form-carries-this-sessions-state ()
+  "The child form sets the loaded snapshot before it prints the report."
+  (tuned-eln-opt-test--with-root root
+    (let* ((source (tuned-eln-opt-test--write
+                    (expand-file-name "in-form.el" root)
+                    "(defun tuned-eln-in-form () nil)\n"))
+           (form (progn (load source nil t)
+                        (tuned-eln-opt--report-form))))
+      (should (string-match-p "tuned-eln-opt--loaded" form))
+      (should (string-match-p (regexp-quote source) form))
+      (should (string-match-p "XL-ELN-OPT-REPORT" form))
+      (should (string-match-p "tuned-eln-opt--report-text" form)))))
+
 (ert-deftest tuned-eln-opt-short-name-drops-folders-and-suffixes ()
   "The report's name column is the base name without .el or .el.gz."
   (should (equal (tuned-eln-opt--short-name "/a/b/foo.el") "foo"))

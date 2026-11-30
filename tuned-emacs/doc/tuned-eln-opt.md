@@ -66,7 +66,9 @@ A forced compile ignores the failed list and the size limit. It does not ignore 
 `tuned-eln-opt-report` starts a child that prints the report, and the buffer `*tuned-eln-opt report*` shows a loader until the report arrives. Nothing is compiled. The home screen's `Native` row opens the same buffer.
 
 - Status line: how many sources come from the history, how many entries have no source, and how many files the next run compiles.
-- A table with one row per source: its name without `.el` or `.el.gz`, its size in KB, its status (what Emacs runs for it: `eln` native, `elc` bytecode, `lisp` interpreted; or `failed`, `skipped`), the history entries that use it, and the force command with its full path.
+- A table with one row per source: its name without `.el` or `.el.gz`, its size in KB, its status (what this Emacs runs for it: `eln` native, `eln ready` when a current `.eln` exists but this session still runs an older `.elc` or `.el`, `elc` bytecode, `lisp` interpreted; or `failed`, `skipped`), the history entries that use it, and the force command with its full path.
+- The report child loads the profile afresh, so on its own it would call every current `.eln` `eln`. `tuned-eln-opt-report` passes it a snapshot of the main Emacs's `load-history`, one kind per loaded source, and the child uses that snapshot for the status. A source that this session has not loaded yet reports the form the next load will use.
+- A row whose status is `eln ready` says `reboot to switch to eln` in the last column instead of a compile command: the `.eln` is already built, and only a restart can replace the code this session runs.
 - "Not compiled, and why": the skipped and failed sources, with their reasons.
 - "Not yet compiled": history entries with no source, with the reason. An autoloaded command gets a hint, `(tuned-eln-opt-compile 'name)`.
 
