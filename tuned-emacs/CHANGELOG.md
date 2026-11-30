@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The home screen's tool links have letter keys.** `a`, `e`, `p` and `t`
+  open Tuned Async Jobs, the Eln-opt native compilation report, the Perfetto
+  trace folder and the tuned-emacs source folder; they are shown as `[a]`,
+  `[e]`, `[p]`, `[t]`, like the numbered recent files, and are bound in
+  Evil's normal and motion states too.  The rows read Async, Eln-opt,
+  Profiling, Tuned Emacs.  See `tuned-home--actions`.
 - **`M-x tuned-upgrade` updates the distribution without leaving Emacs.** The
   command runs `bin/tuned upgrade` in a child process: snapshot, pull, Crafted
   re-pin, sync and relock.  Its output goes to `*tuned-upgrade*` with a spinner

@@ -70,8 +70,9 @@ Measured on a MacBook Air M1:
   (`tuned-spinner`) shows every asynchronous task: the mode-line spinner, the
   centre loader, and the progress lines of background work.
 - **Spacemacs-style keys and a home page.** `SPC` trees, a `,` major-mode
-  leader, a Tuned Emacs home screen with its own logo and recent files, and a
-  restart command that returns to the same file and point.
+  leader, a Tuned Emacs home screen with its own logo, recent files numbered
+  1-9 and letter-keyed tool links, and a restart command that returns to the
+  same file and point.
 - **Tested without a GUI.** ERT suites for each module run in `emacs --batch`.
 - **Fault-isolated startup.** Every module, the package bootstrap and the
   user's `local.el`, `packages.el` and `config.el` load through a wrapper

@@ -108,6 +108,24 @@ The name alone: the buffer, not the home screen, carries the counts, so
 the home screen never has to redraw when a task starts or ends."
   "Tuned Async Jobs")
 
+(defun tuned-home--open-tuned-emacs ()
+  "Open the tuned-emacs distribution folder in Dired."
+  (interactive)
+  (dired (expand-file-name "tuned-emacs" tuned-dotfiles)))
+
+(defconst tuned-home--actions
+  `(("a" "Async" ,(tuned-home--jobs-label) tuned-jobs
+     "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
+    ("e" "Eln-opt" "Eln-opt Native Compilation Report" tuned-eln-opt-report
+     "Show what tuned-eln-opt compiles: one row per source")
+    ("p" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
+     "Open the trace folder; drag a trace file into ui.perfetto.dev")
+    ("t" "Tuned Emacs" "Open Project Folder" tuned-home--open-tuned-emacs
+     "Open the tuned-emacs source folder in Dired"))
+  "Quick links at the bottom of the home screen.
+Each entry is (KEY GROUP LABEL COMMAND HELP).  KEY opens COMMAND, the way
+the digit keys open the listed recent files.")
+
 (defun tuned-home--insert-tail ()
   "Insert the quick links, the distro links and the startup time."
   (fancy-splash-insert
@@ -119,21 +137,15 @@ the home screen never has to redraw when a task starts or ends."
    "     "
    :link `("Open Dotfiles" ,(lambda (_button) (dired tuned-dotfiles)))
    "\n")
-  (fancy-splash-insert
-   :face 'variable-pitch
-   "\nBackground      "
-   :link (list (tuned-home--jobs-label)
-               (lambda (_button) (tuned-jobs))
-               "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
-   "\nProfiling       "
-   :link (list "Perfetto Trace Folder"
-               (lambda (_button) (tuned-perf-trace-open-directory))
-               "Open the trace folder; drag a trace file into ui.perfetto.dev")
-   "\nNative          "
-   :link (list "Eln-opt Report"
-               (lambda (_button) (tuned-eln-opt-report))
-               "Show what tuned-eln-opt compiles: one row per source")
-   "\n")
+  (dolist (action tuned-home--actions)
+    (let ((command (nth 3 action)))
+      (fancy-splash-insert
+       :face 'variable-pitch
+       (format "\n[%s] %-16s" (nth 0 action) (nth 1 action))
+       :link (list (nth 2 action)
+                   (lambda (_button) (funcall command))
+                   (nth 4 action)))))
+  (insert "\n")
   (fancy-splash-insert
    :face '(variable-pitch font-lock-comment-face italic)
    (format "\nEmacs loaded in %.2f seconds\n"
@@ -150,8 +162,9 @@ the home screen never has to redraw when a task starts or ends."
 
 (define-derived-mode tuned-home-mode special-mode "Home"
   "The tuned-emacs home screen.
-\\<tuned-home-mode-map>Keys 1 to 9 open the listed recent files.
-\\[forward-button] moves to the next link and \\[revert-buffer] redraws."
+\\<tuned-home-mode-map>Keys 1 to 9 open the listed recent files; the letter
+in brackets opens the link beside it.  \\[forward-button] moves to the next
+link and \\[revert-buffer] redraws."
   (setq-local revert-buffer-function (lambda (&rest _) (tuned-home--draw)))
   (setq tab-width 22))
 
@@ -160,6 +173,16 @@ the home screen never has to redraw when a task starts or ends."
   (lambda () (interactive)
     (when-let* ((file (nth n tuned-home--files)))
       (find-file file))))
+
+(defun tuned-home--bind-actions ()
+  "Bind the action keys, in Emacs and in Evil's normal and motion states."
+  (dolist (action tuned-home--actions)
+    (let ((key (kbd (nth 0 action)))
+          (command (nth 3 action)))
+      (local-set-key key command)
+      (when (fboundp 'evil-local-set-key)
+        (dolist (state '(normal motion))
+          (evil-local-set-key state key command))))))
 
 (defun tuned-home--bind-digits ()
   "Bind 1 to 9 in this buffer, in Emacs and in Evil's normal and motion states."
@@ -199,7 +222,8 @@ the home screen never has to redraw when a task starts or ends."
       ;; Draw once the buffer is in a window: centring needs the window width.
       (switch-to-buffer buffer)
       (tuned-home--draw)
-      (tuned-home--bind-digits))
+      (tuned-home--bind-digits)
+      (tuned-home--bind-actions))
     buffer))
 
 ;; The home screen lists recent files, so recentf must be on before it draws.

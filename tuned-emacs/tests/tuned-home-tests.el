@@ -84,7 +84,7 @@
   "The home screen has a `Tuned Async Jobs' link that opens the list."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "Background      Tuned Async Jobs\\([ \t]*\\)$"
+      (should (string-match-p "\\[a\\] Async           Tuned Async Jobs\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Tuned Async Jobs")
@@ -100,7 +100,7 @@
   "The `Perfetto Trace Folder' link opens the trace folder."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
+      (should (string-match-p "\\[p\\] Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Perfetto Trace Folder")
@@ -116,10 +116,10 @@
   "The `Eln-opt Report' link opens the report buffer."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "Native          Eln-opt Report\\([ \t]*\\)$"
+      (should (string-match-p "\\[e\\] Eln-opt         Eln-opt Native Compilation Report\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Eln-opt Report")
+      (search-forward "Eln-opt Native Compilation Report")
       (let ((button (button-at (match-beginning 0)))
             called)
         (should button)
@@ -127,5 +127,38 @@
                    (lambda () (setq called t))))
           (button-activate button))
         (should called)))))
+
+(ert-deftest tuned-home-links-to-the-tuned-emacs-folder ()
+  "The `Open Project Folder' link opens the distribution in Dired."
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (should (string-match-p "\\[t\\] Tuned Emacs     Open Project Folder\\([ \t]*\\)$"
+                              (buffer-string)))
+      (goto-char (point-min))
+      (search-forward "Open Project Folder")
+      (let ((button (button-at (match-beginning 0)))
+            opened)
+        (should button)
+        (cl-letf (((symbol-function 'dired)
+                   (lambda (directory &rest _) (setq opened directory))))
+          (button-activate button))
+        (should (equal opened (expand-file-name "tuned-emacs" tuned-dotfiles)))))))
+
+(ert-deftest tuned-home-binds-letter-keys-to-the-links ()
+  "The bracketed letters run the links, as the digits open recent files."
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (let (calls)
+        (cl-letf (((symbol-function 'tuned-jobs)
+                   (lambda (&rest _) (interactive) (push 'jobs calls)))
+                  ((symbol-function 'tuned-eln-opt-report)
+                   (lambda (&rest _) (interactive) (push 'eln-opt calls)))
+                  ((symbol-function 'tuned-perf-trace-open-directory)
+                   (lambda (&rest _) (interactive) (push 'traces calls)))
+                  ((symbol-function 'tuned-home--open-tuned-emacs)
+                   (lambda (&rest _) (interactive) (push 'project calls))))
+          (dolist (key '("a" "e" "p" "t"))
+            (call-interactively (local-key-binding (kbd key)))))
+        (should (equal (nreverse calls) '(jobs eln-opt traces project)))))))
 
 ;;; tuned-home-tests.el ends here
