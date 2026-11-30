@@ -83,3 +83,27 @@
             (should-not (file-exists-p (expand-file-name ".git/index.lock" repo)))
             (should (equal before (tuned-git-test-output repo "rev-parse" "HEAD")))))
       (delete-directory repo t))))
+
+(ert-deftest tuned-system-j7-lookup-opens-a-page ()
+  "Looking up a shell command in the daemon opens its lookup buffer."
+  :tags '(:system)
+  (skip-unless (executable-find "man"))
+  (let ((file (make-temp-file "tuned-lookup-" nil ".sh")))
+    (unwind-protect
+        (progn
+          (with-temp-file file (insert "#!/bin/sh\nls -l\n"))
+          (tuned-system-with-emacs (handle)
+            (tuned-system-eval handle `(progn (find-file ,file)
+                                              (sh-mode)
+                                              (goto-char (point-min))
+                                              (search-forward "ls")
+                                              (backward-char 2)
+                                              nil))
+            (tuned-system-eval handle '(progn (tuned-lookup--show "ls" "LS(1)\n\nlist directory") nil))
+            (should (tuned-system-wait-until
+                     handle '(seq-some (lambda (buffer)
+                                        (string-prefix-p "*lookup:" (buffer-name buffer)))
+                                      (buffer-list))
+                     20))
+            (should (tuned-system-eval handle `(and (get-file-buffer ,file) t)))))
+      (delete-file file))))
