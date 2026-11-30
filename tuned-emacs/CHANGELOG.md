@@ -19,6 +19,16 @@
   changed; it also clears `GIT_DIR` and friends so no test inherits a
   repository. The lifecycle helpers refuse to run git anywhere but in a
   fixture repository.
+- **Test fixes.** `tuned-async-start` no longer passes `:pgroup`, which
+  `make-process` does not know (a byte-compile warning); every subprocess
+  already leads its own process group, and a test now pins that. The startup
+  fault matrix breaks only the module under test, and checks a broken
+  `tuned-windows` against a sentinel that does not need it. The gpg test
+  keeps its home on a short path, since the agent socket cannot live under
+  the runner's deep private `TMPDIR`. The smoke suite accepts the compiled
+  `init.elc` as the file that defines `tuned-packages`; it had not run for a
+  while, because loading the staged, unreviewed `tuned-archive` broke every
+  `load` once `load-prefer-newer` was set.
 - **System tests no longer hang, and a hang says where.** The monkey's
   shrinking loop stopped advancing after its first kept removal and spun at
   full CPU once its budget ran out; it now always ends, and a test checks

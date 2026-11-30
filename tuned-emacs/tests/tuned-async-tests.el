@@ -465,6 +465,26 @@
 
 ;;; Interrupting
 
+(ert-deftest tuned-async-child-leads-its-own-group ()
+  "Each task is the leader of its own process group, never Emacs's group.
+`tuned-async-interrupt' signals the whole group; if a task shared Emacs's
+group, cancelling it would signal Emacs too.  Emacs gives every subprocess
+its own group; this pins that, since `make-process' has no keyword for it."
+  (skip-unless (and (not (eq system-type 'windows-nt)) (executable-find "ps")))
+  (let ((proc (tuned-async-start '("sleep" "5"))))
+    (unwind-protect
+        (let* ((pid (process-id proc))
+               (group (lambda (p)
+                        (string-to-number
+                         (string-trim
+                          (with-output-to-string
+                            (with-current-buffer standard-output
+                              (call-process "ps" nil t nil
+                                            "-o" "pgid=" "-p" (number-to-string p)))))))))
+          (should (= (funcall group pid) pid))
+          (should-not (= (funcall group pid) (funcall group (emacs-pid)))))
+      (tuned-async-abort proc))))
+
 (ert-deftest tuned-async-interrupt-stops-a-task-and-its-children ()
   "The task is cancelled, its on-exit never runs, and its children die too."
   (skip-unless (not (eq system-type 'windows-nt)))

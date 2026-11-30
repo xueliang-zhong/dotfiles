@@ -287,9 +287,11 @@ command that reads it such as `git apply' can finish."
                 :buffer nil
                 :command command
                 :connection-type 'pipe
-                ;; Its own process group: `tuned-async-interrupt' signals the
-                ;; group, and that must never reach Emacs itself.
-                :pgroup t
+                ;; Emacs starts every subprocess as the leader of its own
+                ;; process group (`make-process' has no keyword for it), so
+                ;; the group `tuned-async-interrupt' signals never holds
+                ;; Emacs itself.  `tuned-async-child-leads-its-own-group'
+                ;; checks this.
                 :noquery t
                 :coding (or (plist-get args :coding) 'utf-8-unix)
                 :filter #'tuned-async--output-filter

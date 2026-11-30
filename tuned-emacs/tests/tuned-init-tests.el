@@ -23,10 +23,13 @@
   (make-directory (file-name-directory file) t)
   (with-temp-file file (insert contents)))
 
-(defun tuned-init-tests--fixtures (dir)
+(defun tuned-init-tests--fixtures (dir &optional healthy-windows)
   "Write the fixture modules into DIR.
 Crafted is replaced by recording no-ops, the bootstrap fails like an
-offline ELPA, and tuned-windows is a broken module."
+offline ELPA, and tuned-windows is a broken module unless HEALTHY-WINDOWS.
+The module matrix passes HEALTHY-WINDOWS: there only the module under test
+may be broken, or every module that needs tuned-windows (tuned-eln-opt,
+the matrix's sentinel, among them) would fail with it."
   (tuned-init-tests--write
    (expand-file-name "tuned-crafted.el" dir)
    (concat "(defvar tuned-init-test-trace nil)\n"
@@ -40,9 +43,10 @@ offline ELPA, and tuned-windows is a broken module."
    (concat "(defun tuned-bootstrap ()\n"
            "  (error \"simulated offline ELPA\"))\n"
            "(provide 'tuned-bootstrap)\n"))
-  (tuned-init-tests--write
-   (expand-file-name "tuned-windows.el" dir)
-   "(error \"simulated broken tuned-windows\")\n"))
+  (unless healthy-windows
+    (tuned-init-tests--write
+     (expand-file-name "tuned-windows.el" dir)
+     "(error \"simulated broken tuned-windows\")\n")))
 
 (defun tuned-init-tests--modules ()
   "Return the symbols init.el passes to `tuned-load-module'."
@@ -149,7 +153,7 @@ Return (STATUS . RESULT) as `tuned-init-tests--run-init' does."
         (progn
           (make-directory fixtures t)
           (make-directory user t)
-          (tuned-init-tests--fixtures fixtures)
+          (tuned-init-tests--fixtures fixtures t)
           (tuned-init-tests--write
            (expand-file-name (format "%s.el" module) fixtures)
            (format "(error \"simulated broken %s\")\n" module))
@@ -172,8 +176,15 @@ Return (STATUS . RESULT) as `tuned-init-tests--run-init' does."
                                            user-emacs-directory)))
            (let* ((result (tuned-init-tests--run-module-case ',module))
                   (value (cdr result))
-                  (sentinel (unless (eq ',module 'tuned-eln-opt)
-                              'tuned-eln-opt)))
+                  ;; The sentinel is a late module that does not need the
+                  ;; broken one.  tuned-eln-opt requires tuned-windows (its
+                  ;; report follows the display policy), so a broken
+                  ;; tuned-windows is checked against tuned-consult-spinner,
+                  ;; which needs only tuned-async and tuned-spinner.
+                  (sentinel (pcase ',module
+                              ('tuned-eln-opt nil)
+                              ('tuned-windows 'tuned-consult-spinner)
+                              (_ 'tuned-eln-opt))))
              ;; A broken module may make a later dependent module fail too,
              ;; so the matrix checks completion and the last independent
              ;; module, not every feature after it.

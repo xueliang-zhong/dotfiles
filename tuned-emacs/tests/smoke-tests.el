@@ -138,8 +138,11 @@ name it and `M-x tuned-doctor' would fail."
   (should (memq 'pyim tuned-user-packages))
   ;; The completion stack comes from Crafted, not from `tuned-packages'.
   (should-not (memq 'corfu tuned-packages))
-  (should (equal (symbol-file 'tuned-packages 'defvar)
-                 (expand-file-name "tuned-emacs/init.el" tuned-dotfiles)))
+  ;; init runs compiled (init.elc) since it was made native like the
+  ;; modules, so compare without the extension.
+  (should (equal (file-name-sans-extension
+                  (symbol-file 'tuned-packages 'defvar))
+                 (expand-file-name "tuned-emacs/init" tuned-dotfiles)))
   (dolist (file '("tuned-emacs/configs/config.el"
                   "tuned-emacs/configs/xueliang-config.el"))
     (dolist (entry (tuned-test--code-lines (expand-file-name file tuned-dotfiles)))

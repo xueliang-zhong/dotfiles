@@ -88,7 +88,14 @@
   "The gpg check the parallel path runs: a good signature passes, and any
 change to the archive file makes it fail."
   (skip-unless (executable-find "gpg"))
-  (let* ((dir (make-temp-file "tuned-fetch-gpg-" t))
+  (let* ((dir (let ((temporary-file-directory
+                     ;; gpg-agent puts its socket in the home folder, and a
+                     ;; Unix socket path must stay under 104 bytes on macOS.
+                     ;; The test runner's private TMPDIR is too deep for it.
+                     (if (> (length temporary-file-directory) 40)
+                         "/tmp/"
+                       temporary-file-directory)))
+                (make-temp-file "tuned-fetch-gpg-" t)))
          (home (expand-file-name "gnupg" dir))
          (file (expand-file-name "pkg-1.0.el" dir))
          (sig (concat file ".sig")))
