@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The home screen is replaced, not split.** Opening a recent file or a
+  quick link from `*Tuned Emacs*` now reuses the home window. The screen has
+  its own `home` role in `tuned-windows`, which is not respected and which
+  another buffer may replace even while it is selected; `SPC b h` likewise
+  replaces the current view. The tuned-eln-opt report now follows the same
+  policy instead of calling `pop-to-buffer` by itself.
 - **A failed native compile now fails its job, and no longer piles up
   records.** The compile child used to exit 0 while recording per-file
   failures, so `*Tuned Jobs*` said "0 failures" for a run whose report said

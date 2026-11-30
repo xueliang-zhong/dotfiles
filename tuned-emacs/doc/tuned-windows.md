@@ -2,8 +2,9 @@
 
 `tuned-windows` gives the windows of Git status, Dired, the tagbar and
 eshell to their own buffers.  Everything else -- source files, Help, lookup
-pages, `*Messages*`, the task list, the monitors, the Dired preview and the
-commit view -- may reuse any window that is not reserved.
+pages, `*Messages*`, the task list, the monitors, the Dired preview, the
+commit view and the home screen -- may reuse any window that is not
+reserved.
 
 ## Roles
 
@@ -23,6 +24,7 @@ Every buffer gets a role:
 | `messages` | The `*Messages*` buffer | No |
 | `jobs` | The `*Tuned Jobs*` list and a task log | No |
 | `monitor` | A native-compile or package-install monitor | No |
+| `home` | The `*Tuned Emacs*` home screen | No |
 | major mode | Any other special buffer | No |
 
 `tuned-windows-buffer-role` returns the role of a buffer,
@@ -60,7 +62,14 @@ role:
 
 The roles that may be added are the symbols in the table above: `source`,
 `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`,
-`help`, `messages`, `jobs`, `monitor`, or a major mode symbol.
+`help`, `messages`, `jobs`, `monitor`, `home`, or a major mode symbol.
+
+The home screen is the opposite case: a launch pad whose window should be
+replaced, not kept.  `tuned-windows-replaceable-roles` lists the roles whose
+*selected* window another buffer may take; it defaults to `(home)`.  Opening
+a file, a Dired listing or the task list from the home screen therefore
+reuses the home window instead of splitting the frame.  A role that is also
+in `tuned-windows-respected-roles` is never replaced this way.
 
 ## Choosing a window
 
@@ -75,7 +84,9 @@ When a window must be chosen for a buffer:
    non-side window, else the frame root.
 
 The selected window, side windows (`window-side`) and dedicated windows are
-never reused for another buffer.  That is also what keeps the tagbar sidebar
+never reused for another buffer, except that a selected window showing a
+role in `tuned-windows-replaceable-roles` (the home screen by default) is
+replaced.  The side and dedicated rule is also what keeps the tagbar sidebar
 in place, since it opens in a dedicated side window.
 
 The split direction comes from `tuned-windows-directions`: Git status, Git
@@ -112,11 +123,12 @@ installs one entry in `display-buffer-alist` for the roles above.  Every
 `display-buffer` call for one of those buffers then follows the policy,
 including the `pop-to-buffer` inside eshell and `find-file-other-window`.
 
-A source buffer keeps a same-window request.  `switch-to-buffer` (and thus
-`find-file`) still replaces the selected window when
+A source or home buffer keeps a same-window request.  `switch-to-buffer`
+(and thus `find-file`) still replaces the selected window when
 `switch-to-buffer-obey-display-actions` is on, because the user asked for
-that window.  A special buffer never keeps the request: that is how eshell
-gets its own window instead of the selected Git status window.
+that window; `SPC b h` replaces the current view the same way.  Any other
+special buffer ignores the request: that is how eshell gets its own window
+instead of the selected Git status window.
 
 Disable the mode with `(tuned-windows-mode -1)` in your `config.el` to get
 Emacs's default window choices.
@@ -159,8 +171,11 @@ window parameter.
   status, Dired, tagbar or eshell window.  The action works even when the
   global mode is off.
 - `tuned-jobs` opens its list and logs through the policy, and the native
-  compile and package install monitors do the same.  None of them is
-  respected by default, so they may share a window.
+  compile, package install and tuned-eln-opt reports do the same.  None of
+  them is respected by default, so they may share a window; opened from the
+  home screen, they replace it.
+- The home screen itself is a `home` role.  It is not respected and it keeps
+  a same-window request, so returning to it replaces the current view.
 - The tagbar opens its own dedicated side window; the policy never reuses it.
 
 ## Tests
@@ -168,7 +183,8 @@ window parameter.
 `tests/tuned-windows-tests.el` covers the roles, source-window reuse, the
 isolation of Git status, Dired, tagbar and eshell, reuse of the other roles,
 a custom respected-role list, dedicated windows, the same-window request of
-a source buffer, the eshell split direction, the selection redraw and cursor
-report, and the `display-buffer` entry installed by the mode.
+a source buffer and of the home screen, replacement of the home window, the
+eshell split direction, the selection redraw and cursor report, and the
+`display-buffer` entry installed by the mode.
 `tests/tuned-dired-tests.el` covers the Dired paths that use the policy;
 `tests/tuned-lookup-tests.el` checks that a page asks for the action.

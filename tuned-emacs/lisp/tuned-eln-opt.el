@@ -28,6 +28,7 @@
 (require 'seq)
 (require 'tuned-async)
 (require 'tuned-spinner)
+(require 'tuned-windows)
 
 ;; The evaluator is only needed to build a child's command line, so it loads
 ;; on first use instead of with the profile.
@@ -1039,7 +1040,7 @@ The report is computed in a child Emacs; the buffer shows a loader until it is
 ready.  Nothing is compiled."
   (interactive)
   (let ((buf (get-buffer-create "*tuned-eln-opt report*")))
-    (pop-to-buffer buf)
+    (tuned-windows-display-buffer buf t)
     (unless (tuned-async-busy-p 'tuned-eln-opt-report buf)
       (with-current-buffer buf
         (let ((inhibit-read-only t))

@@ -120,6 +120,41 @@ killed as before."
                 (should (= (length (window-list)) 2)))))
         (tuned-windows-test--kill (list first second third))))))
 
+(ert-deftest tuned-windows-replaces-the-home-screen ()
+  "A buffer opened from the home screen reuses its window, without a split."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((home (tuned-windows-test--buffer "*Tuned Emacs*" #'special-mode))
+          (jobs (tuned-windows-test--buffer "*Tuned Jobs*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) home)
+            (let ((target (tuned-windows-display-buffer jobs)))
+              (should (eq target (selected-window)))
+              (should (eq (window-buffer (selected-window)) jobs))
+              (should (= (length (window-list)) 1))))
+        (tuned-windows-test--kill (list home jobs))))))
+
+(ert-deftest tuned-windows-home-keeps-a-same-window-request ()
+  "Returning to the home screen replaces the current view.
+`SPC b h' asks for the selected window, and the home screen keeps it."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((first (tuned-windows-test--source "tuned-windows-test-home-a.el"))
+          (second (tuned-windows-test--source "tuned-windows-test-home-b.el"))
+          (home (tuned-windows-test--buffer "*Tuned Emacs*" #'special-mode)))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) first)
+            (let ((other (split-window (selected-window) nil 'right)))
+              (set-window-buffer other second)
+              (let ((target (tuned-windows-display-buffer-action
+                             home '((inhibit-same-window)))))
+                (should (eq target (selected-window)))
+                (should (eq (window-buffer (selected-window)) home))
+                (should (eq (window-buffer other) second)))))
+        (tuned-windows-test--kill (list first second home))))))
+
 (ert-deftest tuned-windows-special-buffers-keep-their-windows ()
   "Git status, eshell and dired never take each other's window."
   (save-window-excursion
@@ -398,7 +433,8 @@ override that request."
                   ("*tuned-jobs: push*" . jobs)
                   (" *tuned-jobs: push*" . jobs)
                   ("*tuned-native-compile*" . monitor)
-                  ("*tuned-package-install*" . monitor)))
+                  ("*tuned-package-install*" . monitor)
+                  ("*Tuned Emacs*" . home)))
     ;; Do not kill these: several are the real *Messages*/*Help* buffers,
     ;; and Emacs 30 signals "Marker does not point anywhere" when one that a
     ;; window point still refers to is killed.  The batch process reclaims
@@ -458,6 +494,12 @@ override that request."
           (help-mode)
           (should (tuned-windows--coordinated-buffer-p (buffer-name help))))
       (kill-buffer help)))
+  (let ((home (get-buffer-create "*Tuned Emacs*")))
+    (unwind-protect
+        (with-current-buffer home
+          (special-mode)
+          (should (tuned-windows--coordinated-buffer-p (buffer-name home))))
+      (kill-buffer home)))
   (let ((other (get-buffer-create "*tuned-coordinated-other*")))
     (unwind-protect
         (with-current-buffer other

@@ -13,7 +13,7 @@ Recreates the Spacemacs key habits that Crafted does not provide:
 - `SPC i s` lists the snippets for the current mode; `SPC i S` creates one. The keys match Spacemacs' auto-completion layer.
 - `,` and `SPC m` are the major-mode leaders. They work in Org and Emacs Lisp.
 - `fd` leaves insert state, evil-surround is on, and `SPC 1` to `SPC 9` select windows.
-- `SPC b h` shows the home screen (`lisp/tuned-home.el`), which replaces Crafted's splash screen. It shows the greeting, the recent files (keys `1` to `9` open them), quick links, four links to the distribution's own tools (the `Async` row opens `*Tuned Jobs*`, `Eln-opt` opens the native compilation report, `Profiling` opens the Perfetto trace folder and `Tuned Emacs` opens the source folder) and the startup time; `g` redraws it.
+- `SPC b h` shows the home screen (`lisp/tuned-home.el`), which replaces Crafted's splash screen. It shows the greeting, the recent files (keys `1` to `9` open them), quick links, four links to the distribution's own tools (the `Async` row opens `*Tuned Jobs*`, `Eln-opt` opens the native compilation report, `Profiling` opens the Perfetto trace folder and `Tuned Emacs` opens the source folder) and the startup time; `g` redraws it. A link reuses the home window instead of splitting the frame.
 - `SPC q r` restarts Emacs. The restart returns to the current file and point, and a dired buffer returns to its directory. From a temporary buffer with no file, it returns to the home buffer. The state is kept in `tuned-restart-place.eld` under `user-emacs-directory` and is used once; cancelling a restart deletes it.
 - It creates `tuned-leader-map`, which the user's `config.el` extends.
 
@@ -149,10 +149,10 @@ Details: [tuned-tagbar.md](tuned-tagbar.md).
 
 One display policy for the buffers that are not source files. `tuned-windows-mode` is a global minor mode, enabled by `init.el`, that installs one `display-buffer-alist` entry.
 
-- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`, `help`, `messages`, `jobs` or `monitor`. `tuned-windows-respected-roles` lists the roles that keep their windows; it defaults to `(git-status dired tagbar eshell)`. A window of one of those roles may only be reused by the same role, and every other window is reusable.
+- Every buffer has a role: `source`, `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`, `help`, `messages`, `jobs`, `monitor` or `home`. `tuned-windows-respected-roles` lists the roles that keep their windows; it defaults to `(git-status dired tagbar eshell)`. A window of one of those roles may only be reused by the same role, and every other window is reusable. The home screen is the opposite: `tuned-windows-replaceable-roles` (default `(home)`) lets a buffer opened from it replace its window, so the links never split the frame.
 - When no reusable window exists, a new window is split off the source area in the direction `tuned-windows-directions` gives. Side and dedicated windows are never reused, so the tagbar keeps its place.
-- A source buffer keeps a same-window request, so `switch-to-buffer` and `find-file` still replace the selected window. A special buffer ignores it: eshell does not land in the selected Git status.
-- The modules call the same policy directly: `tuned-dired` opens files and previews with `tuned-windows-reusable-window` and `tuned-windows-new-window`, `tuned-git-status-visit` opens the file in a source window, and `tuned-lookup` passes the action to `pop-to-buffer` for its `lookup` page.
+- A source or home buffer keeps a same-window request, so `switch-to-buffer`, `find-file` and `SPC b h` still replace the selected window. Any other special buffer ignores it: eshell does not land in the selected Git status.
+- The modules call the same policy directly: `tuned-dired` opens files and previews with `tuned-windows-reusable-window` and `tuned-windows-new-window`, `tuned-git-status-visit` opens the file in a source window, `tuned-lookup` passes the action to `pop-to-buffer` for its `lookup` page, and `tuned-jobs` and `tuned-eln-opt` show their lists and reports with `tuned-windows-display-buffer`.
 
 Details: [tuned-windows.md](tuned-windows.md).
 

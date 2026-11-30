@@ -63,9 +63,10 @@ Measured on a MacBook Air M1:
 - **One window policy (`tuned-windows`).** Git status, Dired, the tagbar and
   eshell never take each other's windows; every other window, source files
   included, can be reused. `tuned-windows-respected-roles` is the list of
-  windows to keep. The policy is a global minor mode over
-  `display-buffer-alist`, and modules can call it directly. See
-  [doc/tuned-windows.md](doc/tuned-windows.md).
+  windows to keep; the home screen is the opposite, and a link opened from
+  it replaces the home window instead of splitting. The policy is a global
+  minor mode over `display-buffer-alist`, and modules can call it directly.
+  See [doc/tuned-windows.md](doc/tuned-windows.md).
 - **Task coordination (`tuned-jobs`).** One registry and policy for
   asynchronous work: `view`, `operation`, `maintenance` and `speculative`
   tasks; silent success, one failure message and a lasting record; `SPC a j`
