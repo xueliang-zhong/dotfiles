@@ -1193,7 +1193,7 @@ which Crafted still puts on `embark-collect-mode-hook'."
     (should (string-match-p
              "Open Dotfiles\n\nQuick Links:\n\\[a\\] Async           Async Jobs\n\
 \\(?:[^\n]*\n\\)*\
-Emacs loaded in [0-9]+\\.[0-9][0-9] seconds[ \t\n]*\\'"
+Startup Time:\nEmacs started in [0-9]+\\.[0-9][0-9] seconds[ \t\n]*\\'"
              (buffer-string)))
     (should (<= (length tuned-home--files) 9))))
 
