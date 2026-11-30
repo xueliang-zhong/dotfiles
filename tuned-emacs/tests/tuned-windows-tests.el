@@ -46,7 +46,7 @@ killed as before."
         (lookup (tuned-windows-test--buffer "*lookup: git*"))
         (messages (tuned-windows-test--buffer "*Messages*"))
         (jobs (tuned-windows-test--buffer "*Tuned Jobs*"))
-        (log (tuned-windows-test--buffer "*tuned-jobs: test*"))
+        (log (tuned-windows-test--buffer " *tuned-jobs: test*"))
         (native (tuned-windows-test--buffer "*tuned-native-compile*"))
         (package (tuned-windows-test--buffer "*tuned-package-install*"))
         (help (tuned-windows-test--buffer "*tuned-windows-test-help*"
@@ -396,6 +396,7 @@ override that request."
                   ("*Messages*" . messages)
                   ("*Tuned Jobs*" . jobs)
                   ("*tuned-jobs: push*" . jobs)
+                  (" *tuned-jobs: push*" . jobs)
                   ("*tuned-native-compile*" . monitor)
                   ("*tuned-package-install*" . monitor)))
     ;; Do not kill these: several are the real *Messages*/*Help* buffers,

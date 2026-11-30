@@ -66,6 +66,27 @@
       (with-current-buffer (tuned-jobs--task-log task)
         (should (string-match-p "ok" (buffer-string)))))))
 
+(ert-deftest tuned-jobs-log-buffers-are-hidden ()
+  "A task's log is an internal buffer, so it does not clutter buffer switching.
+The leading space keeps it out of the buffer menu and the default completion
+lists, while `RET' in the dashboard can still show it."
+  (tuned-jobs-test--clean
+    (let ((task (tuned-jobs-register
+                 :kind 'operation
+                 :label "Hidden process log"
+                 :process (tuned-jobs-test--run "printf ok"))))
+      (should (tuned-jobs-test--wait
+               (lambda () (tuned-jobs--finished-p task))))
+      (let ((log (tuned-jobs--task-log task)))
+        (should (buffer-live-p log))
+        (should (string-prefix-p " " (buffer-name log)))
+        (should-not (string-prefix-p "*" (buffer-name log))))))
+  (tuned-jobs-test--clean
+    (let* ((task (tuned-jobs-register :kind 'view :label "Hidden new log"))
+           (log (tuned-jobs--new-log-buffer task)))
+      (setf (tuned-jobs--task-log task) log)
+      (should (string-prefix-p " " (buffer-name log))))))
+
 (ert-deftest tuned-jobs-failure-is-stored-and-reported-once ()
   "A failed operation prints one line and stays in the registry."
   (tuned-jobs-test--clean

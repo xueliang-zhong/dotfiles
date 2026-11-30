@@ -34,8 +34,9 @@ row. A user who wants pushes to be silent changes
 
 `tuned-jobs-adopt` watches the process's output and end. A retry may adopt
 a new process; only the current one settles the task. `tuned-jobs-finish`
-is idempotent. A task logs are kept in `*tuned-jobs: LABEL*`, unless the
-feature passes its own monitor buffer with `:log`.
+is idempotent. A task's log is a hidden buffer named ` *tuned-jobs: LABEL*`
+(the leading space keeps it out of buffer switching), unless the feature
+passes its own monitor buffer with `:log`.
 
 Every process started through `tuned-async-start` after this module loads
 and that no feature registers is recorded as a `speculative` task with its

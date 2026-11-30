@@ -181,7 +181,9 @@ The named roles are `source', `git-status', `git-show', `dired',
         'messages)
        ((or (derived-mode-p 'tuned-jobs-mode 'tuned-jobs-log-mode)
             (string-prefix-p "*Tuned Jobs*" name)
-            (string-prefix-p "*tuned-jobs:" name))
+            ;; Logs are hidden, so their names start with a space.
+            (string-prefix-p "*tuned-jobs:" name)
+            (string-prefix-p " *tuned-jobs:" name))
         'jobs)
        ((or (derived-mode-p 'tuned-native-compile-mode
                             'tuned-package-install-mode)

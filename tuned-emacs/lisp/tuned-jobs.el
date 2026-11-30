@@ -288,9 +288,11 @@ A failure usually ends with the line that says why, after progress."
   (setq-local truncate-lines t))
 
 (defun tuned-jobs--log-name (task)
-  "Return a fresh buffer name for TASK's log."
+  "Return a fresh hidden buffer name for TASK's log.
+The leading space keeps the log out of `switch-to-buffer', `list-buffers'
+and the completion lists that follow their hiding rules."
   (generate-new-buffer-name
-   (format "*tuned-jobs: %s*" (tuned-jobs--task-label task))))
+   (format " *tuned-jobs: %s*" (tuned-jobs--task-label task))))
 
 (defun tuned-jobs--new-log-buffer (task)
   "Create an empty log buffer for TASK."

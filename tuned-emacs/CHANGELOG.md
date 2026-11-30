@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Task logs are hidden buffers again.** `tuned-jobs` renames each task's
+  output buffer to ` *tuned-jobs: LABEL*`, with the leading space that the
+  design calls for. Logs for Git writes, Dired listings, lookups and the
+  background native compilation no longer appear in `switch-to-buffer`,
+  `list-buffers` or the completion lists, while `RET` in `SPC a j` still
+  shows them. `tuned-windows` gives the hidden logs the `jobs` role.
 - **Runtime Evil keymaps survive a compile without Evil loaded.** The
   `with-eval-after-load 'evil` forms in `tuned-dired`, `tuned-tagbar`,
   `tuned-git-status` and `tuned-git-commands` used the `evil-define-key`
