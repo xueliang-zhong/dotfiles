@@ -357,5 +357,39 @@ HEADER is added to the block's header line.  Point is in the block."
           (should (equal (tuned-org-babel--tail out 1) '("two"))))
       (kill-buffer out))))
 
+(defun tuned-org-babel-test--tail-time (bytes)
+  "Return the mean time of one tail redraw over a buffer of BYTES."
+  (let ((out (generate-new-buffer " *tuned-org-tail-scale*")))
+    (unwind-protect
+        (progn
+          (with-current-buffer out
+            (dotimes (index (/ bytes 80))
+              (insert (format "%06d a line of output for the tail test\n"
+                              index))))
+          (let ((start (float-time)))
+            (dotimes (_ 5) (tuned-org-babel--tail out 20))
+            (/ (- (float-time) start) 5.0)))
+      (kill-buffer out))))
+
+(ert-deftest tuned-org-babel-async-tail-scales-with-the-last-lines ()
+  "A 4 MB output does not make one tail redraw much slower than 1 MB."
+  :tags '(:stress)
+  (let ((small (tuned-org-babel-test--tail-time (* 1024 1024)))
+        (large (tuned-org-babel-test--tail-time (* 4 1024 1024))))
+    (should (<= large (* 1.5 small)))))
+
+(require 'tuned-conformance-kit)
+
+(tuned-conformance-define 'tuned-org-babel-async
+  :start (lambda ()
+           (let ((buffer (tuned-test-org-buffer "sleep 30")))
+             (with-current-buffer buffer (org-babel-execute-src-block))
+             buffer))
+  :large (lambda ()
+           (let ((buffer (tuned-test-org-buffer "seq 1 200000")))
+             (with-current-buffer buffer (org-babel-execute-src-block))
+             buffer))
+  :stall 250)
+
 (provide 'tuned-org-babel-async-tests)
 ;;; tuned-org-babel-async-tests.el ends here

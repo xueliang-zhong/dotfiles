@@ -113,11 +113,30 @@ The `#+RESULTS:' line is made if the block has none."
       (split-string text "\n"))))
 
 (defun tuned-org-babel--tail (out count)
-  "Return the last COUNT lines of the output buffer OUT."
-  (let ((lines (tuned-org-babel--output-lines out)))
-    (when (and lines (string-empty-p (car (last lines))))
-      (setq lines (butlast lines)))
-    (last lines count)))
+  "Return the last COUNT lines of the output buffer OUT.
+Scan back from the end instead of copying the whole buffer: a long block
+can print megabytes, and this runs on every live redraw."
+  (with-current-buffer out
+    (save-excursion
+      (if (= (point-min) (point-max))
+          nil
+        (goto-char (point-max))
+        (let ((end (point))
+              lines)
+          ;; A trailing newline is not an extra result line.
+          (when (and (> end (point-min)) (eq (char-before end) ?\n))
+            (setq end (1- end)))
+          (goto-char end)
+          (catch 'done
+            (dotimes (_ (max 0 count))
+              (push (buffer-substring-no-properties
+                     (line-beginning-position)
+                     (min end (line-end-position)))
+                    lines)
+              (if (= (line-beginning-position) (point-min))
+                  (throw 'done nil)
+                (forward-line -1))))
+          lines)))))
 
 (defun tuned-org-babel--write-results (run lines &optional note)
   "Replace the results of RUN with LINES, then NOTE, a line of text, if any."

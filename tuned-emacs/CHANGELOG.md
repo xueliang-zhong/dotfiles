@@ -16,6 +16,11 @@
   repeats a run until the first failure. The next work packages in
   `doc/quality-test-plan.md` are the Git write path, packages, startup,
   responsive modules, security and the CLI.
+- **Org Babel redraws only the tail.** The live output tail now scans back
+  from the end of the buffer instead of copying it, and a `:stress` scaling
+  test keeps a 4 MB output within 1.5 times the cost of 1 MB. A conformance
+  kit adds kill-buffer, missing-program and large-input tests; the Org Babel
+  suite is the first caller.
 - **Startup has a fault matrix, an offline check and a budget.** Every
   module named by `tuned-load-module` in `init.el` now has a `:fault` test
   that shadows it with a signalling file and proves init still reaches

@@ -162,10 +162,9 @@ These are known and accepted, or deliberately left for a later change:
    over `tuned-eln-opt-state-max-bytes` (8 MB) is ignored with one message.
 5. **Trace files are private.**  A trace can contain command, buffer and
    file names; it is written with mode 0600.
-6. **Large Org Babel output is copied in full for each live redraw.**  The
-   final file is bounded, but the live tail still reads the whole output
-   buffer every redraw.  Very large, long-running blocks can do quadratic
-   work.
+6. **Org Babel redraws the last lines only.**  The live tail scans back from
+   the end of the output buffer instead of copying all of it; a 4 MB output
+   is within 1.5 times the cost of a 1 MB one.
 7. **No automated cross-platform CI.**  The suite has been run by hand on
    macOS/Emacs 31.1 and Linux-aarch64/Emacs 30.1.  Windows paths, Git Bash,
    a graphical frame and remote TRAMP folders are covered by code review
