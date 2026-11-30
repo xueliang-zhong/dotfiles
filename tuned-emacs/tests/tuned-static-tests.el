@@ -40,6 +40,60 @@
      . "waits for redisplay; xlpt--slow-timer is a deliberate slow timer"))
   "Files allowed to sleep.")
 
+(defconst tuned-static-sync-allowlist
+  '("tuned-async.el" "tuned-bootstrap.el" "tuned-package-fetch.el"
+    "tuned-consult-spell.el" "tuned-git-core.el" "tuned-key-bindings.el")
+  "Files allowed to make a synchronous call or wait.
+The install path is synchronous by design; the config lookup in
+`tuned-git-core' is small; `tuned-consult-spell' runs the checker on the
+user's region.")
+
+(defconst tuned-static-global-hook-allowlist
+  '("tuned-completion.el" "tuned-early.el" "tuned-eln-opt.el"
+    "tuned-key-bindings.el" "tuned-perf-trace.el" "tuned-windows.el"
+    "tuned-tagbar.el" "tuned-perf-probes.el")
+  "Files allowed to add a global hook.
+Each is a feature mechanic or one of the three monitoring exceptions.")
+
+(defconst tuned-static-advice-allowlist
+  '("tuned-consult-spinner.el" "tuned-eln-opt.el" "tuned-jobs.el"
+    "tuned-org-babel-async.el" "tuned-perf-probes.el" "tuned-perf-trace.el")
+  "Files allowed to add advice.")
+
+(defconst tuned-static-repeating-timer-allowlist
+  '("tuned-async.el" "tuned-jobs.el" "tuned-perf-trace.el" "tuned-spinner.el")
+  "Files allowed to use a repeating timer.")
+
+(defconst tuned-static-monitoring-exceptions
+  '("tuned-jobs.el" "tuned-early.el" "tuned-eln-opt.el")
+  "The only files allowed to monitor the main Emacs.
+`tuned-jobs' registers and stalls tasks, `tuned-early' records slow loads
+during startup, and `tuned-eln-opt' remembers advised primitives at exit.")
+
+(defun tuned-static-sync-form-p (form)
+  "Return non-nil for FORM that blocks the main thread."
+  (or (and (consp form)
+           (memq (car form) '(call-process call-process-region process-file
+                              process-lines shell-command
+                              shell-command-to-string
+                              url-retrieve-synchronously)))
+      (and (consp form)
+           (eq (car form) 'accept-process-output)
+           (let ((wait (nth 1 form)))
+             (and wait (not (equal wait 0)))))))
+
+(defun tuned-static-global-hook-form-p (form)
+  "Return non-nil when FORM adds a hook without a local flag."
+  (and (consp form)
+       (eq (car form) 'add-hook)
+       (null (nth 4 form))))
+
+(defun tuned-static-repeating-timer-form-p (form)
+  "Return non-nil when FORM repeats a timer."
+  (and (consp form)
+       (memq (car form) '(run-with-timer run-at-time))
+       (nth 2 form)))
+
 (defun tuned-static--files (directory pattern)
   "Return the files in DIRECTORY matching PATTERN."
   (directory-files directory t pattern))
@@ -154,6 +208,60 @@ NEEDLE, when given, is searched for to report a line number."
        (lambda (form)
          (and (consp form) (memq (car form) '(sleep-for sit-for))))
        "sleep in a test"))))
+
+(ert-deftest tuned-static-no-sync-io-in-lisp ()
+  "Lisp does not block the main thread outside the install path."
+  (dolist (file (tuned-static--files (expand-file-name "lisp" tuned-static--root)
+                                     "\\.el\\'"))
+    (unless (member (file-name-nondirectory file) tuned-static-sync-allowlist)
+      (tuned-static--check file #'tuned-static-sync-form-p
+                           "synchronous call or wait"))))
+
+(ert-deftest tuned-static-no-new-global-hooks ()
+  "New global hooks need an explicit allowlist entry."
+  (dolist (file (tuned-static--files (expand-file-name "lisp" tuned-static--root)
+                                     "\\.el\\'"))
+    (unless (member (file-name-nondirectory file)
+                    tuned-static-global-hook-allowlist)
+      (tuned-static--check file #'tuned-static-global-hook-form-p
+                           "global hook"))))
+
+(ert-deftest tuned-static-no-new-advice ()
+  "New advice needs an explicit allowlist entry."
+  (dolist (file (tuned-static--files (expand-file-name "lisp" tuned-static--root)
+                                     "\\.el\\'"))
+    (unless (member (file-name-nondirectory file) tuned-static-advice-allowlist)
+      (tuned-static--check file
+                           (lambda (form)
+                             (and (consp form) (eq (car form) 'advice-add)))
+                           "advice"))))
+
+(ert-deftest tuned-static-no-repeating-timers ()
+  "New repeating timers need an explicit allowlist entry."
+  (dolist (file (tuned-static--files (expand-file-name "lisp" tuned-static--root)
+                                     "\\.el\\'"))
+    (unless (member (file-name-nondirectory file)
+                    tuned-static-repeating-timer-allowlist)
+      (tuned-static--check file #'tuned-static-repeating-timer-form-p
+                           "repeating timer"))))
+
+(ert-deftest tuned-static-monitoring-exceptions-are-three ()
+  "Exactly the three agreed monitoring mechanisms exist."
+  (should (= 3 (length tuned-static-monitoring-exceptions)))
+  (should (= 3 (length (seq-uniq tuned-static-monitoring-exceptions)))))
+
+(ert-deftest tuned-static-lisp-never-loads-test-kits ()
+  "The distribution never loads a test kit."
+  (dolist (file (tuned-static--files (expand-file-name "lisp" tuned-static--root)
+                                     "\\.el\\'"))
+    (tuned-static--check
+     file
+     (lambda (form)
+       (and (consp form)
+            (memq (car form) '(require load))
+            (string-match-p "test-kit\\|tuned-system-kit"
+                            (format "%s" (cadr form)))))
+     "test kit load")))
 
 (provide 'tuned-static-tests)
 ;;; tuned-static-tests.el ends here

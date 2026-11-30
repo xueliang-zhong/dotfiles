@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The integration plan's six static checks have landed.** `lisp/` may not
+  gain a synchronous call or wait, a global hook, advice, a repeating timer
+  or a load of a test kit; only the three agreed monitoring exceptions
+  (`tuned-jobs`, `tuned-early`, `tuned-eln-opt`) carry that kind. The lists
+  are explicit, so a new mechanism needs a review-visible entry.
 - **The home screen no longer shows a logo.** `tuned-home` opens with the
   greeting and the recent files; the SVG asset, its ASCII fallback and the
   `tuned-home-logo-file` option are gone.
