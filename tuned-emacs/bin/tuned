@@ -420,6 +420,15 @@ run_smoke_suite() {
 #   tuned test --all        everything
 QUICK_SELECTOR='(not (or (tag :stress) (tag :fault) (tag :deep)))'
 
+run_integration_suite() {
+    local suite=$1 selector=${2:-t}
+    PROFILE_DIR=$TEST_PROFILE emacs_batch \
+        --eval '(setq load-prefer-newer t)' \
+        -L "$DOTFILES/tuned-emacs/tests" \
+        -l "$suite" \
+        --eval "(ert-run-tests-batch-and-exit '$selector)"
+}
+
 run_system_suite() {
     local suite=$1 selector=${2:-t}
     TUNED_SYSTEM_PROFILE="$TEST_PROFILE" \
@@ -485,6 +494,11 @@ cmd_test() {
                 for suite in "$DOTFILES"/tuned-emacs/tests/system-*-tests.el; do
                     [ -r "$suite" ] && run_system_suite "$suite" "$selector" ||
                         failed=1
+                done
+            elif [ "$tier" = integration ]; then
+                for suite in "$DOTFILES"/tuned-emacs/tests/integration-*-tests.el; do
+                    [ -r "$suite" ] &&
+                        run_integration_suite "$suite" "$selector" || failed=1
                 done
             else
                 # Every suite, with the profile-level checks first.
