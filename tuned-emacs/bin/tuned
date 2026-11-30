@@ -424,7 +424,7 @@ QUICK_SELECTOR='(not (or (tag :stress) (tag :fault) (tag :deep)))'
 run_integration_suite() {
     local suite=$1 selector=${2:-t}
     PROFILE_DIR=$TEST_PROFILE emacs_batch \
-        --eval '(setq load-prefer-newer t)' \
+        --eval '(setq load-prefer-newer t file-name-handler-alist nil)' \
         -L "$DOTFILES/tuned-emacs/tests" \
         -l "$suite" \
         --eval "(ert-run-tests-batch-and-exit '$selector)"
@@ -435,7 +435,7 @@ run_system_suite() {
     TUNED_SYSTEM_PROFILE="$TEST_PROFILE" \
         "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/lisp" \
         -L "$DOTFILES/tuned-emacs/tests" \
-        --eval '(setq load-prefer-newer t)' \
+        --eval '(setq load-prefer-newer t file-name-handler-alist nil)' \
         -l "$suite" \
         --eval "(ert-run-tests-batch-and-exit '$selector)"
 }
