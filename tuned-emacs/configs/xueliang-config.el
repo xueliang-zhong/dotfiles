@@ -593,11 +593,11 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f4>"   #'evil-window-delete
   "<f5>"   #'xueliang-eshell-popup
   "<f6>"   #'consult-yank-pop
-  "<f7>"   #'xueliang-just-make
-  "<f8>"   #'tuned-tagbar-toggle      ; Tagbar-like imenu sidebar
+  "<f7>"   #'tuned-tagbar-toggle      ; Tagbar-like imenu sidebar
+  "<f8>"   #'xueliang-imenu-or-org-today
   "<f9>"   #'xueliang-dired-sidebar
   "<f10>"  #'tuned-home
-  "<f11>"  #'xueliang-imenu-or-org-today
+  "<f11>"  #'tuned-tagbar-toggle
   "<f12>"  #'xueliang-open-knowledge-links
   "C-<f4>" #'kill-buffer-and-window)
 
