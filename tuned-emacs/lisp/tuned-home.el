@@ -106,7 +106,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
   "Return the text of the home screen's link to `*Tuned Jobs*'.
 The name alone: the buffer, not the home screen, carries the counts, so
 the home screen never has to redraw when a task starts or ends."
-  "Tuned Async Jobs")
+  "Async Jobs")
 
 (defun tuned-home--open-tuned-emacs ()
   "Open the tuned-emacs distribution folder in Dired."

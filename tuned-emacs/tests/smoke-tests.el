@@ -1191,7 +1191,7 @@ which Crafted still puts on `embark-collect-mode-hook'."
                                       (point-max)))))
       (should-not (string-match-p "Crafted" head)))
     (should (string-match-p
-             "Open Dotfiles\n\nQuick Links:\n\\[a\\] Async           Tuned Async Jobs\n\
+             "Open Dotfiles\n\nQuick Links:\n\\[a\\] Async           Async Jobs\n\
 \\(?:[^\n]*\n\\)*\
 Emacs loaded in [0-9]+\\.[0-9][0-9] seconds[ \t\n]*\\'"
              (buffer-string)))

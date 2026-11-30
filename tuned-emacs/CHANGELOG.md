@@ -62,7 +62,7 @@
   The smoke suite's function-key check also follows the current author
   config (F7 tagbar, F8 imenu or Org today, F11 tagbar).
 - **The home screen's tool links have letter keys.** `a`, `b`, `c` and `d`
-  open Tuned Async Jobs, the Eln-opt native compilation report, the Perfetto
+  open Async Jobs, the Eln-opt native compilation report, the Perfetto
   trace folder and the tuned-emacs source folder; they are shown as `[a]`,
   `[b]`, `[c]`, `[d]`, like the numbered recent files, and are bound in
   Evil's normal and motion states too.  The rows read Async, Eln-opt,
