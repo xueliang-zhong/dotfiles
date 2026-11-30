@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
 (require 'tuned-system-kit)
@@ -28,14 +29,45 @@
 
 (defun tuned-lifecycle--run (directory program &rest args)
   "Run PROGRAM with ARGS in DIRECTORY and return (CODE . OUTPUT)."
-  (let ((default-directory directory))
+  (let ((default-directory (file-name-as-directory directory)))
     (with-temp-buffer
       (let ((code (apply #'call-process program nil t nil args)))
         (cons code (buffer-string))))))
 
+(defun tuned-lifecycle--sandboxed-p (directory)
+  "Non-nil when git in DIRECTORY works on a repository other than this checkout.
+A fixture's git commands once landed in the real dotfiles repository: they
+set user.name, committed and pushed a fixture commit, and detached HEAD."
+  (cl-flet ((git-dir (dir)
+              ;; The repository git would use in DIR, bare or not, or nil.
+              (with-temp-buffer
+                (let ((default-directory (file-name-as-directory dir))
+                      (process-environment
+                       (seq-remove (lambda (entry)
+                                     (string-match-p
+                                      "\\`GIT_\\(DIR\\|WORK_TREE\\|INDEX_FILE\\)=" entry))
+                                   process-environment)))
+                  (when (zerop (call-process "git" nil t nil
+                                             "rev-parse" "--absolute-git-dir"))
+                    (file-truename (string-trim (buffer-string))))))))
+    (let ((fixture (git-dir directory))
+          (real (git-dir tuned-lifecycle--dotfiles)))
+      (and fixture (not (equal fixture real))))))
+
 (defun tuned-lifecycle--git (directory &rest args)
-  "Run git ARGS in DIRECTORY and return (CODE . OUTPUT)."
-  (apply #'tuned-lifecycle--run directory "git" args))
+  "Run git ARGS in DIRECTORY and return (CODE . OUTPUT).
+Refuses, instead of running, when DIRECTORY resolves to this checkout:
+`clone' is the only command that may start from a non-repository folder."
+  (unless (or (member "clone" args)
+              (tuned-lifecycle--sandboxed-p directory))
+    (error "Refusing to run git %s in %s: it is not a fixture repository"
+           (string-join args " ") directory))
+  (let ((process-environment
+         (seq-remove (lambda (entry)
+                       (string-match-p
+                        "\\`GIT_\\(DIR\\|WORK_TREE\\|INDEX_FILE\\)=" entry))
+                     process-environment)))
+    (apply #'tuned-lifecycle--run directory "git" args)))
 
 (defun tuned-lifecycle--git-ok (directory &rest args)
   "Run git ARGS in DIRECTORY, signal on failure and return trimmed output."

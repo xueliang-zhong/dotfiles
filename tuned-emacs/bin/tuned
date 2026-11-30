@@ -317,6 +317,7 @@ cmd_smoke() {
 TEST_STATE_FILES="history recentf.eld places.eld persistent-scratch.eld projects.eld bookmarks custom.el startup-slow.log tuned-restart-place.eld"
 TEST_PROFILE=""
 TEST_STATE_BEFORE=""
+TEST_REPO_BEFORE=""
 TEST_EMACS_RUNNING=0
 
 # Is a real (non-test) Emacs running?  The suite starts child Emacsen too, so
@@ -353,9 +354,30 @@ make_test_profile() {
 # Run at exit: remove the throwaway profile, then prove the real one is
 # untouched.  A running interactive Emacs may save its own history meanwhile,
 # so a change is only an error when no other Emacs is running.
+# The dotfiles repository a test run must never touch: its branch, HEAD,
+# local config, stash and remote-tracking refs.  A lifecycle fixture once ran
+# its git commands here: it set user.name, committed "next version", pushed
+# it and left HEAD detached.  Compared before and after every run.
+repo_state() {
+    if git -C "$DOTFILES" rev-parse --git-dir >/dev/null 2>&1; then
+        git -C "$DOTFILES" symbolic-ref -q HEAD || echo "detached"
+        git -C "$DOTFILES" rev-parse HEAD
+        git -C "$DOTFILES" config --local --list | cksum
+        git -C "$DOTFILES" stash list | cksum
+        git -C "$DOTFILES" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/remotes refs/tags | cksum
+    fi
+    return 0
+}
+
 finish_test_run() {
     local code=$?
     if [ -n "$TEST_PROFILE" ]; then rm -rf "$TEST_PROFILE"; fi
+    if [ "$(repo_state)" != "$TEST_REPO_BEFORE" ]; then
+        printf 'tuned: the test run changed the dotfiles repository %s (branch, HEAD, local config, stash or refs).\n' \
+            "$DOTFILES" >&2
+        printf 'tuned: before:\n%s\ntuned: after:\n%s\n' "$TEST_REPO_BEFORE" "$(repo_state)" >&2
+        code=1
+    fi
     if [ "$(profile_state)" != "$TEST_STATE_BEFORE" ]; then
         if [ "$TEST_EMACS_RUNNING" = 1 ] || other_emacs_running; then
             printf 'tuned: warning: profile state in %s changed during the test run; a running Emacs may have saved it\n' \
@@ -369,6 +391,11 @@ finish_test_run() {
 }
 
 start_test_run() {
+    # A test inherits no pointer at a repository: with GIT_DIR set (as git
+    # sets it for hooks), every git command a fixture runs would land in the
+    # repository that started the run.
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+    TEST_REPO_BEFORE=$(repo_state)
     TEST_STATE_BEFORE=$(profile_state)
     TEST_EMACS_RUNNING=0
     if other_emacs_running; then TEST_EMACS_RUNNING=1; fi

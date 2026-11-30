@@ -11,6 +11,14 @@
   `:eval no`, as org does, so an untrusted file cannot run a shell block just
   by asking for `:async yes`. Found by the monkey under the blank
   configuration.
+- **A test run can no longer change the dotfiles repository.** An early
+  lifecycle fixture ran its git commands in the real checkout: it set
+  `user.name` to "Lifecycle", committed and pushed a fixture commit, and left
+  HEAD detached. `tuned test` now records the repository's branch, HEAD,
+  local config, stash and refs before a run and fails when any of them
+  changed; it also clears `GIT_DIR` and friends so no test inherits a
+  repository. The lifecycle helpers refuse to run git anywhere but in a
+  fixture repository.
 - **The home screen is replaced, not split.** Opening a recent file or a
   quick link from `*Tuned Emacs*` now reuses the home window. The screen has
   its own `home` role in `tuned-windows`, which is not respected and which
