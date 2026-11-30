@@ -88,3 +88,62 @@
                          (tuned-git-core-queue-key
                           (file-name-as-directory (expand-file-name "." repo))))))
       (delete-directory repo t))))
+
+(ert-deftest tuned-integration-c1.2-spinner-follows-the-queue ()
+  "The status spinner runs while its queue is busy and drains once."
+  (let ((repo (tuned-git-test-repo))
+        (drains 0)
+        (original (symbol-function 'tuned-git-status--queue-drained))
+        buffer)
+    (unwind-protect
+        (progn
+          (let ((default-directory repo))
+            (cl-letf (((symbol-function 'display-buffer)
+                       (lambda (value &rest _) (setq buffer value) value)))
+              (tuned-git-status)))
+          (should buffer)
+          (cl-letf (((symbol-function 'tuned-git-status--queue-drained)
+                     (lambda (root)
+                       (cl-incf drains)
+                       (funcall original root))))
+            (with-current-buffer buffer
+              (tuned-git-status--enqueue
+               (list :root repo :action "slow"
+                     :attempts '(("sleep" "30")))))
+            (should (tuned-spinner-mode-line-busy-p buffer))
+            (tuned-git-core-cancel repo t)
+            (should (tuned-async-test-wait-until
+                     (lambda () (not (tuned-spinner-mode-line-busy-p buffer)))
+                     10))
+            (should (= drains 1))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory repo t))))
+
+(ert-deftest tuned-integration-c1.4-commit-view-keeps-the-status ()
+  "Opening a commit uses the git-show role and keeps the status window."
+  (let* ((repo (tuned-git-test-repo))
+         (hash (tuned-git-test-output repo "rev-parse" "HEAD"))
+         status source)
+    (unwind-protect
+        (progn
+          (setq source (get-buffer-create "*tuned-integration-source*"))
+          (with-current-buffer source (erase-buffer) (insert "source\n"))
+          (delete-other-windows)
+          (switch-to-buffer source)
+          (let ((default-directory repo))
+            (cl-letf (((symbol-function 'display-buffer)
+                       (lambda (value &rest _) (setq status value) value)))
+              (tuned-git-status)))
+          (should status)
+          (unless (get-buffer-window status)
+            (display-buffer status))
+          (should (get-buffer-window status))
+          (let ((default-directory repo))
+            (tuned-git-show-commit hash))
+          (should (get-buffer-window status))
+          (should (get-buffer-window (format "*git-show: %s*" hash))))
+      (when (buffer-live-p source) (kill-buffer source))
+      (when (buffer-live-p status) (kill-buffer status))
+      (let ((show (get-buffer (format "*git-show: %s*" hash))))
+        (when (buffer-live-p show) (kill-buffer show)))
+      (delete-directory repo t))))
