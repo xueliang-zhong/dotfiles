@@ -84,6 +84,9 @@
   "The home screen has a `Tuned Async Jobs' link that opens the list."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
+      (should (string-match-p "To start:\nOpen a File     Open Home Directory     Open Dotfiles\n"
+                              (buffer-string)))
+      (should (string-match-p "Quick Links:\n\\[a\\] Async" (buffer-string)))
       (should (string-match-p "\\[a\\] Async           Tuned Async Jobs\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
@@ -100,7 +103,7 @@
   "The `Perfetto Trace Folder' link opens the trace folder."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[p\\] Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
+      (should (string-match-p "\\[c\\] Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Perfetto Trace Folder")
@@ -116,7 +119,7 @@
   "The `Eln-opt Report' link opens the report buffer."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[e\\] Eln-opt         Eln-opt Native Compilation Report\\([ \t]*\\)$"
+      (should (string-match-p "\\[b\\] Eln-opt         Eln-opt Native Compilation Report\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Eln-opt Native Compilation Report")
@@ -132,7 +135,7 @@
   "The `Open Project Folder' link opens the distribution in Dired."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[t\\] Tuned Emacs     Open Project Folder\\([ \t]*\\)$"
+      (should (string-match-p "\\[d\\] Tuned Emacs     Open Project Folder\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Open Project Folder")
@@ -157,7 +160,7 @@
                    (lambda (&rest _) (interactive) (push 'traces calls)))
                   ((symbol-function 'tuned-home--open-tuned-emacs)
                    (lambda (&rest _) (interactive) (push 'project calls))))
-          (dolist (key '("a" "e" "p" "t"))
+          (dolist (key '("a" "b" "c" "d"))
             (call-interactively (local-key-binding (kbd key)))))
         (should (equal (nreverse calls) '(jobs eln-opt traces project)))))))
 

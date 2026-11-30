@@ -116,11 +116,11 @@ the home screen never has to redraw when a task starts or ends."
 (defconst tuned-home--actions
   `(("a" "Async" ,(tuned-home--jobs-label) tuned-jobs
      "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
-    ("e" "Eln-opt" "Eln-opt Native Compilation Report" tuned-eln-opt-report
+    ("b" "Eln-opt" "Eln-opt Native Compilation Report" tuned-eln-opt-report
      "Show what tuned-eln-opt compiles: one row per source")
-    ("p" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
+    ("c" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
      "Open the trace folder; drag a trace file into ui.perfetto.dev")
-    ("t" "Tuned Emacs" "Open Project Folder" tuned-home--open-tuned-emacs
+    ("d" "Tuned Emacs" "Open Project Folder" tuned-home--open-tuned-emacs
      "Open the tuned-emacs source folder in Dired"))
   "Quick links at the bottom of the home screen.
 Each entry is (KEY GROUP LABEL COMMAND HELP).  KEY opens COMMAND, the way
@@ -128,15 +128,19 @@ the digit keys open the listed recent files.")
 
 (defun tuned-home--insert-tail ()
   "Insert the quick links, the distro links and the startup time."
+  (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
+                       "To start:")
   (fancy-splash-insert
    :face 'variable-pitch
-   "To start...     "
+   "\n"
    :link `("Open a File" ,(lambda (_button) (call-interactively #'find-file)))
    "     "
    :link `("Open Home Directory" ,(lambda (_button) (dired "~")))
    "     "
    :link `("Open Dotfiles" ,(lambda (_button) (dired tuned-dotfiles)))
    "\n")
+  (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
+                       "\nQuick Links:")
   (dolist (action tuned-home--actions)
     (let ((command (nth 3 action)))
       (fancy-splash-insert
