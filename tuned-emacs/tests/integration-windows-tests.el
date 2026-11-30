@@ -106,7 +106,7 @@
   "Ten seeded sequences keep the source window valid.
 This finds a real defect: a long sequence of special views can kill the
 source buffer's window.  It stays `:expected-result :failed' until fixed."
-  :tags '(:stress)
+  :tags '(:deep)
   :expected-result :failed
   (let* ((repo (tuned-git-test-repo))
          (hash (tuned-git-test-output repo "rev-parse" "HEAD"))

@@ -55,3 +55,42 @@
             (tuned-jobs-finish task 'done))
           (should (= 100 (length tuned-jobs--tasks))))
       (tuned-jobs-clear-history))))
+
+(require 'org)
+(require 'ob-shell)
+(require 'tuned-org-babel-async)
+
+(ert-deftest tuned-integration-c3.2-cancel-an-org-block ()
+  "Cancelling an Org Babel task stops its real shell process."
+  (let* ((directory (make-temp-file "tuned-integration-org-" t))
+         (buffer (find-file-noselect (expand-file-name "t.org" directory)))
+         (task nil)
+         (original (symbol-function 'tuned-jobs-register)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (insert "* Test\n\n#+begin_src bash :async yes\nsleep 30\n#+end_src\n")
+          (org-mode)
+          (goto-char (point-min))
+          (re-search-forward "^#\\+begin_src")
+          (forward-line 1)
+          (cl-letf (((symbol-function 'tuned-jobs-register)
+                     (lambda (&rest args)
+                       (let ((result (apply original args)))
+                         (when (eq (plist-get args :owner) buffer)
+                           (setq task result))
+                         result))))
+            (org-babel-execute-src-block))
+          (should task)
+          (should (tuned-async-test-wait-until
+                   (lambda () (tuned-jobs--running-p task)) 10))
+          (let ((process (tuned-jobs--task-process task)))
+            (should (tuned-jobs-cancel task))
+            (should (tuned-async-test-wait-until
+                     (lambda () (not (tuned-jobs--running-p task))) 10))
+            (should (memq (tuned-jobs--task-status task) '(cancelled failed)))
+            (when (processp process)
+              (should (tuned-async-test-wait-until
+                       (lambda () (not (process-live-p process))) 10)))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (tuned-jobs-clear-history)
+      (delete-directory directory t))))

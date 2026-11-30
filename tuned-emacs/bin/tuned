@@ -459,7 +459,7 @@ cmd_test() {
             --deep) selector='(tag :deep)' ;;
             --all) selector='t' ;;
             --system) tier=system; selector='(tag :system)' ;;
-            --integration) tier=integration; selector='t' ;;
+            --integration) tier=integration; selector='(not (tag :deep))' ;;
             --lifecycle) tier=lifecycle; selector='t' ;;
             --repeat)
                 shift
