@@ -25,6 +25,38 @@ The CLI:
 
 The CLI can be rerun. If `~/.emacs.d` already points at the profile it created, it is kept, and only the stubs and missing packages are updated.
 
+## Updating
+
+`git pull` alone only changes the checkout. The installed packages, the
+generated autoloads, the byte-compiled `.elc` files and the advice trampolines
+are not updated by it. Emacs prefers the old byte code, so the previous version
+keeps running even though the source files are new. Use the CLI, which does the
+whole update:
+
+```bash
+just emacs-upgrade                       # with just
+bash tuned-emacs/bin/tuned upgrade       # without just
+```
+
+In order, `upgrade` snapshots the installed packages, pulls the dotfiles with
+`git pull --ff-only`, moves the Crafted checkout to the commit in
+`crafted.lock`, then runs `sync` (autoloads, package installation, byte
+compilation, trampolines and the `packages.lock` check) and finally accepts the
+new package versions in `packages.lock`. If `sync` fails, `tuned rollback`
+restores the packages from the snapshot.
+
+On Windows the profile is `~/.emacs.d` itself, not
+`~/.emacs-profiles/tuned-emacs`. The CLI recognises the generated stub there
+when `PROFILE_DIR` is not set, and the `just` recipes set it correctly. To run
+the script by hand against another profile folder, pass it explicitly:
+
+```bash
+PROFILE_DIR="$(cygpath -m "$HOME/.emacs.d")" bash tuned-emacs/bin/tuned upgrade
+```
+
+Only when the source changed and no package or Crafted pin did, `git pull`
+followed by `bash tuned-emacs/bin/tuned sync` is enough.
+
 ## User folder
 
 The user folder follows the same lookup order as on macOS: the profile stub's

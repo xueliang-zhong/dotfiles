@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **`tuned upgrade` works on Windows, and `just emacs-upgrade` exists.** On
+  Windows the profile is `~/.emacs.d` itself, because Git Bash copies instead
+  of linking, so `sync`, `doctor`, `rollback` and `upgrade` used to look in
+  `~/.emacs-profiles/tuned-emacs` and fail with "no profile". The CLI now
+  adopts `~/.emacs.d` when it holds the generated stub and `PROFILE_DIR` is
+  not set, and the `just` recipes point `PROFILE_DIR` there on Windows.
+  `just emacs-upgrade` wraps `tuned upgrade`, which snapshots the packages,
+  pulls the dotfiles, moves Crafted to the new pin, syncs and relocks.
+  `doc/windows.md` explains why `git pull` alone does not update the running
+  configuration.
+
 - **The `tuned-jobs` mode-line indicator is gone.**  The `⟳N`/`!N` slot no
   longer appears in the mode line.  The dashboard (`SPC a j`) still shows the
   running, queued, stalled and unseen counts and every task's log.

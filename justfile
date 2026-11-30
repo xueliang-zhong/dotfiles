@@ -62,7 +62,9 @@ HOME_DIR := replace(env_var_or_default("HOME", env_var_or_default("USERPROFILE",
 PROFILES := HOME_DIR / ".emacs-profiles"
 DOTFILES := replace(justfile_directory(), "\\", "/")
 PROFILE := "tuned-emacs"
-PROFILE_DIR := PROFILES / PROFILE
+# Windows installs the profile into ~/.emacs.d itself (Git Bash cannot symlink),
+# so ~/.emacs-profiles/tuned-emacs does not exist there.
+PROFILE_DIR := if os() == "windows" { HOME_DIR / ".emacs.d" } else { PROFILES / PROFILE }
 # What the CLI reads from the environment, quoted for sh.
 # TUNED_AUTHOR_CONFIG=1: this repo's own recipes load the author's
 # configs/xueliang-*.el instead of a user folder.  Other users leave it unset
@@ -106,6 +108,10 @@ emacs-restore-spacemacs:
 # Windows (run in Git Bash): fresh clone to working Emacs in one command
 emacs-windows-setup:
     @{{TUNED_ENV}} bash tuned-emacs/bin/tuned install
+
+# macOS/Linux/Windows: snapshot packages, pull dotfiles, re-pin Crafted, sync
+emacs-upgrade:
+    @{{TUNED_ENV}} bash tuned-emacs/bin/tuned upgrade
 
 ###########################
 # macOS: one command does all

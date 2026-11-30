@@ -297,6 +297,7 @@ Every `just` recipe has an equivalent in `bin/tuned`:
 | `emacs-mac-setup` | `install` | Full setup on this platform |
 | `emacs-linux-setup` | `install` | Full setup on this platform |
 | `emacs-windows-setup` | `install` | Full setup on this platform (Git Bash) |
+| `emacs-upgrade` | `upgrade` | Snapshot, pull, re-pin Crafted, sync, relock |
 | `emacs-crafted-install` | `crafted-install` | Clone Crafted and write the profile stubs |
 | `emacs-smoke` | `smoke` | Load the whole profile in batch mode |
 | `emacs-test` | `test` | Run all ERT suites |
