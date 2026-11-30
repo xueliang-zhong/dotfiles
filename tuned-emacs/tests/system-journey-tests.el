@@ -461,14 +461,18 @@
                                        (tuned-jobs--task-status task)))
                                tuned-jobs--tasks))
                      (tuned-system-eval handle '(tuned-eln-opt--failed)))))
-          (should (tuned-system-eval
+          ;; The .eln can appear before the job is marked done: the child
+          ;; writes it and exits, then the sentinel finishes the job.  Wait
+          ;; for the job, not for the file, so the check is not a race.
+          (should (tuned-system-wait-until
                    handle
                    '(seq-some
                      (lambda (task)
                        (and (equal "Background native compilation"
                                    (tuned-jobs--task-label task))
                             (eq 'done (tuned-jobs--task-status task))))
-                     tuned-jobs--tasks)))
+                     tuned-jobs--tasks)
+                   30))
           (should (null (tuned-system-problems handle))))
       (when eln (ignore-errors (delete-file eln)))
       (ignore-errors (delete-file file)))))

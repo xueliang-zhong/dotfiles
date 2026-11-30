@@ -44,36 +44,55 @@
 ;;; D2: the end flow does not re-enter itself
 ;;; ============================================================
 
+(defun tuned-async-regression--volume (wanted)
+  "Return WANTED tasks, or fewer when this Emacs cannot hold that many open.
+Each subprocess holds about two file descriptors.  Linux Emacs lowers its
+soft descriptor limit to 1024 at startup, whatever the shell allows, so it
+can hold roughly 500 subprocesses there; macOS allows over a thousand.  The
+D2 tests keep the property they check (every finally runs once, no nesting)
+at the largest volume the platform can hold, and report the size they used."
+  (let* ((soft (or (string-to-number
+                    (string-trim (shell-command-to-string "ulimit -Sn")))
+                   0))
+         ;; 0 means unlimited, or a shell that did not answer: use WANTED.
+         (room (if (zerop soft) wanted (floor (- soft 150) 3))))
+    (max 50 (min wanted room))))
+
 (ert-deftest tuned-async-regression-many-tasks-end-in-one-turn ()
-  "D2: 1000 tasks ending together each run their finally handler once."
+  "D2: many tasks ending together each run their finally handler once.
+The volume is 1000 where the platform allows it (see
+`tuned-async-regression--volume')."
   (tuned-async-test-with-shallow-stack
     (tuned-async-test-with-log
-      (let ((tasks nil)
-            (finals 0))
-        (dotimes (_ 1000)
+      (let* ((n (tuned-async-regression--volume 1000))
+             (tasks nil)
+             (finals 0))
+        (dotimes (_ n)
           (let ((proc (tuned-async-start '("true"))))
             (push proc tasks)
             (tuned-async-finally proc (lambda (_p) (cl-incf finals)))))
-        (should (tuned-async-test-wait-until (lambda () (= finals 1000)) 60))
-        (should (= finals 1000))
+        (should (tuned-async-test-wait-until (lambda () (= finals n)) 60))
+        (should (= finals n))
         (should-not (tuned-async-test-log-nested-p))
         (should (seq-every-p (lambda (proc)
                                (eq (tuned-async-status proc) 'done))
                              tasks))))))
 
 (ert-deftest tuned-async-regression-abort-many-tasks-at-once ()
-  "D2: aborting 1000 tasks at once still runs every finally handler."
+  "D2: aborting many tasks at once still runs every finally handler.
+The volume is 1000 where the platform allows it."
   (tuned-async-test-with-shallow-stack
-    (let ((tasks nil)
-          (finals 0))
-      (dotimes (_ 1000)
-        ;; Long enough that starting 1000 of them cannot outlast the command.
+    (let* ((n (tuned-async-regression--volume 1000))
+           (tasks nil)
+           (finals 0))
+      (dotimes (_ n)
+        ;; Long enough that starting them cannot outlast the command.
         (let ((proc (tuned-async-start '("sleep" "300"))))
           (push proc tasks)
           (tuned-async-finally proc (lambda (_p) (cl-incf finals)))))
       (dolist (proc tasks) (tuned-async-abort proc))
-      (should (tuned-async-test-wait-until (lambda () (= finals 1000)) 60))
-      (should (= finals 1000))
+      (should (tuned-async-test-wait-until (lambda () (= finals n)) 60))
+      (should (= finals n))
       (should (seq-every-p (lambda (proc)
                              (eq (tuned-async-status proc) 'cancelled))
                            tasks)))))

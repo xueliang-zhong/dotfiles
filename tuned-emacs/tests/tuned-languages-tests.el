@@ -107,8 +107,12 @@
                #'tuned-languages-tests--all-grammars))
       (tuned-languages-enable)
       (dolist (pair tuned-languages-tests--mainstream)
-        (should (equal (alist-get (car pair) major-mode-remap-alist)
-                       (cdr pair)))))))
+        ;; A mode is mapped only when its tree-sitter mode exists in this
+        ;; Emacs (the rule in `tuned-languages--apply-remaps').  mhtml-ts-mode
+        ;; is Emacs 31 only, so on Emacs 30.1 it is correctly not mapped.
+        (when (fboundp (cdr pair))
+          (should (equal (alist-get (car pair) major-mode-remap-alist)
+                         (cdr pair))))))))
 
 (ert-deftest tuned-languages-enable-pins-the-prompt-off ()
   "Enabling turns Emacs's synchronous lazy install off."

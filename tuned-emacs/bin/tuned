@@ -391,6 +391,16 @@ finish_test_run() {
 }
 
 start_test_run() {
+    # The async regression tests hold a thousand tasks open at once, two pipes
+    # each.  Linux gives a shell 1024 descriptors by default (macOS far more),
+    # so the run raises the soft limit to 8192 when the hard limit allows it.
+    # Below 4096 the thousand-task tests fail with "Too many open files".
+    local want=8192 hard
+    hard=$(ulimit -Hn 2>/dev/null || echo 0)
+    if [ "$hard" != unlimited ] && [ "$hard" -lt "$want" ] 2>/dev/null; then
+        want=$hard
+    fi
+    ulimit -Sn "$want" 2>/dev/null || true
     # A test inherits no pointer at a repository: with GIT_DIR set (as git
     # sets it for hooks), every git command a fixture runs would land in the
     # repository that started the run.
