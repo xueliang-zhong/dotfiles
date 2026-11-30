@@ -9,6 +9,10 @@
 (require 'tuned-git-test-kit)
 (require 'tuned-git-core)
 
+(defvar tuned-system--journey-directory
+  (file-name-directory (or load-file-name buffer-file-name))
+  "The tests folder, for fixtures loaded by a journey.")
+
 (ert-deftest tuned-system-j1-first-start ()
   "A fresh daemon reaches the home screen with no load failures."
   :tags '(:system)
@@ -495,6 +499,96 @@ USER-DIR instead of the author's configuration."
           (should (null (tuned-system-problems handle))))
       (when eln (ignore-errors (delete-file eln)))
       (ignore-errors (delete-file file)))))
+
+
+(ert-deftest tuned-system-j13-sample-configuration-is-honoured ()
+  "The WP9 sample's options, hook and key override survive the journeys."
+  :tags '(:system)
+  (let* ((sample (expand-file-name "fixtures/user-config/"
+                                   tuned-system--journey-directory))
+         (profile (tuned-system--blank-profile sample))
+         (repo (tuned-git-test-repo))
+         (folder (make-temp-file "tuned-j13-folder-" t))
+         (org (expand-file-name "sample.org" folder)))
+    (with-temp-file (expand-file-name "a.txt" folder) (insert "a\n"))
+    (with-temp-file org
+      (insert "#+begin_src bash :async yes\necho sample\n#+end_src\n"))
+    (unwind-protect
+        (let ((process-environment
+               (append (list (format "TUNED_SYSTEM_PROFILE=%s" profile)
+                             (format "TUNED_EMACS_USER_DIR=%s" sample))
+                       process-environment)))
+          (tuned-system-with-emacs (handle)
+            (should-not (tuned-system-eval
+                         handle 'tuned-windows-refresh-on-selection))
+            (should (= 42 (tuned-system-eval handle 'tuned-jobs-history-size)))
+            (should (equal "*tuned-sample-preview*"
+                           (tuned-system-eval
+                            handle 'tuned-dired-preview-buffer-name)))
+            (should (= 2.0 (tuned-system-eval handle 'tuned-eln-opt-idle)))
+            ;; J2: a Git status opens.
+            (tuned-system-eval
+             handle
+             `(progn (find-file ,(expand-file-name "file-0.txt" repo)) nil))
+            (tuned-system-eval
+             handle
+             `(let ((default-directory ,repo)) (tuned-git-status) nil))
+            (should (tuned-system-wait-until
+                     handle
+                     '(let ((buffer (seq-find
+                                     (lambda (candidate)
+                                       (string-prefix-p
+                                        "*git-status:" (buffer-name candidate)))
+                                     (buffer-list))))
+                        (and buffer
+                             (with-current-buffer buffer buffer-read-only)))
+                     15))
+            ;; J5: a Dired listing opens.
+            (let ((name (tuned-system-eval
+                         handle
+                         `(buffer-name (tuned-dired-noselect ,folder)))))
+              (should (tuned-system-wait-until
+                       handle `(with-current-buffer ,name buffer-read-only) 15)))
+            ;; J6: an Org block runs.
+            (tuned-system-eval
+             handle
+             `(progn
+                (require 'org)
+                (require 'ob-shell)
+                (require 'tuned-org-babel-async)
+                (find-file ,org)
+                (org-mode)
+                (setq org-confirm-babel-evaluate nil)
+                (goto-char (point-min))
+                (re-search-forward "^#\\+begin_src")
+                (goto-char (match-beginning 0))
+                (org-babel-execute-src-block)
+                nil))
+            (should (tuned-system-wait-until
+                     handle
+                     '(seq-some
+                       (lambda (task)
+                         (and (equal "Org block sample.org:1"
+                                     (tuned-jobs--task-label task))
+                              (eq 'done (tuned-jobs--task-status task))))
+                       tuned-jobs--tasks)
+                     20))
+            ;; The same options are still set after those modules loaded.
+            (should-not (tuned-system-eval
+                         handle 'tuned-windows-refresh-on-selection))
+            (should (= 42 (tuned-system-eval handle 'tuned-jobs-history-size)))
+            (should (= 2.0 (tuned-system-eval handle 'tuned-eln-opt-idle)))
+            ;; The sample's key override and hook.
+            (should (eq 'tuned-jobs
+                        (tuned-system-eval
+                         handle '(lookup-key tuned-leader-map (kbd "b h")))))
+            (tuned-system-eval handle '(progn (call-interactively #'tuned-jobs) nil))
+            (should (tuned-system-eval handle '(buffer-name (get-buffer "*Tuned Jobs*"))))
+            (tuned-system-eval handle '(progn (tuned-home) nil))
+            (should (tuned-system-eval handle 'tuned-sample-home-hook))))
+      (ignore-errors (delete-directory profile t))
+      (delete-directory repo t)
+      (delete-directory folder t))))
 
 (provide 'system-journey-tests)
 ;;; system-journey-tests.el ends here
