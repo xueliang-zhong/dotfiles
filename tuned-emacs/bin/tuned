@@ -9,6 +9,7 @@
 #   bash tuned-emacs/bin/tuned doctor
 #   bash tuned-emacs/bin/tuned test [NAME] [--stress|--fault|--deep|--all]
 #   bash tuned-emacs/bin/tuned bench async
+#   bash tuned-emacs/bin/tuned coverage [--check]
 #   bash tuned-emacs/bin/tuned upgrade
 #   bash tuned-emacs/bin/tuned run [EMACS-ARGS...]
 #   bash tuned-emacs/bin/tuned default|restore-spacemacs
@@ -490,6 +491,86 @@ cmd_bench() {
             die "usage: $0 bench async"
             ;;
     esac
+}
+
+# Run one module under testcover.  The runner writes a JSON fragment for
+# `cmd_coverage' to merge.
+run_coverage_module() {
+    local module=$1 output=$2
+    TUNED_COVERAGE_MODULE=$module TUNED_COVERAGE_OUTPUT=$output \
+        "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/lisp" \
+        -L "$DOTFILES/tuned-emacs/tests" \
+        --eval '(setq load-prefer-newer t)' \
+        --eval "(setq package-user-dir (expand-file-name (format \"elpa-%d.%d\" emacs-major-version emacs-minor-version) \"$PROFILE_DIR\"))" \
+        --eval "(setq user-emacs-directory (file-name-as-directory \"$(winpath "$TEST_PROFILE")\"))" \
+        --eval '(package-activate-all)' \
+        -l "$DOTFILES/tuned-emacs/tests/tuned-coverage.el"
+}
+
+# Writes reports/coverage.json for every module (or one), and with --check
+# compares it with reports/coverage-baseline.json.
+cmd_coverage() {
+    require_emacs
+    require_profile
+    start_test_run
+    local name=
+    local check=0
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+            --check) check=1 ;;
+            *) name=$1 ;;
+        esac
+        shift
+    done
+    local modules
+    if [ -n "$name" ]; then
+        local base=${name#tuned-}
+        modules="tuned-$base"
+        [ -r "$DOTFILES/tuned-emacs/lisp/$modules.el" ] ||
+            die "no module: $modules"
+    else
+        modules=$(cd "$DOTFILES/tuned-emacs/lisp" &&
+            ls tuned-*.el | sed 's/\.el$//' | grep -v '^tuned-autoloads$')
+    fi
+    local tmp
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/tuned-coverage.XXXXXX")
+    local report="$tmp/coverage.json"
+    local emacs_version when
+    emacs_version=$("$EMACS" --batch --eval '(princ emacs-version)')
+    when=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    printf '{"emacs":"%s","when":"%s","modules":{' \
+        "$emacs_version" "$when" >"$report"
+    local first=1 failed=0 module fragment
+    for module in $modules; do
+        fragment="$tmp/$module.json"
+        if [ -r "$DOTFILES/tuned-emacs/tests/$module-tests.el" ]; then
+            run_coverage_module "$module" "$fragment" || failed=1
+        else
+            printf '{"measured":false}\n' >"$fragment"
+        fi
+        if [ "$first" = 1 ]; then first=0; else printf ',' >>"$report"; fi
+        printf '"%s":' "$module" >>"$report"
+        cat "$fragment" >>"$report"
+    done
+    printf '}}\n' >>"$report"
+    mkdir -p "$DOTFILES/tuned-emacs/reports"
+    cp "$report" "$DOTFILES/tuned-emacs/reports/coverage.json"
+    local baseline="$DOTFILES/tuned-emacs/reports/coverage-baseline.json"
+    if [ "$check" = 1 ]; then
+        if [ ! -r "$baseline" ]; then
+            cp "$report" "$baseline"
+            say "coverage: wrote the first baseline to $baseline"
+        else
+            TUNED_COVERAGE_NEW="$DOTFILES/tuned-emacs/reports/coverage.json" \
+                TUNED_COVERAGE_OLD="$baseline" \
+                "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/tests" \
+                -l "$DOTFILES/tuned-emacs/tests/tuned-coverage-check.el" ||
+                failed=1
+        fi
+    fi
+    rm -rf "$tmp"
+    say "coverage: $DOTFILES/tuned-emacs/reports/coverage.json"
+    return "$failed"
 }
 
 # Byte-compile our own Lisp so it does not run interpreted.
@@ -1016,6 +1097,9 @@ install:
                          the quick tier skips tagged stress/fault/deep tests;
                          --repeat N stops at the first failing round
   bench async            run the L6 async benchmarks and check their budgets
+  coverage [NAME] [--check]
+                         measure each module with testcover; --check compares
+                         with reports/coverage-baseline.json
   upgrade                snapshot packages, pull the dotfiles, move Crafted to
                          the new pin, sync, relock
   relock                 accept the installed package versions in packages.lock
@@ -1047,6 +1131,7 @@ case "${1:-}" in
     doctor) shift; cmd_doctor "$@" ;;
     test) shift; cmd_test "$@" ;;
     bench) shift; cmd_bench "$@" ;;
+    coverage) shift; cmd_coverage "$@" ;;
     upgrade) shift; cmd_upgrade "$@" ;;
     relock) shift; cmd_write_packages_lock "$@" ;;
     snapshot) shift; cmd_snapshot "$@" ;;

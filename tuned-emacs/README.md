@@ -338,6 +338,9 @@ Environment variables: `EMACS`, `PROFILE`, `PROFILES`, `PROFILE_DIR`,
 just emacs-check                                      # sync + all ERT suites
 bash tuned-emacs/bin/tuned test                       # without just
 bash tuned-emacs/bin/tuned test async                 # one suite
+bash tuned-emacs/bin/tuned test --repeat 5            # local flake hunt
+bash tuned-emacs/bin/tuned coverage --check           # testcover ratchet
+bash tuned-emacs/bin/tuned bench async                # performance budgets
 ```
 
 The suites run in `emacs --batch`, without a graphical frame:
@@ -382,8 +385,11 @@ through the throwaway profile to exercise the real startup path.
 so a single failure no longer hides the rest. The quick tier skips tests
 tagged `:stress`, `:fault` and `:deep`; run them with `tuned test --stress`,
 `--fault`, `--deep` or `--all`. `tuned test --repeat N` repeats the run and
-stops at the first failing round. `tuned bench async` records the L6 async
-budgets in `reports/async-bench.json` and fails when one is broken.
+stops at the first failing round. `tuned coverage` instruments each module
+with testcover and writes `reports/coverage.json`; `--check` compares it with
+`reports/coverage-baseline.json` and fails when a module drops more than two
+points. `tuned bench async` records the L6 async budgets in
+`reports/async-bench.json` and fails when one is broken.
 
 The smoke suite loads the source (`load-prefer-newer`), never a stale `.elc`
 left beside it.  The module suites have been run on Emacs 31.1 (macOS) and

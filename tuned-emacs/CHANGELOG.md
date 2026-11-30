@@ -14,8 +14,13 @@
   (`tests/tuned-static-tests.el`), the leak fixture also catches temporary
   folders, the stall meter lives in the async kit, and `tuned test --repeat N`
   repeats a run until the first failure. The next work packages in
-  `doc/quality-test-plan.md` are coverage, the Git write path, packages,
-  startup, responsive modules, security and the CLI.
+  `doc/quality-test-plan.md` are the Git write path, packages, startup,
+  responsive modules, security and the CLI.
+- **`tuned coverage` reports testcover form coverage.** `tuned coverage`
+  instruments each module before its suite loads, writes
+  `reports/coverage.json`, and `--check` compares it with
+  `reports/coverage-baseline.json` with a two-point ratchet. Modules without
+  their own suite are reported as `measured: false`.
 - **The async layer is tested to a product standard, and five defects are
   fixed.** `doc/tuned-async-testing.md` now has its test kit, scripted child,
   interleaving and seeded model suites, stress and fault suites, a leak
