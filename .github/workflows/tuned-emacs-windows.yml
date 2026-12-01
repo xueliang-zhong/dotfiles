@@ -62,5 +62,19 @@ jobs:
           TUNED_ALLOW_UNSIGNED: "1"
         run: bash -x tuned-emacs/bin/tuned setup-windows
 
+      # The failing test names go to the run summary, which is readable
+      # without signing in; the full output stays in the log.
       - name: Run the quick tier
-        run: bash tuned-emacs/bin/tuned test
+        run: |
+          set +e
+          bash tuned-emacs/bin/tuned test > test.log 2>&1
+          status=$?
+          set -e
+          {
+            echo '## Quick tier'
+            echo '```'
+            grep -E 'FAILED|unexpected|^Ran |round [0-9]+ of' test.log | head -200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'FAILED|unexpected|^Ran ' test.log | head -200 || true
+          exit $status
