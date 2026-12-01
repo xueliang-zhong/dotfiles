@@ -5,17 +5,9 @@ name: tuned-emacs (Windows)
 # as on macOS; the Windows-only branches are covered by
 # tests/tuned-async-windows-tests.el on every platform.
 
+# Manual only for now: the Linux job is the baseline.  Run this by hand
+# (Actions > tuned-emacs (Windows) > Run workflow) when working on Windows.
 on:
-  push:
-    paths:
-      - 'tuned-emacs/**'
-      - '.gitattributes'
-      - '.github/workflows/tuned-emacs-windows.yml'
-  pull_request:
-    paths:
-      - 'tuned-emacs/**'
-      - '.gitattributes'
-      - '.github/workflows/tuned-emacs-windows.yml'
   workflow_dispatch:
 
 permissions:

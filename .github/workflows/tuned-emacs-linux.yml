@@ -1,0 +1,65 @@
+name: tuned-emacs (Linux)
+
+# The quick tier of tuned-emacs on a Linux runner: the simplest place to get
+# a green baseline.  The Windows job is manual until this one passes.
+
+on:
+  push:
+    paths:
+      - 'tuned-emacs/**'
+      - '.gitattributes'
+      - '.github/workflows/tuned-emacs-linux.yml'
+  pull_request:
+    paths:
+      - 'tuned-emacs/**'
+      - '.gitattributes'
+      - '.github/workflows/tuned-emacs-linux.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quick-tier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install GNU Emacs 31
+        uses: purcell/setup-emacs@master
+        with:
+          version: '31.1'
+
+      - name: Show the Emacs, gpg and git versions
+        run: |
+          emacs --version | head -n 1
+          gpg --version | head -n 1
+          git --version
+
+      # GNU ELPA signatures stay checked: the Ubuntu image has gpg.
+      - name: Set up the profile
+        env:
+          TUNED_SKIP_DOTFILES: '1'
+        run: bash -x tuned-emacs/bin/tuned setup-linux
+
+      # The failing test names go to the run summary, which is readable
+      # without signing in; the full output stays in the log.
+      - name: Run the quick tier
+        run: |
+          set +e
+          bash tuned-emacs/bin/tuned test > test.log 2>&1
+          status=$?
+          set -e
+          {
+            echo '## Quick tier (Linux)'
+            echo '```'
+            grep -E 'FAILED|unexpected|^Ran |round [0-9]+ of' test.log | head -200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E 'FAILED|unexpected|^Ran ' test.log | head -200 || true
+          exit $status
