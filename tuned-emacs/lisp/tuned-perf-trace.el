@@ -204,6 +204,23 @@ the tracer's."
     (13 . "keys"))
   "Track number and name, as written into the trace metadata.")
 
+(defconst tuned-perf--main-tid 12
+  "The track number of the main band, which is a process of its own.")
+
+(defun tuned-perf--main-pid ()
+  "The Chrome process id of the main band.
+It is not `emacs-pid', so Perfetto shows the band as its own process group
+and can sort that group above the Emacs one."
+  (1+ (emacs-pid)))
+
+(defun tuned-perf--pid-for-tid (tid)
+  "Return the process id that holds track TID.
+The main band gets a process of its own; every other track is a thread of
+the Emacs process."
+  (if (eql tid tuned-perf--main-tid)
+      (tuned-perf--main-pid)
+    (emacs-pid)))
+
 (defvar tuned-perf--recording nil
   "Non-nil while a recording is running.")
 
@@ -419,8 +436,11 @@ A slice is a mutable vector [NAME ARGS START]; the vector is also the
 identity token that `tuned-perf--main-close' takes, so resuming a slice
 keeps its token valid.")
 
-(defvar tuned-perf--main-command nil
-  "The main-band slice of the command that is running, or nil.")
+(defvar tuned-perf--main-commands nil
+  "The main-band slices of the commands that are open, innermost first.
+A minibuffer runs its own command loop inside a command, so an outer command
+can still be open when an inner one starts.  While a minibuffer holds the
+thread, each open command is `(suspended NAME ARGS)' instead of a slice.")
 
 (defvar tuned-perf--main-spine nil
   "Activities the main band is inside of, most recent first.
@@ -550,7 +570,7 @@ event cannot recursively record another."
                    (tuned-perf--plist-without :cname all-args)
                  all-args)))
     (append
-     (list :name name :ph ph :ts ts :pid (emacs-pid))
+     (list :name name :ph ph :ts ts :pid (tuned-perf--pid-for-tid tid))
      (when cat (list :cat cat))
      (when (equal ph "X") (list :dur (or dur 0)))
      (when tid (list :tid tid))
@@ -769,14 +789,14 @@ command called from Lisp."
           tuned-perf--command-mode (symbol-name major-mode)
           ;; The redisplay this command ends with is the user's, not an echo.
           tuned-perf--frame-echo nil)
-    (setq tuned-perf--main-command
-          (tuned-perf--main-push
+    (push (tuned-perf--main-push
            tuned-perf--command-name
            (append (list :kind "command"
                          :mode tuned-perf--command-mode
                          :command-type tuned-perf--command-type)
                    (when tuned-perf--command-buffer
-                     (list :buffer tuned-perf--command-buffer)))))))
+                     (list :buffer tuned-perf--command-buffer))))
+          tuned-perf--main-commands)))
 
 (defun tuned-perf--post-command ()
   "Record the duration of the command that just ran."
@@ -791,8 +811,7 @@ command called from Lisp."
           (type tuned-perf--command-type))
       (setq tuned-perf--last-command-end (tuned-perf--elapsed)
             tuned-perf--command-start nil)
-      (tuned-perf--main-close tuned-perf--main-command)
-      (setq tuned-perf--main-command nil)
+      (tuned-perf--main-close (pop tuned-perf--main-commands))
       (tuned-perf--record
        "X" name "commands" start (- (tuned-perf--elapsed) start) 1
        (append (list :mode mode)
@@ -1473,6 +1492,10 @@ the next recorded frame; a janky frame is always recorded."
         (cl-incf (tuned-perf--frame-fontified tuned-perf--frame) chars))
       (unwind-protect
           (funcall original start)
+        ;; The main band counts fontification too.  Outside a frame, nothing
+        ;; else would show that Lisp ran here, and the gap would read as idle.
+        (tuned-perf--main-splice "jit-lock" (list :kind "span" :mode mode)
+                                 begin (tuned-perf--elapsed))
         (tuned-perf--defer-span
          "jit-lock" begin (- (tuned-perf--elapsed) begin)
          (append (list :mode mode :chars chars)
@@ -1660,7 +1683,7 @@ rather than push and close."
     (setq tuned-perf--main-active nil
           tuned-perf--main-spine nil
           tuned-perf--main-empty-at nil
-          tuned-perf--main-command nil)))
+          tuned-perf--main-commands nil)))
 
 (defun tuned-perf--scan ()
   "Periodic work of a recording: new processes and the mode line."
@@ -1756,14 +1779,50 @@ non-local exit still ends the span."
     (list :buffer (buffer-name)))
   nil "It names the command that M-x ran.")
 
+(defun tuned-perf--minibuffer-setup ()
+  "A minibuffer takes the thread, so the commands open around it wait.
+Their slices end here, and they are kept as suspended entries until the
+minibuffer exits.  The time in the minibuffer is then idle or the minibuffer's
+own commands, never the command that opened it."
+  (setq tuned-perf--main-commands
+        (mapcar (lambda (entry)
+                  (if (vectorp entry)
+                      (let ((name (aref entry 0))
+                            (args (aref entry 1)))
+                        (tuned-perf--main-close entry)
+                        (list 'suspended name args))
+                    entry))
+                tuned-perf--main-commands)))
+
+(defun tuned-perf--minibuffer-exit ()
+  "The minibuffer gives the thread back, so the commands around it resume.
+`exit-minibuffer' leaves through a throw, so the post-command hook never runs
+for the command that exits; its slice ends here instead.  The suspended
+commands reopen, outermost first, so the innermost one is the running slice."
+  (while (vectorp (car tuned-perf--main-commands))
+    (tuned-perf--main-close (pop tuned-perf--main-commands)))
+  ;; Reopen outermost first: each push ends the one before it, so the
+  ;; innermost is the running slice and the list keeps innermost first.
+  (setq tuned-perf--main-commands
+        (nreverse
+         (mapcar (lambda (entry)
+                   (if (eq (car-safe entry) 'suspended)
+                       (tuned-perf--main-push (nth 1 entry) (nth 2 entry))
+                     entry))
+                 (reverse tuned-perf--main-commands)))))
+
 (defun tuned-perf--install-commands ()
   "Install the command hooks, first and last, and the M-x span."
   (add-hook 'pre-command-hook #'tuned-perf--pre-command -100)
   (add-hook 'post-command-hook #'tuned-perf--post-command 100)
+  (add-hook 'minibuffer-setup-hook #'tuned-perf--minibuffer-setup)
+  (add-hook 'minibuffer-exit-hook #'tuned-perf--minibuffer-exit)
   (advice-add 'execute-extended-command :around #'tuned-perf--mx-around)
   (push (lambda ()
           (remove-hook 'pre-command-hook #'tuned-perf--pre-command)
           (remove-hook 'post-command-hook #'tuned-perf--post-command)
+          (remove-hook 'minibuffer-setup-hook #'tuned-perf--minibuffer-setup)
+          (remove-hook 'minibuffer-exit-hook #'tuned-perf--minibuffer-exit)
           (advice-remove 'execute-extended-command #'tuned-perf--mx-around))
         tuned-perf--installed))
 
@@ -1914,11 +1973,23 @@ installs its own probe."
       (ignore-errors (funcall cleanup)))))
 
 (defun tuned-perf--meta-events ()
-  "Return the metadata events that name each track."
-  (mapcar (lambda (track)
-            (vector "M" "thread_name" nil 0 nil (car track)
-                    (list :name (cdr track)) nil))
-          tuned-perf--tracks))
+  "Return the metadata events that name each process and track.
+The main band is a process group of its own, sorted above the Emacs one.
+The tid given to each process event only selects its pid, see
+`tuned-perf--pid-for-tid'."
+  (append
+   (list (vector "M" "process_sort_index" nil 0 nil tuned-perf--main-tid
+                 (list :sort_index -1) nil)
+         (vector "M" "process_name" nil 0 nil tuned-perf--main-tid
+                 (list :name "Main thread") nil)
+         (vector "M" "process_sort_index" nil 0 nil 0
+                 (list :sort_index 0) nil)
+         (vector "M" "process_name" nil 0 nil 0
+                 (list :name "Emacs") nil))
+   (mapcar (lambda (track)
+             (vector "M" "thread_name" nil 0 nil (car track)
+                     (list :name (cdr track)) nil))
+           tuned-perf--tracks)))
 
 (defun tuned-perf--reset-state ()
   "Forget a finished or failed recording, keeping the user settings."
@@ -1951,7 +2022,7 @@ installs its own probe."
         tuned-perf--coalesced-count 0
         tuned-perf--main-active nil
         tuned-perf--main-spine nil
-        tuned-perf--main-command nil
+        tuned-perf--main-commands nil
         tuned-perf--main-recent nil
         tuned-perf--main-empty-at nil
         tuned-perf--main-busy 0
@@ -2016,7 +2087,7 @@ signals the error."
           tuned-perf--coalesced-count 0
           tuned-perf--main-active nil
           tuned-perf--main-spine nil
-          tuned-perf--main-command nil
+          tuned-perf--main-commands nil
           tuned-perf--main-recent nil
           tuned-perf--main-empty-at nil
           tuned-perf--main-busy 0

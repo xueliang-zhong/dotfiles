@@ -1005,6 +1005,82 @@ used to make one anonymous command cover whole seconds of idle time."
              (trace (xlpt--read file)))
         (should (= 15 (gethash "dropped-events" (gethash "metadata" trace))))))))
 
+(ert-deftest tuned-perf-trace-main-band-is-a-sorted-process-of-its-own ()
+  "The main band is its own process, sorted above the Emacs process."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'xlpt--output-command))
+      (run-hooks 'pre-command-hook)
+      (run-hooks 'post-command-hook))
+    (let* ((file (tuned-perf-trace-stop))
+           (trace (xlpt--read file))
+           (events (xlpt--events trace))
+           (process-pid (lambda (name)
+                          (gethash "pid" (seq-find
+                                          (lambda (event)
+                                            (and (equal "process_name"
+                                                        (gethash "name" event))
+                                                 (equal name (gethash "name"
+                                                                      (gethash "args" event)))))
+                                          events))))
+           (main-pid (funcall process-pid "Main thread"))
+           (emacs-pid (funcall process-pid "Emacs"))
+           (main-sort (seq-find (lambda (event)
+                                  (and (equal "process_sort_index" (gethash "name" event))
+                                       (equal main-pid (gethash "pid" event))))
+                                events))
+           (emacs-sort (seq-find (lambda (event)
+                                   (and (equal "process_sort_index" (gethash "name" event))
+                                        (equal emacs-pid (gethash "pid" event))))
+                                 events)))
+      (should main-pid)
+      (should emacs-pid)
+      (should-not (equal main-pid emacs-pid))
+      (should (< (gethash "sort_index" (gethash "args" main-sort))
+                 (gethash "sort_index" (gethash "args" emacs-sort))))
+      ;; The main band's own slices sit in the main process; the rest do not.
+      (dolist (event events)
+        (when (equal "X" (gethash "ph" event))
+          (should (equal (if (equal 12 (gethash "tid" event)) main-pid emacs-pid)
+                         (gethash "pid" event))))))))
+
+(ert-deftest tuned-perf-trace-jit-lock-is-main-thread-work ()
+  "Fontification outside a frame is main-band work, not idle time."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (tuned-perf--jit-lock-around
+     (lambda (_start)
+       (let ((end (+ (float-time) 0.02)))
+         (while (< (float-time) end))))
+     (point-min))
+    (let* ((file (tuned-perf-trace-stop))
+           (trace (xlpt--read file))
+           (main (xlpt--find trace "ph" "X" "tid" 12 "name" "jit-lock")))
+      (should main)
+      (should (>= (gethash "dur" main) 15000)))))
+
+(ert-deftest tuned-perf-trace-minibuffer-wait-is-idle-not-a-command ()
+  "Time spent waiting in a minibuffer is idle, not the command that opened it."
+  (xlpt--with-recording directory
+    (tuned-perf-trace-start)
+    (let ((this-command 'xlpt--outer))
+      (run-hooks 'pre-command-hook)
+      (run-hooks 'minibuffer-setup-hook)
+      (accept-process-output nil 0.05)
+      (let ((this-command 'exit-minibuffer))
+        (run-hooks 'pre-command-hook)
+        (run-hooks 'minibuffer-exit-hook))
+      (run-hooks 'post-command-hook))
+    (let* ((file (tuned-perf-trace-stop))
+           (trace (xlpt--read file))
+           (metadata (gethash "metadata" trace)))
+      ;; The 50 ms wait is idle; no slice may cover it.
+      (should (< (gethash "main-longest-block-ms" metadata) 30))
+      (should (>= (gethash "main-idle-ms" metadata) 40))
+      (let ((exit (xlpt--find trace "ph" "X" "tid" 12 "name" "exit-minibuffer")))
+        (when exit (should (< (gethash "dur" exit) 30000))))
+      (should (xlpt--find trace "ph" "X" "tid" 12 "name" "xlpt--outer")))))
+
 (ert-deftest tuned-perf-trace-output-is-a-valid-trace ()
   "The file parses, has named tracks, and every event has ph, ts and pid."
   (xlpt--with-recording directory
@@ -1032,6 +1108,8 @@ used to make one anonymous command cover whole seconds of idle time."
                        (13 . "keys")))
         (let ((metadata (seq-find (lambda (event)
                                     (and (equal "M" (gethash "ph" event))
+                                         (equal "thread_name"
+                                                (gethash "name" event))
                                          (equal (car track)
                                                 (gethash "tid" event))))
                                   events)))

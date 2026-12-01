@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **Home screen digit keys are named commands.** Keys 1 to 9 on the home screen
+  ran anonymous lambdas, so a perf trace showed "(anonymous command)" for opening
+  a recent file. They are now `tuned-home-open-recent-1` to `-9`.
+- **Perf trace: minibuffer waits are idle, not `exit-minibuffer`.** A command
+  that leaves the minibuffer exits through a throw, so its post-command hook
+  never ran; its slice stayed open until the next command, and all the idle
+  time in between was drawn as that command. The command that opened the
+  minibuffer had the same problem while the minibuffer waited for input. The
+  band now ends both at the minibuffer boundary and reopens the outer command
+  when the minibuffer exits. Open commands are kept on a stack, so a nested
+  command no longer overwrites its outer one.
+- **Perf trace: fontification counts as main-thread work.** A `jit-lock` run
+  outside a redisplay frame was recorded on the redisplay track only, so the
+  main band showed idle time while Lisp was running (1.5 ms in one trace). It
+  now also appears on the main band, and idle time there is only the time no
+  Lisp ran.
 - **The perf trace main band is pinned at the top.** `tuned-perf-trace` writes
   the `main` band (track 12) as its own Chrome process, "Main thread", with a
   process sort index of -1, so Perfetto shows it above the "Emacs" process that

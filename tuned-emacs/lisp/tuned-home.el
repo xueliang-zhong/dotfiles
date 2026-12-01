@@ -145,11 +145,26 @@ link and \\[revert-buffer] redraws."
   (setq-local revert-buffer-function (lambda (&rest _) (tuned-home--draw)))
   (setq tab-width 22))
 
-(defun tuned-home--open-nth (n)
-  "Return a command that opens the Nth listed recent file."
-  (lambda () (interactive)
-    (when-let* ((file (nth n tuned-home--files)))
-      (find-file file))))
+;; One named command per digit, not a lambda: a perf trace names the command
+;; that a key ran, and "(anonymous command)" says nothing about which key.
+(defmacro tuned-home--define-open-recent (digit)
+  "Define `tuned-home-open-recent-DIGIT', which opens that listed recent file."
+  (let ((name (intern (format "tuned-home-open-recent-%d" digit))))
+    `(defun ,name ()
+       ,(format "Open the recent file that key %d lists." digit)
+       (interactive)
+       (when-let* ((file (nth ,(1- digit) tuned-home--files)))
+         (find-file file)))))
+
+(tuned-home--define-open-recent 1)
+(tuned-home--define-open-recent 2)
+(tuned-home--define-open-recent 3)
+(tuned-home--define-open-recent 4)
+(tuned-home--define-open-recent 5)
+(tuned-home--define-open-recent 6)
+(tuned-home--define-open-recent 7)
+(tuned-home--define-open-recent 8)
+(tuned-home--define-open-recent 9)
 
 (defun tuned-home--bind-actions ()
   "Bind the action keys, in Emacs and in Evil's normal and motion states."
@@ -165,7 +180,7 @@ link and \\[revert-buffer] redraws."
   "Bind 1 to 9 in this buffer, in Emacs and in Evil's normal and motion states."
   (dotimes (n 9)
     (let ((key (number-to-string (1+ n)))
-          (command (tuned-home--open-nth n)))
+          (command (intern (format "tuned-home-open-recent-%d" (1+ n)))))
       (local-set-key (kbd key) command)
       (when (fboundp 'evil-local-set-key)
         (dolist (state '(normal motion))

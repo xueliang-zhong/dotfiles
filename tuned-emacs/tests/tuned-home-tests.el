@@ -178,4 +178,12 @@
             (call-interactively (local-key-binding (kbd key)))))
         (should (equal (nreverse calls) '(jobs doctor eln-opt traces)))))))
 
+(ert-deftest tuned-home-digit-keys-run-named-commands ()
+  "Each digit opens a named command, so a trace shows which recent file."
+  (dotimes (n 9)
+    (let ((command (intern (format "tuned-home-open-recent-%d" (1+ n)))))
+      (should (commandp command))
+      (should (equal (symbol-name command)
+                     (format "tuned-home-open-recent-%d" (1+ n)))))))
+
 ;;; tuned-home-tests.el ends here

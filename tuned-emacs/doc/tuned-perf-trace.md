@@ -8,7 +8,7 @@ Record what Emacs does at the Lisp level over a period of time: commands, timers
 
 A trace can contain command, buffer and file names, so the writer creates it with mode 0600.
 
-**Read the `main` track first.** Emacs Lisp is single-threaded, so one track can say what held the main thread at every instant: a command, a timer, a process callback, a redisplay frame, a collection, or idle while Emacs waited for input. That is the equivalent of the CPU rows in a systrace and the answer to "what did the user actually feel". Every other track explains a slice of it.
+**Read the `main` band first.** It is pinned at the top of the timeline as its own process group, "Main thread", above the "Emacs" group that holds every other track. Emacs Lisp is single-threaded, so one track can say what held the main thread at every instant: a command, a timer, a process callback, a redisplay frame, a collection, or idle while Emacs waited for input. That is the equivalent of the CPU rows in a systrace and the answer to "what did the user actually feel". Every other track explains a slice of it.
 
 **Motivation.** During a slow Chinese input-method session, guessing and batch measurements found that every commit ran an `ispell-completion-at-point` for about 230 ms. A timeline shows that directly.
 
@@ -109,7 +109,7 @@ Chrome JSON trace format (Trace Event Format), which Perfetto UI reads natively.
 | 9 | completion | `completion-at-point`, vertico and tuned-completion |
 | 10 | files | `find-file`, `save-buffer` and the save hooks |
 | 11 | input | pyim, the Chinese input method |
-| 12 | main | One slice at a time: what holds the main thread. Idle draws nothing (see "The main band") |
+| 12 | main | One slice at a time: what holds the main thread. Idle draws nothing (see "The main band"). Its own process group, "Main thread", sorted first (`process_sort_index` -1) |
 | 13 | keys | One instant per key sequence that starts a command |
 
 Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows on their own async tracks. Counters use `C` events, one counter track each.
@@ -151,6 +151,10 @@ Asynchronous tuned-async tasks use async events (`b`/`e`), which Perfetto shows 
 For each source: the mechanism, the events it produces, the arguments recorded, and what to watch for.
 
 ### The main band (`main`)
+
+A minibuffer is idle time for the command that opened it: the band ends that command when the minibuffer opens and reopens it when the minibuffer closes, so the minibuffer's own commands are the only work drawn while it is open. `exit-minibuffer` ends at the minibuffer boundary, not at a post-command hook it never reaches.
+
+The band is a process of its own, so Perfetto shows it as a group above the others. Its pid is the Emacs pid plus one; the other tracks are threads of the Emacs process.
 
 Emacs Lisp is single-threaded. At any instant the main thread runs exactly
 one thing, so one track can render it without overlaps:
