@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **The perf trace main band is pinned at the top.** `tuned-perf-trace` writes
+  the `main` band (track 12) as its own Chrome process, "Main thread", with a
+  process sort index of -1, so Perfetto shows it above the "Emacs" process that
+  holds every other track. Its slices and track name are unchanged.
+- **A home screen link opens a new window instead of replacing the screen.**
+  Recent files and the `[a]` to `[e]` quick links now split beside
+  `*Tuned Emacs*` and keep the home screen visible.  A window that already
+  shows the target buffer is reused, and an unrelated window is never taken.
+  The home screen is no longer in `tuned-windows-replaceable-roles`, which
+  is empty by default; add `home` there to restore the old behavior.
+
+- **The home screen has a `Doctor` link, and the doctor report is
+  highlighted.** `[e] Doctor` opens the health report, beside the recent
+  files and the other tool rows; like them it is bound in Evil's normal and
+  motion states. The `*tuned-doctor*` buffer now uses `tuned-doctor-mode`
+  instead of plain `special-mode`: the version heading, the `ok`, `warn` and
+  `FAIL` statuses, the check titles and the suggested commands each have a
+  face, so a failure is visible at a glance. `g` runs the checks again.
+
+- **Stale autoloads are a warning, not a failure.** An autoload file older
+  than a source file still defines every command it already lists, so the
+  install works; `tuned doctor` now warns and suggests `tuned sync`. A missing
+  autoload file is still a failure.
+
 - **Eln-opt is off where native compilation is unsupported (Windows).**
   `tuned-eln-opt-report` checks `native-comp-available-p` first. Where it is nil,
   the report says that the platform does not support native compilation, and

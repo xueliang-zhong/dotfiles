@@ -75,9 +75,11 @@ killed as before."
       nil)))
 
 (ert-deftest tuned-windows-default-respects-four-roles ()
-  "Only Git status, Dired, tagbar and eshell keep their windows by default."
+  "Only Git status, Dired, tagbar and eshell keep their windows by default.
+No role replaces its selected window: the home screen keeps its own."
   (should (equal '(git-status dired tagbar eshell)
-                 tuned-windows-respected-roles)))
+                 tuned-windows-respected-roles))
+  (should-not tuned-windows-replaceable-roles))
 
 (ert-deftest tuned-windows-respects-a-custom-role ()
   "A role added to `tuned-windows-respected-roles' keeps its window."
@@ -120,8 +122,8 @@ killed as before."
                 (should (= (length (window-list)) 2)))))
         (tuned-windows-test--kill (list first second third))))))
 
-(ert-deftest tuned-windows-replaces-the-home-screen ()
-  "A buffer opened from the home screen reuses its window, without a split."
+(ert-deftest tuned-windows-home-splits-a-new-window ()
+  "A buffer opened from the home screen leaves home in its own window."
   (save-window-excursion
     (delete-other-windows)
     (let ((home (tuned-windows-test--buffer "*Tuned Emacs*" #'special-mode))
@@ -129,11 +131,54 @@ killed as before."
       (unwind-protect
           (progn
             (set-window-buffer (selected-window) home)
-            (let ((target (tuned-windows-display-buffer jobs)))
-              (should (eq target (selected-window)))
-              (should (eq (window-buffer (selected-window)) jobs))
-              (should (= (length (window-list)) 1))))
+            (let ((home-window (selected-window))
+                  (target (tuned-windows-display-buffer jobs t)))
+              (should-not (eq target home-window))
+              (should (eq (window-buffer home-window) home))
+              (should (eq (window-buffer target) jobs))
+              (should (= (length (window-list)) 2))))
         (tuned-windows-test--kill (list home jobs))))))
+
+(ert-deftest tuned-windows-home-reuses-its-own-window ()
+  "A home link reuses a window already showing the same buffer."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((home (tuned-windows-test--buffer "*Tuned Emacs*" #'special-mode))
+          (jobs (tuned-windows-test--buffer "*Tuned Jobs*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) home)
+            (let* ((home-window (selected-window))
+                   (jobs-window (split-window home-window nil 'right)))
+              (set-window-buffer jobs-window jobs)
+              (select-window home-window)
+              (should (eq (tuned-windows-display-buffer jobs t) jobs-window))
+              (should (eq (window-buffer home-window) home))
+              (should (eq (window-buffer jobs-window) jobs))
+              (should (= (length (window-list)) 2))))
+        (tuned-windows-test--kill (list home jobs))))))
+
+(ert-deftest tuned-windows-home-does-not-take-an-unrelated-window ()
+  "A home link splits instead of reusing an open help or source window."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((home (tuned-windows-test--buffer "*Tuned Emacs*" #'special-mode))
+          (help (tuned-windows-test--buffer "*Help*" #'help-mode))
+          (jobs (tuned-windows-test--buffer "*Tuned Jobs*")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) home)
+            (let* ((home-window (selected-window))
+                   (help-window (split-window home-window nil 'right)))
+              (set-window-buffer help-window help)
+              (select-window home-window)
+              (let ((target (tuned-windows-display-buffer jobs t)))
+                (should-not (memq target (list home-window help-window)))
+                (should (eq (window-buffer home-window) home))
+                (should (eq (window-buffer help-window) help))
+                (should (eq (window-buffer target) jobs))
+                (should (= (length (window-list)) 3)))))
+        (tuned-windows-test--kill (list home help jobs))))))
 
 (ert-deftest tuned-windows-home-keeps-a-same-window-request ()
   "Returning to the home screen replaces the current view.
@@ -154,6 +199,26 @@ killed as before."
                 (should (eq (window-buffer (selected-window)) home))
                 (should (eq (window-buffer other) second)))))
         (tuned-windows-test--kill (list first second home))))))
+
+(ert-deftest tuned-windows-home-ignores-a-same-window-request ()
+  "A file opened from home splits even when the command asks for this window.
+`find-file' on a recent file sends a same-window request; the home screen
+keeps its window anyway."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((home (tuned-windows-test--buffer "*Tuned Emacs*" #'special-mode))
+          (file (tuned-windows-test--source "tuned-windows-test-recent.el")))
+      (unwind-protect
+          (progn
+            (set-window-buffer (selected-window) home)
+            (let ((home-window (selected-window))
+                  (target (tuned-windows-display-buffer-action
+                           file '((inhibit-same-window)))))
+              (should-not (eq target home-window))
+              (should (eq (window-buffer home-window) home))
+              (should (eq (window-buffer target) file))
+              (should (= (length (window-list)) 2))))
+        (tuned-windows-test--kill (list home file))))))
 
 (ert-deftest tuned-windows-special-buffers-keep-their-windows ()
   "Git status, eshell and dired never take each other's window."

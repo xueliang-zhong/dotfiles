@@ -16,6 +16,7 @@
 (autoload 'tuned-jobs "tuned-jobs")
 (autoload 'tuned-perf-trace-open-directory "tuned-perf-trace")
 (autoload 'tuned-eln-opt-report "tuned-eln-opt")
+(autoload 'tuned-doctor "tuned-doctor")
 
 ;; ============================================================
 ;; Options
@@ -64,7 +65,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
      (lambda (file i)
        (fancy-splash-insert
         :face 'default (if (< i 9) (format "[%d]  " (1+ i)) "     ")
-        :link (list file (lambda (_button) (find-file file)))
+        :link (list file (lambda (_button) (find-file-other-window file)))
         "\n"))
      tuned-home--files)))
 
@@ -89,7 +90,9 @@ the home screen never has to redraw when a task starts or ends."
     ("c" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
      "Open the trace folder; drag a trace file into ui.perfetto.dev")
     ("d" "Tuned Emacs" "Open Project Folder" tuned-home--open-tuned-emacs
-     "Open the tuned-emacs source folder in Dired"))
+     "Open the tuned-emacs source folder in Dired")
+    ("e" "Doctor" "Tuned Doctor Health Report" tuned-doctor
+     "Show what is wrong: version, load failures, packages and startup"))
   "Quick links at the bottom of the home screen.
 Each entry is (KEY GROUP LABEL COMMAND HELP).  KEY opens COMMAND, the way
 the digit keys open the listed recent files.")

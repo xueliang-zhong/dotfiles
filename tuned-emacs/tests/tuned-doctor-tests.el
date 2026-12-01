@@ -63,6 +63,21 @@
         (should (eq (plist-get result :status) 'fail))
         (should (string-match-p "missing" (plist-get result :detail)))))))
 
+(ert-deftest tuned-doctor-stale-autoloads-is-a-warning ()
+  "Autoloads older than a source still work: warn, do not fail."
+  (tuned-doctor-test--with-repo dir
+    (let ((autoloads (expand-file-name "lisp/tuned-autoloads.el" tuned-emacs))
+          (source (expand-file-name "lisp/tuned-async.el" tuned-emacs)))
+      (with-temp-file autoloads (insert ";; generated\n"))
+      (with-temp-file source (insert ";; source\n"))
+      (set-file-times autoloads (time-subtract (current-time) 10))
+      (set-file-times source (current-time))
+      (let ((tuned-dotfiles dir))
+        (let ((result (tuned-doctor--check-autoloads)))
+          (should (eq (plist-get result :status) 'warn))
+          (should (string-match-p "older than tuned-async\\.el"
+                                  (plist-get result :detail))))))))
+
 (ert-deftest tuned-doctor-reports-the-user-folder-source ()
   "The doctor names the resolved folder and where it came from."
   (let ((tuned-user-dir (make-temp-file "tuned-doctor-user-" t)))
@@ -280,6 +295,50 @@
     (let ((report (tuned-doctor-report)))
       (should (string-prefix-p "tuned-emacs 1.2.3\n\n" report))
       (should (string-match-p "ok    version: 1.2.3" report)))))
+
+(ert-deftest tuned-doctor-buffer-highlights-each-status ()
+  "The `*tuned-doctor*' buffer uses its mode and colors statuses and fixes."
+  (cl-letf (((symbol-function 'tuned-doctor--run)
+             (lambda ()
+               (list (tuned-doctor--result 'ok "version" "1.0")
+                     (tuned-doctor--result 'warn "keyring" "none" "run tuned sync")
+                     (tuned-doctor--result 'fail "programs" "missing git"
+                                           "install git"))))
+            ((symbol-function 'tuned-doctor--version-string)
+             (lambda () "1.0")))
+    (unwind-protect
+        (with-current-buffer (tuned-doctor)
+          (should (derived-mode-p 'tuned-doctor-mode))
+          (should buffer-read-only)
+          (font-lock-ensure)
+          (let ((check (lambda (text face)
+                         (goto-char (point-min))
+                         (should (search-forward text))
+                         (should (eq (get-text-property (match-beginning 0) 'face)
+                                     face)))))
+            (funcall check "ok" 'tuned-doctor-ok)
+            (funcall check "warn" 'tuned-doctor-warn)
+            (funcall check "FAIL" 'tuned-doctor-fail)
+            (funcall check "tuned-emacs 1.0" 'tuned-doctor-version)
+            (funcall check "run tuned sync" 'tuned-doctor-fix)))
+      (when (get-buffer "*tuned-doctor*")
+        (kill-buffer "*tuned-doctor*")))))
+
+(ert-deftest tuned-doctor-revert-runs-the-checks-again ()
+  "`g' (revert) replaces the report with a fresh one."
+  (let ((version "1.0"))
+    (cl-letf (((symbol-function 'tuned-doctor--run)
+               (lambda ()
+                 (list (tuned-doctor--result 'ok "version" version))))
+              ((symbol-function 'tuned-doctor--version-string)
+               (lambda () version)))
+      (unwind-protect
+          (with-current-buffer (tuned-doctor)
+            (setq version "2.0")
+            (revert-buffer)
+            (should (string-match-p "version: 2\\.0" (buffer-string))))
+        (when (get-buffer "*tuned-doctor*")
+          (kill-buffer "*tuned-doctor*"))))))
 
 (ert-deftest tuned-doctor-batch-exits-by-the-worst-check ()
   "Batch exits 1 for a failure and 0 when every check is ok."

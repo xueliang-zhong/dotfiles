@@ -27,6 +27,47 @@
   :type '(repeat string)
   :group 'tuned-doctor)
 
+(defface tuned-doctor-ok
+  '((t (:inherit success :weight bold)))
+  "Face for the `ok' status of a doctor row."
+  :group 'tuned-doctor)
+
+(defface tuned-doctor-warn
+  '((t (:inherit warning :weight bold)))
+  "Face for the `warn' status of a doctor row."
+  :group 'tuned-doctor)
+
+(defface tuned-doctor-fail
+  '((t (:inherit error :weight bold)))
+  "Face for the `FAIL' status of a doctor row."
+  :group 'tuned-doctor)
+
+(defface tuned-doctor-title
+  '((t (:inherit font-lock-variable-name-face :weight bold)))
+  "Face for the title of a doctor row."
+  :group 'tuned-doctor)
+
+(defface tuned-doctor-fix
+  '((t (:inherit font-lock-comment-face :slant italic)))
+  "Face for the command a doctor row suggests."
+  :group 'tuned-doctor)
+
+(defface tuned-doctor-version
+  '((t (:inherit font-lock-comment-face :weight bold :height 1.15)))
+  "Face for the version heading of the doctor report."
+  :group 'tuned-doctor)
+
+(defconst tuned-doctor-font-lock-keywords
+  '(("^tuned-emacs .*$" 0 'tuned-doctor-version)
+    ("^\\(ok\\)\\_>" 1 'tuned-doctor-ok)
+    ("^\\(warn\\)\\_>" 1 'tuned-doctor-warn)
+    ("^\\(FAIL\\)\\_>" 1 'tuned-doctor-fail)
+    ("^\\(?:ok\\|warn\\|FAIL\\)[ \t]+\\([^:\n]+\\)" 1 'tuned-doctor-title)
+    ("[ \t][ \t]-> .*$" 0 'tuned-doctor-fix))
+  "Font-lock keywords for `tuned-doctor-mode'.
+The report is a list of rows, not a programming language, so only these
+patterns are fontified.")
+
 (defun tuned-doctor--result (status title &optional detail fix)
   "Build one doctor result with STATUS, TITLE, DETAIL and FIX."
   (list :status status :title title :detail detail :fix fix))
@@ -197,8 +238,10 @@
              (newer (seq-find (lambda (src) (file-newer-than-file-p src autoloads))
                               sources)))
         (if newer
+            ;; A stale autoload file still works for the commands it
+            ;; already lists; only the missing file breaks an install.
             (tuned-doctor--result
-             'fail "autoloads"
+             'warn "autoloads"
              (format "older than %s" (file-name-nondirectory newer))
              "run tuned sync")
           (tuned-doctor--result 'ok "autoloads" "current")))))))
@@ -342,6 +385,23 @@ still run."
           (tuned-doctor--render (tuned-doctor--run))
           "\n"))
 
+(defun tuned-doctor--revert (&rest _)
+  "Run the checks again and redraw the current report buffer."
+  (let ((inhibit-read-only t))
+    (erase-buffer)
+    (insert (tuned-doctor-report))
+    (goto-char (point-min)))
+  (font-lock-ensure))
+
+(define-derived-mode tuned-doctor-mode special-mode "Doctor"
+  "Major mode for the `*tuned-doctor*' health report.
+\\<tuned-doctor-mode-map>Each row is highlighted by status: `ok', `warn' or
+`FAIL', and the suggested command is shown in italic.
+\\[revert-buffer] runs the checks again; \\[quit-window] buries the buffer."
+  (setq-local font-lock-defaults '(tuned-doctor-font-lock-keywords t))
+  (setq-local revert-buffer-function #'tuned-doctor--revert)
+  (font-lock-mode 1))
+
 ;;;###autoload
 (defun tuned-doctor ()
   "Show a health report for this tuned-emacs installation."
@@ -350,9 +410,10 @@ still run."
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
         (erase-buffer)
-        (insert (tuned-doctor-report))
-        (goto-char (point-min))
-        (special-mode)))
+        (insert (tuned-doctor-report)))
+      (tuned-doctor-mode)
+      (goto-char (point-min))
+      (font-lock-ensure))
     (pop-to-buffer buffer)))
 
 (defun tuned-doctor-batch ()

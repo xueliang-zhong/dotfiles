@@ -36,8 +36,8 @@
 ;; each other's windows, but a buffer of the same role may reuse its own
 ;; window (a status for another repository, a second Dired listing).  Every
 ;; other window -- source files, help, lookup, the task list, the monitors,
-;; the Dired preview, the commit view, the home screen -- can be reused by
-;; anyone.
+;; the Dired preview, the commit view -- can be reused by anyone.  The
+;; selected home screen is left alone: a buffer opened from it splits.
 ;;
 ;; A source buffer keeps a same-window request from `switch-to-buffer', so
 ;; `C-x b' and `find-file' still replace the selected window when
@@ -45,10 +45,11 @@
 ;; too: `SPC b h' replaces the current view.  Any other special buffer
 ;; ignores it: eshell must not land in the selected Git status.
 ;;
-;; The home screen is a launch pad: a buffer opened from it replaces its
-;; window instead of splitting the frame, even though that window is the
-;; selected one.  `tuned-windows-replaceable-roles' names the roles allowed
-;; to lose the selected window that way; it defaults to `(home)'.
+;; The home screen is a launch pad, but it keeps its own window: a buffer
+;; opened from it gets a new window beside it unless a window already
+;; shows that buffer, in which case that window is reused.  It never takes
+;; an unrelated window.  `tuned-windows-replaceable-roles' names the roles
+;; whose selected window may be replaced; it is empty by default.
 ;;
 ;; `tuned-windows-mode' installs one `display-buffer-alist' entry for the
 ;; roles above, so every `display-buffer' call, including the one inside
@@ -96,13 +97,17 @@ major mode symbol.  Add a role here to protect its window too."
   :type '(repeat symbol)
   :group 'tuned-windows)
 
-(defcustom tuned-windows-replaceable-roles '(home)
+(defcustom tuned-windows-replaceable-roles nil
   "Window roles whose selected window may be replaced.
 The selected window is normally left alone: it shows what the user is
-looking at, or a special view that asked for its own window.  A window
-showing one of these roles is a launch pad -- the home screen -- so a
-buffer opened from it replaces it instead of splitting the frame.
-A role in `tuned-windows-respected-roles' is never replaced this way."
+looking at, or a special view that asked for its own window.  A role
+listed here is a launch pad, so a buffer opened from it replaces it
+instead of splitting the frame.  A role in
+`tuned-windows-respected-roles' is never replaced this way.
+
+The home screen is not listed: a buffer opened from `*Tuned Emacs*'
+gets a new window, unless a window already shows that buffer.  Add
+`home' here to restore the old replace-the-home-window behavior."
   :type '(repeat symbol)
   :group 'tuned-windows)
 
@@ -226,6 +231,13 @@ WINDOW defaults to the selected window."
     (when (window-live-p window)
       (tuned-windows-buffer-role (window-buffer window)))))
 
+(defun tuned-windows--home-splits-p ()
+  "Non-nil when a buffer opened from the selected home screen splits.
+The home screen keeps its window unless the user adds `home' to
+`tuned-windows-replaceable-roles'."
+  (and (eq (tuned-windows-window-role (selected-window)) 'home)
+       (not (memq 'home tuned-windows-replaceable-roles))))
+
 (defun tuned-windows-source-window-p (&optional window)
   "Non-nil when WINDOW is a reusable source-code window.
 The window is live, not a side window, not dedicated, and shows a
@@ -294,12 +306,17 @@ same role, or any window whose role is not in
 `tuned-windows-respected-roles'.  With ROLES, only a window whose role
 is in ROLES qualifies.  Side windows and dedicated windows are
 skipped, as is the selected window unless it shows a role in
-`tuned-windows-replaceable-roles'."
+`tuned-windows-replaceable-roles'.
+
+When the selected window is the home screen, only a window already
+showing BUFFER is reused: a home link opens a new window instead of
+taking an unrelated one."
   (let ((role (tuned-windows-buffer-role buffer)))
     (or (tuned-windows--window-showing buffer)
-        (tuned-windows--most-recent-window
-         (lambda (window)
-           (tuned-windows--reusable-p window role roles))))))
+        (unless (tuned-windows--home-splits-p)
+          (tuned-windows--most-recent-window
+           (lambda (window)
+             (tuned-windows--reusable-p window role roles)))))))
 
 (defun tuned-windows--split-parent ()
   "Return the window to split for a new window.
@@ -483,10 +500,13 @@ same role; every other window may be reused by any buffer.
 
 A source or home buffer keeps a same-window request: switching to a
 file with `switch-to-buffer', or returning to the home screen with
-`SPC b h', still uses the selected window.  Any other special buffer
-never keeps it, because that would put it in another buffer's window."
+`SPC b h', still uses the selected window.  A buffer opened from the
+home screen is the exception: it splits instead, even when the command
+asked for the selected window.  Any other special buffer never keeps
+it, because that would put it in another buffer's window."
   (let* ((role (tuned-windows-buffer-role buffer))
-         (same-window (and (memq role '(source home))
+         (same-window (and (not (tuned-windows--home-splits-p))
+                           (memq role '(source home))
                            (tuned-windows--same-window-requested-p alist)
                            (not (window-minibuffer-p))
                            (not (window-dedicated-p))))
@@ -505,10 +525,9 @@ While the mode is on, `display-buffer' follows `tuned-windows':
 the roles in `tuned-windows-respected-roles' never take each other's
 window, and a buffer of the same role may reuse its own window.  Every
 other window, source files included, is reusable, except the only
-window showing a source buffer: a special view splits beside it.  The
-home screen is the exception on the other side: a buffer opened from it
-replaces its window instead of splitting.  A new window is split off
-the source area."
+window showing a source buffer: a special view splits beside it.  A
+buffer opened from the home screen splits too, unless a window already
+shows that buffer.  A new window is split off the source area."
   :global t
   :group 'tuned-windows
   (if tuned-windows-mode

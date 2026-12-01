@@ -63,10 +63,10 @@ Measured on a MacBook Air M1:
 - **One window policy (`tuned-windows`).** Git status, Dired, the tagbar and
   eshell never take each other's windows; every other window, source files
   included, can be reused. `tuned-windows-respected-roles` is the list of
-  windows to keep; the home screen is the opposite, and a link opened from
-  it replaces the home window instead of splitting. The policy is a global
-  minor mode over `display-buffer-alist`, and modules can call it directly.
-  See [doc/tuned-windows.md](doc/tuned-windows.md).
+  windows to keep; the home screen keeps its own window, and a link opened
+  from it splits a new window unless the target is already visible. The
+  policy is a global minor mode over `display-buffer-alist`, and modules can
+  call it directly. See [doc/tuned-windows.md](doc/tuned-windows.md).
 - **Task coordination (`tuned-jobs`).** One registry and policy for
   asynchronous work: `view`, `operation`, `maintenance` and `speculative`
   tasks; silent success, one failure message and a lasting record; `SPC a j`
@@ -369,9 +369,9 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-spinner-tests.el`, `tests/tuned-consult-spinner-tests.el` | Loader frames and mode-line slot, Consult indicator |
 | `tests/tuned-git-status-tests.el`, `tests/tuned-git-commands-tests.el` | Git status, auto refresh, the write queue, GBlame |
 | `tests/tuned-org-babel-async-tests.el` | `:async yes` Org blocks |
-| `tests/tuned-home-tests.el` | Home screen branding, greeting, recent files and digit keys, redraw, the jobs link |
+| `tests/tuned-home-tests.el` | Home screen branding, greeting, recent files and digit keys, redraw, the tool links (jobs, eln-opt, traces, project, doctor) |
 | `tests/tuned-dired-tests.el` | Asynchronous Dired listings and previews |
-| `tests/tuned-windows-tests.el` | Window roles, source-window reuse and special-window isolation |
+| `tests/tuned-windows-tests.el` | Window roles, source-window reuse, special-window isolation, and home links splitting or reusing their own window |
 | `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, logs and child pool |
 | `tests/tuned-tagbar-tests.el` | Tagbar sections, jumping, folding, refresh and the Embark target |
 | `tests/tuned-languages-tests.el` | Tree-sitter mappings for installed grammars only, the background installer, imenu and the no-IDE promise |
@@ -387,7 +387,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-completion-tests.el` | Completion scanning, preview, menu keys and auto-preview |
 | `tests/tuned-eln-opt-tests.el` | Source trust, opt-out cookies, verdicts, retry policy, report rendering and corrupt state |
 | `tests/tuned-compile-tests.el` | Every module byte-compiles without warnings |
-| `tests/tuned-doctor-tests.el` | Doctor formatting, every check, guarded failures, stale byte code, autoloads, isolated load failures and `packages.lock` |
+| `tests/tuned-doctor-tests.el` | Doctor formatting and highlighting, every check, guarded failures, stale byte code and autoloads, isolated load failures and `packages.lock` |
 | `tests/tuned-upgrade-tests.el` | The in-Emacs updater: child command, pinned environment, bash discovery, monitor buffer and endings |
 
 Each `tests/tuned-*-tests.el` suite runs on its own, without loading the

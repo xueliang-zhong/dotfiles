@@ -143,6 +143,22 @@
           (button-activate button))
         (should (equal opened (expand-file-name "tuned-emacs" tuned-dotfiles)))))))
 
+(ert-deftest tuned-home-links-to-the-doctor ()
+  "The `Doctor Health Report' link runs the health checks."
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (should (string-match-p "\\[e\\] Doctor          Tuned Doctor Health Report\\([ \t]*\\)$"
+                              (buffer-string)))
+      (goto-char (point-min))
+      (search-forward "Tuned Doctor Health Report")
+      (let ((button (button-at (match-beginning 0)))
+            called)
+        (should button)
+        (cl-letf (((symbol-function 'tuned-doctor)
+                   (lambda (&rest _) (interactive) (setq called t))))
+          (button-activate button))
+        (should called)))))
+
 (ert-deftest tuned-home-binds-letter-keys-to-the-links ()
   "The bracketed letters run the links, as the digits open recent files."
   (tuned-home-test--with-recent nil
@@ -155,9 +171,11 @@
                   ((symbol-function 'tuned-perf-trace-open-directory)
                    (lambda (&rest _) (interactive) (push 'traces calls)))
                   ((symbol-function 'tuned-home--open-tuned-emacs)
-                   (lambda (&rest _) (interactive) (push 'project calls))))
-          (dolist (key '("a" "b" "c" "d"))
+                   (lambda (&rest _) (interactive) (push 'project calls)))
+                  ((symbol-function 'tuned-doctor)
+                   (lambda (&rest _) (interactive) (push 'doctor calls))))
+          (dolist (key '("a" "b" "c" "d" "e"))
             (call-interactively (local-key-binding (kbd key)))))
-        (should (equal (nreverse calls) '(jobs eln-opt traces project)))))))
+        (should (equal (nreverse calls) '(jobs eln-opt traces project doctor)))))))
 
 ;;; tuned-home-tests.el ends here
