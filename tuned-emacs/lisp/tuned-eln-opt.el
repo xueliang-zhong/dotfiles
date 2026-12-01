@@ -927,7 +927,9 @@ A current .eln that this session has not loaded needs a restart, not another
 compile, so its row says so instead of naming `tuned-eln-opt-compile-file'."
   (if (equal status "eln ready")
       "reboot to switch to eln"
-    (format "(tuned-eln-opt-compile-file \"%s\")" (abbreviate-file-name src))))
+    ;; `%S' quotes the path for Lisp, so a backslash or a quote in a
+    ;; Windows path still reads back as the same file name.
+    (format "(tuned-eln-opt-compile-file %S)" (abbreviate-file-name src))))
 
 (defun tuned-eln-opt--report-text ()
   "The report as a string.  Runs in the child; nothing is compiled."

@@ -270,8 +270,15 @@ from the task list leaves the same note as one stopped at point."
          (t nil))))
 
 (defun tuned-org-babel--command (lang body)
-  "Return the command line that runs BODY as shell language LANG."
-  (list (if (member lang '("shell" "sh")) "sh" lang) "-c" body))
+  "Return the command line that runs BODY as shell language LANG.
+On Windows `sh' and `bash' use Git's bash (`tuned-async-windows-bash'),
+so the block sees the same shell as the rest of this config."
+  (let ((program (if (member lang '("shell" "sh")) "sh" lang)))
+    (list (or (and (tuned-async-windows-p)
+                   (member program '("sh" "bash"))
+                   (tuned-async-windows-bash))
+              program)
+          "-c" body)))
 
 (defun tuned-org-babel--start (info params)
   "Run the source block described by INFO with PARAMS in the background."

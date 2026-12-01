@@ -52,18 +52,9 @@
   "Return a bash that can run `bin/tuned'.
 On Windows a GUI-started Emacs usually has Git's `cmd' folder on PATH but
 not its `bin' or `usr/bin', so also look beside the git that is on PATH."
-  (let* ((git (executable-find "git"))
-         (bindir (and git (file-name-directory git)))
-         (root (and bindir
-                    (file-name-directory (directory-file-name bindir))))
-         (candidates
-          (delq nil
-                (list (executable-find "bash")
-                      (and root (expand-file-name "bin/bash.exe" root))
-                      (and root (expand-file-name "usr/bin/bash.exe" root))))))
-    (or (seq-find #'file-executable-p candidates)
-        (user-error
-         "bash not found; install Git Bash (Windows) or bash and put it on PATH"))))
+  (or (tuned-async-windows-bash)
+      (user-error
+       "bash not found; install Git Bash (Windows) or bash and put it on PATH")))
 
 (defun tuned-upgrade--extra-path (bash)
   "Return directories that hold the Unix tools `bin/tuned' needs.

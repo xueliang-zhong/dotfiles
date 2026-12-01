@@ -308,6 +308,7 @@ Perfetto records asynchronous work by advising the entry point. The design moves
 | macOS | Scheduling wrappers such as `taskpolicy -b` belong to the command, not the core. |
 | Linux | No special handling. |
 | Windows | Forms go on standard input, not the command line, which avoids quoting and length limits. Requests and results are ASCII-only, so code pages do not matter. `:coding` defaults to `utf-8-unix`. Without native compilation, native-compile signals an error and starts no process. |
+| Windows, commands | Windows starts only Windows programs. When a bare command name resolves to a `#!` script (for example an npm shim without an extension), `tuned-async-start` runs it through Git's bash (`tuned-async-windows-bash`); if no bash exists it signals a `user-error` that says what to install. A `.cmd` or `.bat` file is not run through `cmd` and fails to start. A failed start signals `Cannot start PROGRAM: ...`, naming the program and, on Windows, where `executable-find` found it. |
 
 ## Safety
 

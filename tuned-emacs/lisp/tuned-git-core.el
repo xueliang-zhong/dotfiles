@@ -148,9 +148,10 @@ runs synchronously and is only for the small config lookups the push
 menu needs; the status, diff and log reads, and every write, stay
 asynchronous."
   (with-temp-buffer
-    (let ((default-directory root)
-          (code (apply #'call-process "git" nil t nil
-                       "--no-pager" "-c" "core.quotepath=false" args)))
+    ;; `let*': the call must see ROOT as its directory, not the caller's.
+    (let* ((default-directory root)
+           (code (apply #'call-process "git" nil t nil
+                        "--no-pager" "-c" "core.quotepath=false" args)))
       (when (zerop code)
         (let ((text (string-trim (buffer-string))))
           (unless (string-empty-p text) text))))))

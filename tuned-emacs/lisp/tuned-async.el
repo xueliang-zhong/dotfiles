@@ -257,6 +257,71 @@ run by the outer one in a loop, so the Lisp stack stays constant."
      (unless (process-get proc 'tuned-async-finished)
        (run-at-time tuned-async-reap-interval nil #'tuned-async--reap-task proc)))))
 
+;; Every Windows branch of this layer asks this predicate instead of testing
+;; `system-type' itself: a test that rebinds `system-type' would also switch
+;; Emacs's file-name code to the Windows one, which needs the real Windows build.
+(defun tuned-async-windows-p ()
+  "Return non-nil when Emacs runs on Windows."
+  (eq system-type 'windows-nt))
+
+(defun tuned-async-windows-bash ()
+  "Return the bash that runs shell commands on Windows, or nil.
+Git for Windows' bash comes first.  A bash found on PATH may be the WSL
+launcher in System32, which does not understand Windows paths."
+  (let* ((git (executable-find "git"))
+         (bindir (and git (file-name-directory git)))
+         (root (and bindir (file-name-directory (directory-file-name bindir))))
+         (candidates
+          (delq nil (list (and root (expand-file-name "bin/bash.exe" root))
+                          (and root (expand-file-name "usr/bin/bash.exe" root))
+                          (executable-find "bash")))))
+    (seq-find #'file-executable-p candidates)))
+
+(defun tuned-async--unix-script-p (file)
+  "Return non-nil when FILE is a regular file that starts with #!."
+  (and (file-regular-p file)
+       (with-temp-buffer
+         (insert-file-contents-literally file nil 0 2)
+         (equal (buffer-string) "#!"))))
+
+(defun tuned-async--windows-command (command)
+  "Return COMMAND, running a Unix script through bash on Windows.
+Windows starts only Windows executables.  A bare name such as `npm' can
+resolve to an extensionless shell script that sits beside its `.cmd' shim;
+starting that file gives \"Exec format error\".  Such a script runs under
+Git's bash instead.  Every other command, and every command off Windows,
+is returned unchanged."
+  (let* ((program (car command))
+         (path (and (tuned-async-windows-p)
+                    (stringp program)
+                    (if (file-name-absolute-p program)
+                        program
+                      (executable-find program))))
+         (script (and path (file-exists-p path)
+                      (tuned-async--unix-script-p path))))
+    (if (not script)
+        command
+      (let ((bash (or (tuned-async-windows-bash)
+                      (user-error
+                       "%s is a Unix script; install Git for Windows so bash can run it"
+                       path))))
+        (cons bash (cons path (cdr command)))))))
+
+(defun tuned-async--spawn-failure (command err)
+  "Return the error text for COMMAND, whose start failed with ERR."
+  (let* ((program (car command))
+         (found (and (tuned-async-windows-p) (stringp program)
+                     (executable-find program)))
+         (text (error-message-string err)))
+    (format "Cannot start %s%s: %s%s"
+            program
+            (if found (format " (found at %s)" found) "")
+            text
+            (if (and (tuned-async-windows-p)
+                     (string-match-p "Exec format error" text))
+                "; on Windows this means the file is not a Windows program"
+              ""))))
+
 (defun tuned-async-start (command &rest args)
   "Start COMMAND as a new task and return its process.
 ARGS is a plist:
@@ -281,21 +346,27 @@ command that reads it such as `git apply' can finish."
          ;; the binding of `process-environment' while it runs.
          (process-environment (or (plist-get args :environment)
                                   process-environment))
+         (command (tuned-async--windows-command command))
          proc)
-    (setq proc (make-process
-                :name name
-                :buffer nil
-                :command command
-                :connection-type 'pipe
-                ;; Emacs starts every subprocess as the leader of its own
-                ;; process group (`make-process' has no keyword for it), so
-                ;; the group `tuned-async-interrupt' signals never holds
-                ;; Emacs itself.  `tuned-async-child-leads-its-own-group'
-                ;; checks this.
-                :noquery t
-                :coding (or (plist-get args :coding) 'utf-8-unix)
-                :filter #'tuned-async--output-filter
-                :sentinel #'tuned-async--exit-sentinel))
+    (setq proc
+          (condition-case err
+              (make-process
+               :name name
+               :buffer nil
+               :command command
+               :connection-type 'pipe
+               ;; Emacs starts every subprocess as the leader of its own
+               ;; process group (`make-process' has no keyword for it), so
+               ;; the group `tuned-async-interrupt' signals never holds
+               ;; Emacs itself.  `tuned-async-child-leads-its-own-group'
+               ;; checks this.
+               :noquery t
+               :coding (or (plist-get args :coding) 'utf-8-unix)
+               :filter #'tuned-async--output-filter
+               :sentinel #'tuned-async--exit-sentinel)
+            ;; Name the program in the message: a bare "Exec format error"
+            ;; does not say which command failed.
+            (error (error "%s" (tuned-async--spawn-failure command err)))))
     (set-process-buffer
      proc
      (generate-new-buffer

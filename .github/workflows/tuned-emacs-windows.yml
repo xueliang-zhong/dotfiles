@@ -1,0 +1,54 @@
+name: tuned-emacs (Windows)
+
+# Runs the quick test tier of tuned-emacs on a real Windows host, with the GNU
+# Emacs build that doc/windows.md recommends.  The batch tests stay the same
+# as on macOS; the Windows-only branches are covered by
+# tests/tuned-async-windows-tests.el on every platform.
+
+on:
+  push:
+    paths:
+      - 'tuned-emacs/**'
+      - '.gitattributes'
+      - '.github/workflows/tuned-emacs-windows.yml'
+  pull_request:
+    paths:
+      - 'tuned-emacs/**'
+      - '.gitattributes'
+      - '.github/workflows/tuned-emacs-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quick-tier:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      EMACS_VERSION: '31.1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install GNU Emacs for Windows
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'emacs.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'emacs'
+          $url = "https://ftp.gnu.org/gnu/emacs/windows/emacs-31/emacs-$env:EMACS_VERSION.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dir
+          $exe = Get-ChildItem -Path $dir -Recurse -Filter emacs.exe | Select-Object -First 1
+          Add-Content -Path $env:GITHUB_PATH -Value $exe.DirectoryName
+
+      - name: Show the Emacs and Git Bash versions
+        run: |
+          emacs --version | head -n 1
+          bash --version | head -n 1
+          git --version
+
+      - name: Run the quick tier
+        run: bash tuned-emacs/bin/tuned test

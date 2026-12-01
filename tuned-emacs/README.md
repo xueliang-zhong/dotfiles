@@ -336,8 +336,8 @@ distribution, move Crafted to the new pin, sync, relock). The old
 Inside Emacs, `M-x tuned-upgrade` runs the same `upgrade` in a child process:
 its output and a spinner appear in `*tuned-upgrade*`, and the task is listed
 in `SPC a j`. Restart Emacs with `SPC q r` afterwards to load the new code and
-packages. On Windows it looks for the `bash` of the Git installation beside
-the `git` on PATH.
+packages. On Windows it uses the `bash` of the Git installation (see
+`tuned-async-windows-bash`), falling back to a `bash` on PATH.
 
 Environment variables: `EMACS`, `PROFILE`, `PROFILES`, `PROFILE_DIR`,
 `DOTFILES`, `TUNED_SKIP_DOTFILES=1` (skip `env.sh` in setup),

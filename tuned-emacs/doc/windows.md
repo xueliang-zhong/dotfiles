@@ -82,8 +82,44 @@ Keep `local.el`, `packages.el` and `config.el` there, not in the distribution.
 | Completion | `completion-at-point` (C-M-i) shows its candidates in the minibuffer. The C-n/C-p menu from `tuned-completion` is a posframe child frame on a graphical display (an overlay in a terminal), so it works the same on Windows. `cape-dabbrev` scans only the current buffer, and skips Chinese words and buffers over 200,000 characters. |
 | macOS only | The macism input-source switch (started asynchronously), `s-x` and the UK keyboard Option-3 fix are skipped on Windows. |
 | Search and fzf | `SPC *`, `SPC s p` and `SPC p s` need `rg` (ripgrep): install it with `winget install BurntSushi.ripgrep.MSVC`. eshell's fzf integration uses `consult-fd` when `fd` exists, otherwise `consult-find`. |
-| Org shell blocks | They run in `cmd.exe`, so blocks written for bash may fail. |
+| Org shell blocks | `sh` and `bash` blocks run under Git's bash, the same one `tuned upgrade` uses, so blocks written for bash work. Other languages run as before. |
 | Machine-specific paths | Put links, note folders and similar paths in `~/.emacs-profiles/local.el`. Keep that file out of the repository. |
+
+## Troubleshooting
+
+**`Cannot start PROGRAM: Spawning child process: Exec format error`.** Windows
+could not start the file that the name resolved to. The message names it, and
+`(executable-find "PROGRAM")` in `M-:` shows the same path. Typical causes:
+
+- A Unix script (a file with no extension that starts with `#!`) found on PATH
+  before the `.exe`. `tuned-async-start` runs such a script through Git's bash,
+  so install Git for Windows if the message says bash is missing.
+- A `.cmd` or `.bat` file, which Emacs usually cannot start directly. Put the `.exe`
+  first on PATH, or call the program through its full `.exe` path.
+- An `.exe` built for another architecture.
+
+To see the search order that Emacs uses, evaluate this in `M-:` or in the
+`*scratch*` buffer:
+
+```elisp
+(list invocation-name invocation-directory (exec-suffixes)
+      (executable-find "sh") (executable-find "bash") (executable-find "git"))
+```
+
+## Tests
+
+Three layers check the Windows code:
+
+- `tests/tuned-async-windows-platform-tests.el` (the Windows OS branches, not
+  the window policy in `tuned-windows`) runs on every platform. It stubs
+  `tuned-async-windows-p` and the Windows lookups (`executable-find`, the
+  bash search), so the branch logic is checked on macOS and Linux.
+- `bin/tuned test` runs the quick tier. Its paths can contain spaces; the
+  suites were checked from a copy under a folder with a space in its name.
+- `.github/workflows/tuned-emacs-windows.yml` runs the quick tier on
+  `windows-latest` with the GNU Emacs build above and Git Bash. It is the only
+  check that starts a real Windows Emacs. Its first runs may still show
+  setup problems that a local run cannot, so read its log when it fails.
 
 ## Line endings
 

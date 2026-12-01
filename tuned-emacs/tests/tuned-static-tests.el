@@ -277,8 +277,7 @@ NEEDLE, when given, is searched for to report a line number."
     ("tuned-jobs" . 1237)
     ("tuned-async-evaluate" . 854)
     ("tuned-native-compile" . 402)
-    ("tuned-home" . 402)
-    ("tuned-git-core" . 476))
+    ("tuned-home" . 402))
   "Modules below 1:1 at the start of the ratchet, with their test atoms.
 The list may only shrink.")
 

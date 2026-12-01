@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Windows: a Unix script is run by Git's bash, and spawn failures name the
+  program.** `tuned-async-start` used to hand every command to Windows as is.
+  A bare name that resolved to an extensionless `#!` script (an npm shim, for
+  example) failed with `Spawning child process: Exec format error`, which does
+  not say which command failed. Such a script now runs through Git's bash, and
+  a failed start reads `Cannot start PROGRAM: ...`, naming the program and, on
+  Windows, the file `executable-find` found. Org `sh` and `bash` blocks use Git's
+  bash on Windows too, not whichever `sh` comes first on PATH (possibly the WSL
+  launcher). `tuned-git-core-git-string` ran git in the caller's directory
+  instead of its ROOT, which only passed inside a git checkout; it now binds
+  `default-directory` with `let*`. `bin/tuned` passes its paths to Emacs through
+  `winpath`, so a Windows path inside an `--eval` form loads. New tests in
+  `tests/tuned-async-windows-platform-tests.el`, and a CI job on `windows-latest`
+  (`.github/workflows/tuned-emacs-windows.yml`).
+
 - **`packages.lock` is scoped to the Emacs major version, and drift is
   classified.** A lock line may carry a third field, the Emacs major version it
   was recorded on, because a package can differ between Emacs 30 and 31:

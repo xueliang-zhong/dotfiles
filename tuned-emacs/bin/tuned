@@ -425,7 +425,7 @@ run_module_suite() {
     "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/lisp" \
         -L "$DOTFILES/tuned-emacs/tests" \
         --eval '(setq load-prefer-newer t)' \
-        --eval "(setq package-user-dir (expand-file-name (format \"elpa-%d.%d\" emacs-major-version emacs-minor-version) \"$PROFILE_DIR\"))" \
+        --eval "(setq package-user-dir (expand-file-name (format \"elpa-%d.%d\" emacs-major-version emacs-minor-version) \"$(winpath "$PROFILE_DIR")\"))" \
         --eval "(setq user-emacs-directory (file-name-as-directory \"$(winpath "$TEST_PROFILE")\"))" \
         --eval '(package-activate-all)' \
         -l "$DOTFILES/tuned-emacs/tests/tuned-test-fixture.el" \
@@ -443,8 +443,8 @@ run_smoke_suite() {
         -L "$DOTFILES/tuned-emacs/configs" \
         -L "$DOTFILES/tuned-emacs/tests" \
         --eval "(unless (featurep 'xueliang-utils) \
-                  (load \"$DOTFILES/tuned-emacs/configs/xueliang-packages.el\" nil t) \
-                  (load \"$DOTFILES/tuned-emacs/configs/xueliang-config.el\" nil t))" \
+                  (load \"$(winpath "$DOTFILES")/tuned-emacs/configs/xueliang-packages.el\" nil t) \
+                  (load \"$(winpath "$DOTFILES")/tuned-emacs/configs/xueliang-config.el\" nil t))" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
         --eval "(ert-run-tests-batch-and-exit '$selector)"
 }
@@ -705,7 +705,7 @@ run_coverage_module() {
         "$EMACS" --batch -Q -L "$DOTFILES/tuned-emacs/lisp" \
         -L "$DOTFILES/tuned-emacs/tests" \
         --eval '(setq load-prefer-newer t)' \
-        --eval "(setq package-user-dir (expand-file-name (format \"elpa-%d.%d\" emacs-major-version emacs-minor-version) \"$PROFILE_DIR\"))" \
+        --eval "(setq package-user-dir (expand-file-name (format \"elpa-%d.%d\" emacs-major-version emacs-minor-version) \"$(winpath "$PROFILE_DIR")\"))" \
         --eval "(setq user-emacs-directory (file-name-as-directory \"$(winpath "$TEST_PROFILE")\"))" \
         --eval '(package-activate-all)' \
         -l "$DOTFILES/tuned-emacs/tests/tuned-coverage.el"
@@ -793,7 +793,7 @@ cmd_compile_lisp() {
   ;; Load bytecomp before binding its variables: a lexical binding made
   ;; before bytecomp is loaded makes its defvar fail on some builds (Windows).
   (require 'bytecomp)
-  (let* ((dir (expand-file-name \"tuned-emacs\" \"$DOTFILES\"))
+  (let* ((dir (expand-file-name \"tuned-emacs\" \"$(winpath "$DOTFILES")\"))
          (files (append (mapcar (lambda (f) (expand-file-name f dir))
                                 '(\"early-init.el\" \"init.el\"))
                         (directory-files (expand-file-name \"lisp\" dir) t \"\\\\.el\\\\'\")))

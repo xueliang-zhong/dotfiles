@@ -79,6 +79,18 @@
           (should-not (tuned-git-core-git-string repo "no-such-command")))
       (delete-directory repo t))))
 
+(ert-deftest tuned-git-core-git-string-runs-in-its-root ()
+  "The helper runs git in ROOT even when the caller's directory is no repository."
+  (let ((repo (tuned-git-test-repo))
+        (outside (make-temp-file "tuned-git-outside-" t)))
+    (unwind-protect
+        (let ((default-directory outside))
+          (should (equal (tuned-git-core-git-string
+                          repo "rev-parse" "--is-inside-work-tree")
+                         "true")))
+      (delete-directory repo t)
+      (delete-directory outside t))))
+
 (ert-deftest tuned-git-core-cancel-refreshes-once-and-leaves-no-lock ()
   "Cancelling the running write drops the queue, refreshes once and removes no lock it did not make."
   (let* ((repo (tuned-git-test-repo))
