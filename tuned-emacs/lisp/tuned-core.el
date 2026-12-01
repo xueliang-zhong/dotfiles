@@ -175,7 +175,11 @@ LABEL names the step in the report; it defaults to FILE's name.  A missing
 FILE is not an error, as with `load' and NOERROR.  Return non-nil when FILE
 loaded."
   (condition-case err
-      (progn (load file nil t) t)
+      ;; Prefer the newer of FILE and its .elc: an edited source must never
+      ;; lose to a stale byte-compiled copy.
+      (let ((load-prefer-newer t))
+        (load file nil t)
+        t)
     (error (tuned--record-load-failure
             (or label (file-name-nondirectory file)) err))))
 

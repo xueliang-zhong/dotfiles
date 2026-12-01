@@ -186,8 +186,7 @@ tuned-emacs/
 │   ├── config.el                Template for the user's settings, with comments
 │   ├── packages.el              Template for extra packages
 │   ├── xueliang-config.el       The author's config.el (loaded with TUNED_AUTHOR_CONFIG=1)
-│   ├── xueliang-packages.el     The author's packages.el
-│   └── xueliang-utils.el        Helpers behind the author's bindings
+│   └── xueliang-packages.el     The author's packages.el
 ├── lisp/                    Modules loaded with `require'
 │   ├── tuned-early.el              Early startup: GC, frame chrome, package archives
 │   ├── tuned-core.el               Version, paths, progress, fault isolation, packages.lock
@@ -257,7 +256,7 @@ distribution defaults, and `tuned doctor` says how to create one.
 
 The author's own configuration sits beside the templates in `configs/`, with
 the same file names behind a `xueliang-` prefix: `xueliang-config.el`,
-`xueliang-packages.el`, plus `xueliang-utils.el` for its helpers.  A profile
+`xueliang-packages.el`; the helpers for its bindings live in the config.  A profile
 installed with `TUNED_AUTHOR_CONFIG=1` (the dotfiles `justfile` sets it) loads
 those in place of a user folder.  The user can copy from them into
 `config.el` freely.

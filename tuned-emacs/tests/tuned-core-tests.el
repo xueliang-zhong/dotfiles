@@ -73,7 +73,7 @@
           (should (equal (tuned-user-file "packages.el")
                          (expand-file-name "configs/xueliang-packages.el" tuned-root)))
           (should-not (tuned-user-file "local.el"))
-          (dolist (file '("xueliang-config.el" "xueliang-packages.el" "xueliang-utils.el"
+          (dolist (file '("xueliang-config.el" "xueliang-packages.el"
                           "config.el" "packages.el"))
             (should (file-exists-p (expand-file-name file (cdr (tuned-user-folder)))))))
       (delete-directory tuned-user-dir t))))

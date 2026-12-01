@@ -13,7 +13,7 @@
 ;; on conflicts (e.g. SPC SPC, SPC x, SPC g f).
 ;;
 ;; This is an adapter rather than a standalone package: it reads the user
-;; folder and calls commands defined in xueliang-utils.el.
+;; folder and calls commands defined in xueliang-config.el.
 
 ;;; Code:
 

@@ -451,7 +451,7 @@ run_smoke_suite() {
         --eval '(setq load-prefer-newer t)' \
         -L "$DOTFILES/tuned-emacs/configs" \
         -L "$DOTFILES/tuned-emacs/tests" \
-        --eval "(unless (featurep 'xueliang-utils) \
+        --eval "(unless (featurep 'xueliang-config) \
                   (load \"$(winpath "$DOTFILES")/tuned-emacs/configs/xueliang-packages.el\" nil t) \
                   (load \"$(winpath "$DOTFILES")/tuned-emacs/configs/xueliang-config.el\" nil t))" \
         -l "$DOTFILES/tuned-emacs/tests/smoke-tests.el" \
@@ -804,7 +804,9 @@ cmd_compile_lisp() {
   (require 'bytecomp)
   (let* ((dir (expand-file-name \"tuned-emacs\" \"$(winpath "$DOTFILES")\"))
          (files (append (mapcar (lambda (f) (expand-file-name f dir))
-                                '(\"early-init.el\" \"init.el\"))
+                                '(\"early-init.el\" \"init.el\"
+                                  \"configs/xueliang-config.el\"
+                                  \"configs/xueliang-packages.el\"))
                         (directory-files (expand-file-name \"lisp\" dir) t \"\\\\.el\\\\'\")))
          (done 0) (failed nil))
     (dolist (f files)

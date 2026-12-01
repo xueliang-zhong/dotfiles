@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The author's config is two files and is byte-compiled.** `xueliang-utils.el`
+  is merged into `xueliang-config.el`, so the author's config is
+  `xueliang-config.el` and `xueliang-packages.el`, as for other users. Both are
+  byte-compiled by `compile-lisp` and no longer carry `no-byte-compile`; the
+  template `config.el` keeps it. `tuned-load-file` prefers a newer source over
+  a stale `.elc`, so an edit is never hidden by old byte code.
 - **`TUNED_ALLOW_UNSIGNED=1` applies to the whole install.** It used to take
   effect only in the retry after a failed install, but a failed refresh raises
   its error first, so the retry never ran. It now turns signature checks off

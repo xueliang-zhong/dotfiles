@@ -271,9 +271,9 @@ topic below, and `configs/xueliang-packages.el` lists the author's extra
 packages: the same two files, filled in, behind a `xueliang-` prefix. A
 profile installed with `TUNED_AUTHOR_CONFIG=1` sets `tuned-load-author-config`, and then
 the author's files stand in for the user folder (see
-`tuned-author-prefix`). `configs/xueliang-utils.el` holds the logic
-behind the author's bindings and settings; `configs/` is on `load-path`, so
-the config can require it.
+`tuned-author-prefix`). `configs/xueliang-config.el` holds the logic
+behind the author's bindings and settings, and it is byte-compiled with the
+rest of the code. `configs/` is on `load-path`.
 
 - Platform, paths and fonts. All text faces use the selected font. The theme is set here. A user folder's `local.el` loads first and holds machine-specific paths; it is not part of the distribution. The author's machine paths are set at the top of `configs/xueliang-config.el`.
 - macOS UK keyboard: Option-3 should type `#`, but Emacs treats Option as Meta and receives `M-3`. In insert, replace and Emacs states, in the minibuffer (including evil's `:` and search prompts) and in isearch, Option-3 types `#`. In normal state `M-3` keeps its numeric-prefix meaning.

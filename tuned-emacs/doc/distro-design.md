@@ -72,8 +72,7 @@ tuned-emacs/
 │   ├── config.el                 Empty, with comments; copied by install
 │   ├── packages.el               Empty list, commented; copied by install
 │   ├── xueliang-config.el        the author's config.el
-│   ├── xueliang-packages.el      the author's packages.el
-│   └── xueliang-utils.el         helpers behind xueliang-config.el
+│   └── xueliang-packages.el      the author's packages.el
 ├── doc/
 │   ├── manual/                   install.md, keys.md, windows.md, upgrading.md, faq.md
 │   └── design/                   tuned-async.md, tuned-git-write-queue.md, tuned-eln-opt.md, startup.md, ...
@@ -111,8 +110,7 @@ into the user folder when it does not exist and never overwrites a file.
 
 `configs/` is one flat folder with two sets of the same files: the blank
 start (`config.el`, `packages.el`) and the author's filled-in copies behind a
-`xueliang-` prefix (`xueliang-config.el`, `xueliang-packages.el`, plus
-`xueliang-utils.el`). The dotfiles `justfile` installs with
+`xueliang-` prefix (`xueliang-config.el`, `xueliang-packages.el`). The dotfiles `justfile` installs with
 `TUNED_AUTHOR_CONFIG=1`, the stub sets `tuned-load-author-config`, and the
 author's files then stand in for a user folder: NAME is
 `configs/xueliang-NAME` (`tuned-author-prefix`). A test keeps the two sets in

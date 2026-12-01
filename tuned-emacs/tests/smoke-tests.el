@@ -275,7 +275,6 @@ Comments are ignored (the files explain the rule in their headers).
 Theme names (`spacemacs-dark', `doom-tokyo-night', `doom-themes') are
 allowed."
   (dolist (file '("tuned-emacs/configs/xueliang-config.el"
-                  "tuned-emacs/configs/xueliang-utils.el"
                   "tuned-emacs/lisp/tuned-completion.el"
                   "tuned-emacs/lisp/tuned-git-status.el" "tuned-emacs/lisp/tuned-git-commands.el"
                   "tuned-emacs/lisp/tuned-perf-trace.el"))
@@ -1865,13 +1864,36 @@ It adds its own window instead, and a second F9 removes only that one."
   (should (eq (indirect-function 'xueliang-org-sort) (indirect-function 'org-sort))))
 
 ;; User config is never compiled, so it cannot have a stale .elc: its header says so.
-(ert-deftest tuned-user-config-has-no-byte-compile-cookie ()
-  "The config files carry no-byte-compile, so compile-lisp never makes an .elc."
-  (dolist (file '("tuned-emacs/configs/config.el"
-                  "tuned-emacs/configs/xueliang-config.el"))
+(ert-deftest tuned-user-config-template-has-no-byte-compile-cookie ()
+  "The template config.el keeps no-byte-compile: other users edit it as source."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name "tuned-emacs/configs/config.el" tuned-dotfiles)
+                          nil 0 200)
+    (should (string-match-p "no-byte-compile:[ \t]*t" (buffer-string)))))
+
+(ert-deftest tuned-author-config-is-byte-compiled ()
+  "The author's files compile: compile-lisp lists them and they carry no cookie."
+  (dolist (file '("tuned-emacs/configs/xueliang-config.el"
+                  "tuned-emacs/configs/xueliang-packages.el"))
     (with-temp-buffer
       (insert-file-contents (expand-file-name file tuned-dotfiles) nil 0 200)
-      (should (string-match-p "no-byte-compile:[ \t]*t" (buffer-string))))))
+      (should-not (string-match-p "no-byte-compile" (buffer-string))))))
+
+(defvar tuned-load-probe nil
+  "Set by the files the loader test writes.")
+
+(ert-deftest tuned-load-file-prefers-the-newer-source ()
+  "A user file loads its source when that is newer than a stale .elc."
+  (let ((dir (make-temp-file "tuned-load-" t)))
+    (unwind-protect
+        (let ((el (expand-file-name "x.el" dir)))
+          (with-temp-file (concat el "c") (insert "(setq tuned-load-probe 'stale)\n"))
+          (with-temp-file el (insert "(setq tuned-load-probe 'source)\n"))
+          (set-file-times (concat el "c") (time-subtract (current-time) 3600))
+          (setq tuned-load-probe nil)
+          (tuned-load-file el "x.el")
+          (should (eq tuned-load-probe 'source)))
+      (delete-directory dir t))))
 
 ;; Our lisp runs as byte code exactly when a current .elc exists.
 (ert-deftest tuned-own-lisp-is-compiled-when-built ()
