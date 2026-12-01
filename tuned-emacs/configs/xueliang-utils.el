@@ -39,6 +39,13 @@
   "Require FEATURE without echo-area or *Messages* output."
   (let ((inhibit-message t) (message-log-max nil)) (ignore-errors (require feature))))
 
+(defun xueliang-idle-require--load (package)
+  "Load PACKAGE for `xueliang-idle-require', reporting a failure.
+Named, not a lambda, so a profiler or a perf trace shows which package it loads."
+  ;; Outside the silent `let' in the helper, so a failure still shows.
+  (unless (xueliang-require-silently package)
+    (message "xueliang-idle-require: could not load %s" package)))
+
 (defun xueliang-idle-require (package priority)
   "Load PACKAGE once Emacs has been idle for PRIORITY half-seconds.
 PRIORITY 0 or below disables the load: no timer is registered, so a
@@ -46,12 +53,8 @@ line can be switched off without deleting it."
   ;; Deliberately a plain `when': Emacs treats a zero or negative idle
   ;; delay as "ripe now", the opposite of switching the load off.
   (when (> priority 0)
-    (run-with-idle-timer
-     (* 0.5 priority) nil
-     (lambda ()
-       ;; Outside the silent `let' in the helper, so a failure still shows.
-       (unless (xueliang-require-silently package)
-         (message "xueliang-idle-require: could not load %s" package))))))
+    (run-with-idle-timer (* 0.5 priority) nil
+                         #'xueliang-idle-require--load package)))
 
 ;; Saving a file in a new folder creates the folder, like `mkdir -p'
 (defun xueliang-create-missing-directories-h ()
