@@ -115,7 +115,12 @@ the child wrote, or nil when init did not finish."
                                              ',(tuned-init-tests--modules)))))))))
     (unwind-protect
         (with-temp-buffer
-          (let ((status (call-process emacs nil t nil
+          ;; The child reads the same environment: clear the author switch, so
+          ;; the user-folder lookup is the one these tests set up.
+          (let* ((process-environment
+                  (cons "TUNED_AUTHOR_CONFIG="
+                        (cons "TUNED_EXAMPLE=" process-environment)))
+                 (status (call-process emacs nil t nil
                                       "--batch" "--init-directory" profile
                                       "-l" (expand-file-name "early-init.el" profile)
                                       "--eval" "(run-hooks 'before-init-hook)"

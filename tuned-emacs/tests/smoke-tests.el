@@ -1792,7 +1792,9 @@ It adds its own window instead, and a second F9 removes only that one."
 
 (ert-deftest tuned-open-dotfile-opens-the-user-config ()
   "`SPC f e d' opens configs/xueliang-config.el, or the user folder's config.el."
-  (let (opened)
+  (let ((process-environment
+         (cons "TUNED_AUTHOR_CONFIG=" (cons "TUNED_EXAMPLE=" process-environment)))
+        opened)
     (cl-letf (((symbol-function 'find-file) (lambda (f &rest _) (setq opened f))))
       (let ((tuned-load-author-config t))
         (tuned-sk-open-dotfile))

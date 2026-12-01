@@ -14,6 +14,8 @@
 (ert-deftest tuned-user-folder-follows-the-lookup-order ()
   "Stub, environment, XDG and home folders win in that order."
   (let* ((root (make-temp-file "tuned-user-test-" t))
+         (process-environment
+          (cons "TUNED_AUTHOR_CONFIG=" (cons "TUNED_EXAMPLE=" process-environment)))
          (stub (expand-file-name "stub/" root))
          (environment (expand-file-name "environment/" root))
          (xdg (expand-file-name "xdg/" root))
@@ -94,7 +96,7 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
   (let ((tuned-load-author-config nil)
         (tuned-user-dir nil)
         (process-environment
-         (append (list "TUNED_EMACS_USER_DIR="
+         (append (list "TUNED_EMACS_USER_DIR=" "TUNED_AUTHOR_CONFIG=" "TUNED_EXAMPLE="
                        "XDG_CONFIG_HOME=/nonexistent-tuned-test"
                        "HOME=/nonexistent-tuned-test")
                  process-environment)))
@@ -103,6 +105,8 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
 (ert-deftest tuned-user-file-resolves-inside-the-folder ()
   "`tuned-user-file' returns the file under the chosen folder."
   (let* ((root (make-temp-file "tuned-user-test-" t))
+         (process-environment
+          (cons "TUNED_AUTHOR_CONFIG=" (cons "TUNED_EXAMPLE=" process-environment)))
          (tuned-user-dir root))
     (unwind-protect
         (should (equal (tuned-user-file "config.el")
@@ -388,7 +392,7 @@ and xueliang-packages.el are the same files filled in, so the two stay in step."
          (tuned-user-dir file)
          (tuned-load-author-config nil)
          (process-environment
-          (append (list "TUNED_EMACS_USER_DIR="
+          (append (list "TUNED_EMACS_USER_DIR=" "TUNED_AUTHOR_CONFIG=" "TUNED_EXAMPLE="
                         "XDG_CONFIG_HOME=/nonexistent-tuned-test"
                         "HOME=/nonexistent-tuned-test")
                   process-environment)))

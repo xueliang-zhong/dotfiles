@@ -8,7 +8,9 @@
 ;; The same font weight looks different per platform: `semi-bold' is right on
 ;; macOS, while Windows needs `medium' to get the same visual weight.
 (defconst xueliang-font-weight (if xueliang-win-p 'medium 'semi-bold))
-(defvar xueliang-dotfiles-dir "~/workspace/dotfiles/")
+(defvar xueliang-dotfiles-dir
+  (or (and (boundp 'tuned-dotfiles) tuned-dotfiles) "~/workspace/dotfiles/")
+  "The dotfiles checkout: the one the profile stub names, when there is one.")
 (defvar xueliang-links-file "~/workspace/xzhong-links.txt")
 (defvar xueliang-personal-el-pattern "~/workspace/life-notes/*.el"
   "Wildcard for my personal Emacs Lisp files, loaded after this file.")

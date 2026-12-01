@@ -80,7 +80,9 @@
 
 (ert-deftest tuned-doctor-reports-the-user-folder-source ()
   "The doctor names the resolved folder and where it came from."
-  (let ((tuned-user-dir (make-temp-file "tuned-doctor-user-" t)))
+  (let ((tuned-user-dir (make-temp-file "tuned-doctor-user-" t))
+        (process-environment
+          (cons "TUNED_AUTHOR_CONFIG=" (cons "TUNED_EXAMPLE=" process-environment))))
     (unwind-protect
         (let ((result (tuned-doctor--check-user-folder)))
           (should (eq (plist-get result :status) 'ok))

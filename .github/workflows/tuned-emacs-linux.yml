@@ -54,8 +54,6 @@ jobs:
       # The failing test names go to the run summary, which is readable
       # without signing in; the full output stays in the log.
       - name: Run the quick tier
-        env:
-          TUNED_AUTHOR_CONFIG: '1'
         run: |
           set +e
           bash tuned-emacs/bin/tuned test > test.log 2>&1
