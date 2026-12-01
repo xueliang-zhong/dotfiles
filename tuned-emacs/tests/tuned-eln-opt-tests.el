@@ -357,6 +357,8 @@ Without this check a recycled pid would stop the background compile for good."
 
 (ert-deftest tuned-eln-opt-arm-sets-one-timer-and-idle-runs-once ()
   "Arming twice keeps one timer; the idle run starts one child per session."
+  ;; Needs a real native compiler: without one, the Emacs cannot build .eln files.
+  (skip-unless (tuned-eln-opt--native-available-p))
   (let ((tuned-eln-opt--timer nil)
         (tuned-eln-opt--checked nil)
         (noninteractive nil)
@@ -441,6 +443,8 @@ Without this check a recycled pid would stop the background compile for good."
 
 (ert-deftest tuned-eln-opt-clean-keeps-the-trampolines ()
   "Clean lists every .eln but the subr trampolines, in subfolders too."
+  ;; Needs a real native compiler: without one, the Emacs cannot build .eln files.
+  (skip-unless (tuned-eln-opt--native-available-p))
   (tuned-eln-opt-test--with-root root
     (let* ((cache (expand-file-name "eln-cache/" root))
            (kept (tuned-eln-opt-test--write (expand-file-name "31.1/subr--trampoline-abc_x.eln" cache) ""))
@@ -594,6 +598,8 @@ Reading /dev/null fails on Linux Emacs 30.1, so the paths must be real names."
 
 (ert-deftest tuned-eln-opt-compile-file-enforces-the-trusted-roots ()
   "An untrusted file is refused; a trusted one is passed to a forced child."
+  ;; Needs a real native compiler: without one, the Emacs cannot build .eln files.
+  (skip-unless (tuned-eln-opt--native-available-p))
   (tuned-eln-opt-test--with-root root
     (let ((file (tuned-eln-opt-test--write (expand-file-name "ok.el" root) ";;; ok\n"))
           (outside (make-temp-file "tuned-eln-outside-" nil ".el"))
@@ -638,6 +644,8 @@ Reading /dev/null fails on Linux Emacs 30.1, so the paths must be real names."
 
 (ert-deftest tuned-eln-opt-status-word-says-eln-ready-until-a-restart ()
   "A current .eln that this session has not loaded is \"eln ready\"."
+  ;; Needs a real native compiler: without one, the Emacs cannot build .eln files.
+  (skip-unless (tuned-eln-opt--native-available-p))
   (tuned-eln-opt-test--with-root root
     (let ((src (tuned-eln-opt-test--write (expand-file-name "ready.el" root)
                                           ";;; ready\n")))
