@@ -200,10 +200,10 @@ No role replaces its selected window: the home screen keeps its own."
                 (should (eq (window-buffer other) second)))))
         (tuned-windows-test--kill (list first second home))))))
 
-(ert-deftest tuned-windows-home-ignores-a-same-window-request ()
-  "A file opened from home splits even when the command asks for this window.
-`find-file' on a recent file sends a same-window request; the home screen
-keeps its window anyway."
+(ert-deftest tuned-windows-home-opens-a-recent-file-in-place ()
+  "A file opened from home replaces the home window instead of splitting.
+`find-file' on a recent file sends a same-window request; a recent file is
+a destination, so it enters the window the home screen occupied."
   (save-window-excursion
     (delete-other-windows)
     (let ((home (tuned-windows-test--buffer "*Tuned Emacs*" #'special-mode))
@@ -211,13 +211,11 @@ keeps its window anyway."
       (unwind-protect
           (progn
             (set-window-buffer (selected-window) home)
-            (let ((home-window (selected-window))
-                  (target (tuned-windows-display-buffer-action
+            (let ((target (tuned-windows-display-buffer-action
                            file '((inhibit-same-window)))))
-              (should-not (eq target home-window))
-              (should (eq (window-buffer home-window) home))
+              (should (eq target (selected-window)))
               (should (eq (window-buffer target) file))
-              (should (= (length (window-list)) 2))))
+              (should (= (length (window-list)) 1))))
         (tuned-windows-test--kill (list home file))))))
 
 (ert-deftest tuned-windows-special-buffers-keep-their-windows ()

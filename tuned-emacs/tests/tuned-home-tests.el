@@ -28,7 +28,7 @@
   (tuned-home-test--with-recent '("/tmp/a.txt")
     (with-current-buffer (tuned-home)
       (should (derived-mode-p 'tuned-home-mode))
-      (should (string-match-p "Welcome to Tuned Emacs!" (buffer-string)))
+      (should (string-match-p "Welcome to Tuned Emacs" (buffer-string)))
       (should-not (string-match-p "Crafted" (buffer-string)))
       (should buffer-read-only))))
 
@@ -37,7 +37,7 @@
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
       (goto-char (point-min))
-      (should (looking-at-p "[ \t]*Welcome to Tuned Emacs!")))))
+      (should (looking-at-p "[ \t]*Welcome to Tuned Emacs")))))
 
 (ert-deftest tuned-home-lists-recent-files-with-digit-keys ()
   "At most nine distinct files, numbered, and digit N opens the Nth."
@@ -80,10 +80,12 @@
   "The home screen has an `Async Jobs' link that opens the list."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "To start:\nOpen a File     Open Home Directory     Open Dotfiles\n"
-                              (buffer-string)))
-      (should (string-match-p "Quick Links:\n\\[a\\] Async" (buffer-string)))
-      (should (string-match-p "\\[a\\] Async           Async Jobs\\([ \t]*\\)$"
+      (should (string-match-p
+               (concat "To start:\nOpen a File     Open Home Directory"
+                       "     Open Tuned-Emacs Folder\n")
+               (buffer-string)))
+      (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
+      (should (string-match-p "\\[A\\] Async           Async Jobs\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Async Jobs")
@@ -99,7 +101,7 @@
   "The `Perfetto Trace Folder' link opens the trace folder."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[c\\] Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
+      (should (string-match-p "\\[P\\] Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Perfetto Trace Folder")
@@ -115,7 +117,7 @@
   "The `Eln-opt Report' link opens the report buffer."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[b\\] Eln-opt         Eln-opt Native Compilation Report\\([ \t]*\\)$"
+      (should (string-match-p "\\[E\\] Eln-opt         Eln-opt Native Compilation Report\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Eln-opt Native Compilation Report")
@@ -128,13 +130,13 @@
         (should called)))))
 
 (ert-deftest tuned-home-links-to-the-tuned-emacs-folder ()
-  "The `Open Project Folder' link opens the distribution in Dired."
+  "The `Open Tuned-Emacs Folder' link opens the distribution in Dired."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[d\\] Tuned Emacs     Open Project Folder\\([ \t]*\\)$"
+      (should (string-match-p "Open Tuned-Emacs Folder\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Open Project Folder")
+      (search-forward "Open Tuned-Emacs Folder")
       (let ((button (button-at (match-beginning 0)))
             opened)
         (should button)
@@ -144,13 +146,13 @@
         (should (equal opened (expand-file-name "tuned-emacs" tuned-dotfiles)))))))
 
 (ert-deftest tuned-home-links-to-the-doctor ()
-  "The `Doctor Health Report' link runs the health checks."
+  "The `Tuned Doctor Report' link runs the health checks."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[e\\] Doctor          Tuned Doctor Health Report\\([ \t]*\\)$"
+      (should (string-match-p "\\[D\\] Doctor          Tuned Doctor Report\\([ \t]*\\)$"
                               (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Tuned Doctor Health Report")
+      (search-forward "Tuned Doctor Report")
       (let ((button (button-at (match-beginning 0)))
             called)
         (should button)
@@ -170,12 +172,10 @@
                    (lambda (&rest _) (interactive) (push 'eln-opt calls)))
                   ((symbol-function 'tuned-perf-trace-open-directory)
                    (lambda (&rest _) (interactive) (push 'traces calls)))
-                  ((symbol-function 'tuned-home--open-tuned-emacs)
-                   (lambda (&rest _) (interactive) (push 'project calls)))
                   ((symbol-function 'tuned-doctor)
                    (lambda (&rest _) (interactive) (push 'doctor calls))))
-          (dolist (key '("a" "b" "c" "d" "e"))
+          (dolist (key '("A" "D" "E" "P"))
             (call-interactively (local-key-binding (kbd key)))))
-        (should (equal (nreverse calls) '(jobs eln-opt traces project doctor)))))))
+        (should (equal (nreverse calls) '(jobs doctor eln-opt traces)))))))
 
 ;;; tuned-home-tests.el ends here

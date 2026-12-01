@@ -3,9 +3,9 @@
 `tuned-windows` gives the windows of Git status, Dired, the tagbar and
 eshell to their own buffers.  Everything else -- source files, Help, lookup
 pages, `*Messages*`, the task list, the monitors, the Dired preview and the
-commit view -- may reuse any window that is not reserved.  The home screen
-is a launch pad: a buffer opened from it gets a new window unless a window
-already shows that buffer.
+commit view -- may reuse any window that is not reserved.  A recent file
+opened from the home screen replaces it; a quick link gets a new window
+unless a window already shows that buffer.
 
 ## Roles
 
@@ -65,10 +65,11 @@ The roles that may be added are the symbols in the table above: `source`,
 `git-status`, `git-show`, `dired`, `preview`, `tagbar`, `eshell`, `lookup`,
 `help`, `messages`, `jobs`, `monitor`, `home`, or a major mode symbol.
 
-The home screen is a launch pad that keeps its own window.  A recent file or
-a quick link opens in a new window beside it; if a window already shows that
-buffer, that window is reused instead.  A home link never takes an unrelated
-window, such as an open Help or source window.
+The home screen is a launch pad with two kinds of link.  A recent file is a
+destination and enters directly, replacing the home window.  A quick link is
+a tool and opens in a new window beside the home screen; if a window already
+shows that tool's buffer, that window is reused instead.  A quick link never
+takes an unrelated window, such as an open Help or source window.
 
 `tuned-windows-replaceable-roles` lists roles whose *selected* window another
 buffer may take; it is empty by default, because the home screen is not in
@@ -81,8 +82,9 @@ never replaced this way.
 When a window must be chosen for a buffer:
 
 1. A window already showing the buffer is reused.
-2. When the selected window is the home screen, this is the only rule: the
-   link opens a new window rather than taking an unrelated one.
+2. When the selected window is the home screen, a quick link uses this rule
+   only: it opens a new window rather than taking an unrelated one.  A
+   recent file is a source buffer and enters the selected window instead.
 3. Otherwise the most recently used window the buffer's role may reuse is
    used.  A respected role may reuse a window of its own role; every role may
    reuse a window whose role is not in `tuned-windows-respected-roles`.
@@ -133,11 +135,12 @@ including the `pop-to-buffer` inside eshell and `find-file-other-window`.
 A source or home buffer keeps a same-window request.  `switch-to-buffer`
 (and thus `find-file`) still replaces the selected window when
 `switch-to-buffer-obey-display-actions` is on, because the user asked for
-that window; `SPC b h` replaces the current view the same way.  A buffer
-opened from the home screen is the exception: it splits even when the
-command asked for the selected window, because the home screen keeps its
-window.  Any other special buffer ignores the request: that is how eshell
-gets its own window instead of the selected Git status window.
+that window; `SPC b h` replaces the current view the same way.  A recent
+file opened from the home screen enters that window directly.  A special
+buffer opened from the home screen is the exception: it splits even when
+the command asked for the selected window, so the tool gets a window of its
+own.  Any other special buffer ignores the request: that is how eshell gets
+its own window instead of the selected Git status window.
 
 Disable the mode with `(tuned-windows-mode -1)` in your `config.el` to get
 Emacs's default window choices.
@@ -185,8 +188,8 @@ window parameter.
   home screen, they get a new window unless they are already visible.
 - The home screen itself is a `home` role.  It is not respected and it keeps
   a same-window request, so returning to it replaces the current view.  A
-  link opened from it does not replace it: recent files use
-  `find-file-other-window`, and the policy splits for the other commands.
+  recent file opened from it uses `find-file`, so it replaces the home
+  window; the policy splits for the quick-link commands.
 - The tagbar opens its own dedicated side window; the policy never reuses it.
 
 ## Tests
@@ -194,9 +197,9 @@ window parameter.
 `tests/tuned-windows-tests.el` covers the roles, source-window reuse, the
 isolation of Git status, Dired, tagbar and eshell, reuse of the other roles,
 a custom respected-role list, dedicated windows, the same-window request of
-a source buffer and of the home screen, the home screen splitting a new
-window or reusing one that already shows the target, the eshell split
-direction, the selection redraw and cursor report, and the `display-buffer`
-entry installed by the mode.
+a source buffer and of the home screen, a recent file replacing the home
+window, a quick link splitting a new window or reusing one that already
+shows the target, the eshell split direction, the selection redraw and
+cursor report, and the `display-buffer` entry installed by the mode.
 `tests/tuned-dired-tests.el` covers the Dired paths that use the policy;
 `tests/tuned-lookup-tests.el` checks that a page asks for the action.

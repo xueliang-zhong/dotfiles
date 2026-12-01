@@ -500,12 +500,15 @@ same role; every other window may be reused by any buffer.
 
 A source or home buffer keeps a same-window request: switching to a
 file with `switch-to-buffer', or returning to the home screen with
-`SPC b h', still uses the selected window.  A buffer opened from the
-home screen is the exception: it splits instead, even when the command
-asked for the selected window.  Any other special buffer never keeps
-it, because that would put it in another buffer's window."
+`SPC b h', still uses the selected window.  A source file opened from
+the home screen enters it directly, replacing the home window, because
+a recent file is a destination rather than a tool.  A special buffer
+opened from the home screen splits instead, even when the command asked
+for the selected window.  Any other special buffer never keeps it,
+because that would put it in another buffer's window."
   (let* ((role (tuned-windows-buffer-role buffer))
-         (same-window (and (not (tuned-windows--home-splits-p))
+         (home-splits (tuned-windows--home-splits-p))
+         (same-window (and (or (not home-splits) (eq role 'source))
                            (memq role '(source home))
                            (tuned-windows--same-window-requested-p alist)
                            (not (window-minibuffer-p))
@@ -526,8 +529,9 @@ the roles in `tuned-windows-respected-roles' never take each other's
 window, and a buffer of the same role may reuse its own window.  Every
 other window, source files included, is reusable, except the only
 window showing a source buffer: a special view splits beside it.  A
-buffer opened from the home screen splits too, unless a window already
-shows that buffer.  A new window is split off the source area."
+recent file opened from the home screen replaces it; a quick link
+splits, unless a window already shows that buffer.  A new window is
+split off the source area."
   :global t
   :group 'tuned-windows
   (if tuned-windows-mode

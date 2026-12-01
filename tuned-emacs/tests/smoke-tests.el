@@ -1183,7 +1183,7 @@ which Crafted still puts on `embark-collect-mode-hook'."
   (tuned-home)
   (should (get-buffer "*Tuned Emacs*"))
   (with-current-buffer "*Tuned Emacs*"
-    (should (string-match-p "Welcome to Tuned Emacs!" (buffer-string)))
+    (should (string-match-p "Welcome to Tuned Emacs" (buffer-string)))
     ;; Only the branding above the file list, case-sensitively: a recent
     ;; file such as crafted.lock is not branding.
     (let ((case-fold-search nil)
@@ -1194,7 +1194,7 @@ which Crafted still puts on `embark-collect-mode-hook'."
                                       (point-max)))))
       (should-not (string-match-p "Crafted" head)))
     (should (string-match-p
-             "Open Dotfiles\n\nQuick Links:\n\\[a\\] Async           Async Jobs\n\
+             "Open Tuned-Emacs Folder\n\nQuick Links:\n\\[A\\] Async           Async Jobs\n\
 \\(?:[^\n]*\n\\)*\
 Startup Time:\nEmacs started in [0-9]+\\.[0-9][0-9] seconds[ \t\n]*\\'"
              (buffer-string)))

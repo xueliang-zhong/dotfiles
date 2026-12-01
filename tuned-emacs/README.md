@@ -63,10 +63,11 @@ Measured on a MacBook Air M1:
 - **One window policy (`tuned-windows`).** Git status, Dired, the tagbar and
   eshell never take each other's windows; every other window, source files
   included, can be reused. `tuned-windows-respected-roles` is the list of
-  windows to keep; the home screen keeps its own window, and a link opened
-  from it splits a new window unless the target is already visible. The
-  policy is a global minor mode over `display-buffer-alist`, and modules can
-  call it directly. See [doc/tuned-windows.md](doc/tuned-windows.md).
+  windows to keep; a recent file opened from the home screen replaces it,
+  while a quick link splits a new window unless the target is already
+  visible. The policy is a global minor mode over `display-buffer-alist`,
+  and modules can call it directly. See
+  [doc/tuned-windows.md](doc/tuned-windows.md).
 - **Task coordination (`tuned-jobs`).** One registry and policy for
   asynchronous work: `view`, `operation`, `maintenance` and `speculative`
   tasks; silent success, one failure message and a lasting record; `SPC a j`
@@ -369,7 +370,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-spinner-tests.el`, `tests/tuned-consult-spinner-tests.el` | Loader frames and mode-line slot, Consult indicator |
 | `tests/tuned-git-status-tests.el`, `tests/tuned-git-commands-tests.el` | Git status, auto refresh, the write queue, GBlame |
 | `tests/tuned-org-babel-async-tests.el` | `:async yes` Org blocks |
-| `tests/tuned-home-tests.el` | Home screen branding, greeting, recent files and digit keys, redraw, the tool links (jobs, eln-opt, traces, project, doctor) |
+| `tests/tuned-home-tests.el` | Home screen branding, greeting, recent files and digit keys, redraw, the quick links (jobs, doctor, eln-opt, traces) and the tuned-emacs folder link |
 | `tests/tuned-dired-tests.el` | Asynchronous Dired listings and previews |
 | `tests/tuned-windows-tests.el` | Window roles, source-window reuse, special-window isolation, and home links splitting or reusing their own window |
 | `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, logs and child pool |

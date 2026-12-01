@@ -485,8 +485,9 @@ the roles in `tuned-windows-respected-roles' never take each other's
 window, and a buffer of the same role may reuse its own window.  Every
 other window, source files included, is reusable, except the only
 window showing a source buffer: a special view splits beside it.  A
-buffer opened from the home screen splits too, unless a window already
-shows that buffer.  A new window is split off the source area.
+recent file opened from the home screen replaces it; a quick link
+splits, unless a window already shows that buffer.  A new window is
+split off the source area.
 
 This is a global minor mode.  If called interactively, toggle the
 `Tuned-Windows mode' mode.  If the prefix argument is positive, enable

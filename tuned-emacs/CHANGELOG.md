@@ -6,15 +6,24 @@
   the `main` band (track 12) as its own Chrome process, "Main thread", with a
   process sort index of -1, so Perfetto shows it above the "Emacs" process that
   holds every other track. Its slices and track name are unchanged.
-- **A home screen link opens a new window instead of replacing the screen.**
-  Recent files and the `[a]` to `[e]` quick links now split beside
-  `*Tuned Emacs*` and keep the home screen visible.  A window that already
-  shows the target buffer is reused, and an unrelated window is never taken.
-  The home screen is no longer in `tuned-windows-replaceable-roles`, which
-  is empty by default; add `home` there to restore the old behavior.
+- **The home screen has the requested compact layout.** The title is
+  `Welcome to Tuned Emacs`, without the exclamation mark.  `To start:` links
+  Open a File, Open Home Directory and Open Tuned-Emacs Folder.  The four
+  quick links are `[A] Async`, `[D] Doctor`, `[E] Eln-opt` and
+  `[P] Profiling`; each capital is the tool's initial, and the keys work in
+  Evil's normal and motion states too.
+
+- **A home screen quick link opens a new window instead of replacing the
+  screen.** The recent files still open directly and replace the home window,
+  because a file is a destination; the `[A]`, `[D]`, `[E]` and `[P]` tool
+  links split beside `*Tuned Emacs*` and keep it visible.  A window that
+  already shows the tool's buffer is reused, and an unrelated window is never
+  taken.  The home screen is no longer in
+  `tuned-windows-replaceable-roles`, which is empty by default; add `home`
+  there to restore the old behavior.
 
 - **The home screen has a `Doctor` link, and the doctor report is
-  highlighted.** `[e] Doctor` opens the health report, beside the recent
+  highlighted.** `[D] Doctor` opens the health report, beside the recent
   files and the other tool rows; like them it is bound in Evil's normal and
   motion states. The `*tuned-doctor*` buffer now uses `tuned-doctor-mode`
   instead of plain `special-mode`: the version heading, the `ok`, `warn` and

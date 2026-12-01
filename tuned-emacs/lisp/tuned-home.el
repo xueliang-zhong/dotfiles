@@ -51,7 +51,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
 
 (defun tuned-home--insert-head ()
   "Insert the greeting."
-  (tuned-home--insert-centered "Welcome to Tuned Emacs!" 'tuned-home-greeting))
+  (tuned-home--insert-centered "Welcome to Tuned Emacs" 'tuned-home-greeting))
 
 (defun tuned-home--insert-recent ()
   "Insert the recent files, each with the digit that opens it."
@@ -65,7 +65,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
      (lambda (file i)
        (fancy-splash-insert
         :face 'default (if (< i 9) (format "[%d]  " (1+ i)) "     ")
-        :link (list file (lambda (_button) (find-file-other-window file)))
+        :link (list file (lambda (_button) (find-file file)))
         "\n"))
      tuned-home--files)))
 
@@ -83,19 +83,18 @@ the home screen never has to redraw when a task starts or ends."
   (dired (expand-file-name "tuned-emacs" tuned-dotfiles)))
 
 (defconst tuned-home--actions
-  `(("a" "Async" ,(tuned-home--jobs-label) tuned-jobs
+  `(("A" "Async" ,(tuned-home--jobs-label) tuned-jobs
      "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
-    ("b" "Eln-opt" "Eln-opt Native Compilation Report" tuned-eln-opt-report
+    ("D" "Doctor" "Tuned Doctor Report" tuned-doctor
+     "Show what is wrong: version, load failures, packages and startup")
+    ("E" "Eln-opt" "Eln-opt Native Compilation Report" tuned-eln-opt-report
      "Show what tuned-eln-opt compiles: one row per source")
-    ("c" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
-     "Open the trace folder; drag a trace file into ui.perfetto.dev")
-    ("d" "Tuned Emacs" "Open Project Folder" tuned-home--open-tuned-emacs
-     "Open the tuned-emacs source folder in Dired")
-    ("e" "Doctor" "Tuned Doctor Health Report" tuned-doctor
-     "Show what is wrong: version, load failures, packages and startup"))
+    ("P" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
+     "Open the trace folder; drag a trace file into ui.perfetto.dev"))
   "Quick links at the bottom of the home screen.
 Each entry is (KEY GROUP LABEL COMMAND HELP).  KEY opens COMMAND, the way
-the digit keys open the listed recent files.")
+the digit keys open the listed recent files.  The keys are capitals: they
+are the tool's initial, not an order.")
 
 (defun tuned-home--insert-tail ()
   "Insert the quick links, the distro links and the startup time."
@@ -108,7 +107,8 @@ the digit keys open the listed recent files.")
    "     "
    :link `("Open Home Directory" ,(lambda (_button) (dired "~")))
    "     "
-   :link `("Open Dotfiles" ,(lambda (_button) (dired tuned-dotfiles)))
+   :link `("Open Tuned-Emacs Folder"
+           ,(lambda (_button) (tuned-home--open-tuned-emacs)))
    "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
