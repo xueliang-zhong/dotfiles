@@ -24,6 +24,7 @@ permissions:
 jobs:
   quick-tier:
     runs-on: windows-latest
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -31,7 +32,7 @@ jobs:
       EMACS_VERSION: '31.1'
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install GNU Emacs for Windows
         shell: pwsh
@@ -49,6 +50,11 @@ jobs:
           emacs --version | head -n 1
           bash --version | head -n 1
           git --version
+
+      # A fresh runner has no profile, and `tuned test` needs one. This is the
+      # documented Windows setup: Crafted, the packages, autoloads and byte code.
+      - name: Set up the profile
+        run: bash tuned-emacs/bin/tuned setup-windows
 
       - name: Run the quick tier
         run: bash tuned-emacs/bin/tuned test
