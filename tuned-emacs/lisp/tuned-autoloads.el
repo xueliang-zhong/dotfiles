@@ -164,7 +164,8 @@ what the history needs.  Does nothing in batch, or when the mode is 0.")
 (autoload 'tuned-eln-opt-report "tuned-eln-opt"
 "Show what tuned-eln-opt does with each source, in one table row per source.
 The report is computed in a child Emacs; the buffer shows a loader until it is
-ready.  Nothing is compiled." t)
+ready.  Nothing is compiled.  Where native compilation is not supported, the
+buffer says so and no child is started." t)
 (autoload 'tuned-eln-opt-compile-file "tuned-eln-opt"
 "Native-compile FILE now, in the background, even if it is native already or
 failed before.

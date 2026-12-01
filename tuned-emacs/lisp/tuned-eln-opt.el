@@ -1042,7 +1042,6 @@ afresh and would otherwise report the new .eln files as already in use."
     (format "(progn (require 'tuned-eln-opt) (setq tuned-eln-opt--loaded '%S) (tuned-eln-opt--quiet-child) (princ \"\\n<<XL-ELN-OPT-REPORT>>\\n\") (princ (tuned-eln-opt--report-text)))"
             (tuned-eln-opt--loaded-snapshot))))
 
-;;;###autoload
 (defun tuned-eln-opt--unsupported-text ()
   "The report on a platform without native compilation.
 tuned-eln-opt is off there: no child starts, nothing is listed or compiled."
@@ -1051,6 +1050,7 @@ tuned-eln-opt is off there: no child starts, nothing is listed or compiled."
           "native-comp-available-p is nil, so tuned-eln-opt is disabled here:\n"
           "no source is listed, no child Emacs is started and nothing is compiled.\n"))
 
+;;;###autoload
 (defun tuned-eln-opt-report ()
   "Show what tuned-eln-opt does with each source, in one table row per source.
 The report is computed in a child Emacs; the buffer shows a loader until it is
