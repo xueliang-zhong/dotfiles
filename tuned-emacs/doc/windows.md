@@ -76,7 +76,7 @@ Keep `local.el`, `packages.el` and `config.el` there, not in the distribution.
 
 | Item | On Windows |
 | --- | --- |
-| Native compilation | The official dependency bundle has no libgccjit, so there is no native compilation. JIT is off in any case, so nothing changes. |
+| Native compilation | Not supported: the official build has no libgccjit. tuned-eln-opt is off here, and `[b] Eln-opt` shows that the platform does not support native compilation. No child Emacs is started for it. |
 | dired | Windows has no `ls`. Emacs uses the built-in `ls-lisp` emulation, which supports `-alh`. |
 | Fonts and size | JetBrains Mono, then Consolas, is used for `default`, `fixed-pitch`, `fixed-pitch-serif` and `variable-pitch`. The Windows font size is set separately to 120. |
 | Completion | `completion-at-point` (C-M-i) shows its candidates in the minibuffer. The C-n/C-p menu from `tuned-completion` is a posframe child frame on a graphical display (an overlay in a terminal), so it works the same on Windows. `cape-dabbrev` scans only the current buffer, and skips Chinese words and buffers over 200,000 characters. |

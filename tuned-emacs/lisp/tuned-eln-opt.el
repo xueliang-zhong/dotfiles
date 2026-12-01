@@ -1036,13 +1036,29 @@ afresh and would otherwise report the new .eln files as already in use."
             (tuned-eln-opt--loaded-snapshot))))
 
 ;;;###autoload
+(defun tuned-eln-opt--unsupported-text ()
+  "The report on a platform without native compilation.
+tuned-eln-opt is off there: no child starts, nothing is listed or compiled."
+  (concat "tuned-eln-opt report\n\n"
+          "This platform does not support native compilation.\n"
+          "native-comp-available-p is nil, so tuned-eln-opt is disabled here:\n"
+          "no source is listed, no child Emacs is started and nothing is compiled.\n"))
+
 (defun tuned-eln-opt-report ()
   "Show what tuned-eln-opt does with each source, in one table row per source.
 The report is computed in a child Emacs; the buffer shows a loader until it is
-ready.  Nothing is compiled."
+ready.  Nothing is compiled.  Where native compilation is not supported, the
+buffer says so and no child is started."
   (interactive)
   (let ((buf (get-buffer-create "*tuned-eln-opt report*")))
     (tuned-windows-display-buffer buf t)
+    (if (not (tuned-eln-opt--native-available-p))
+        (with-current-buffer buf
+          (let ((inhibit-read-only t))
+            (erase-buffer)
+            (insert (tuned-eln-opt--unsupported-text)))
+          (special-mode)
+          (goto-char (point-min)))
     (unless (tuned-async-busy-p 'tuned-eln-opt-report buf)
       (with-current-buffer buf
         (let ((inhibit-read-only t))
@@ -1058,7 +1074,7 @@ ready.  Nothing is compiled."
                     :name "tuned-eln-opt-report")))
         (tuned-async-own proc buf)
         (tuned-async-slot proc 'tuned-eln-opt-report)
-        (tuned-async-on-exit proc (lambda (p) (tuned-eln-opt--show-report buf (tuned-async-output p))))))
+        (tuned-async-on-exit proc (lambda (p) (tuned-eln-opt--show-report buf (tuned-async-output p)))))))
     buf))
 
 ;;; ---- Starting a child: the history, or an explicit list of files ----

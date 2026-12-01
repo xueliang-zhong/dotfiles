@@ -67,6 +67,8 @@ A forced compile ignores the failed list and the size limit. It does not ignore 
 
 `tuned-eln-opt-report` starts a child that prints the report, and the buffer `*tuned-eln-opt report*` shows a loader until the report arrives. Nothing is compiled. The home screen's `Native` row opens the same buffer.
 
+Where Emacs cannot native-compile (`native-comp-available-p` is nil, as on the official Windows build, which has no libgccjit), tuned-eln-opt is off: the report says that the platform does not support native compilation, and no child is started. The idle timer, `tuned-eln-opt-start` and the force commands do nothing there either.
+
 - Status line: how many sources come from the history, how many entries have no source, and how many files the next run compiles.
 - A table with one row per source: its name without `.el` or `.el.gz`, its size in KB, its status (what this Emacs runs for it: `eln` native, `eln ready` when a current `.eln` exists but this session still runs an older `.elc` or `.el`, `elc` bytecode, `lisp` interpreted; or `failed`, `skipped`), the history entries that use it, and the force command with its full path.
 - A file reaches `eln` only if it is loaded without an explicit suffix. `(load ".../init.el")` always reads that source, so its `.elc` and `.eln` are never used; the profile stubs load `init` and `early-init` without the suffix for this reason (see [startup.md](startup.md)).

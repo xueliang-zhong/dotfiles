@@ -795,5 +795,19 @@ Reading /dev/null fails on Linux Emacs 30.1, so the paths must be real names."
           (when (buffer-live-p buffer) (kill-buffer buffer))))
       (delete-directory dir t))))
 
+;;; A platform without native compilation: the report says so and starts nothing.
+(ert-deftest tuned-eln-opt-report-on-unsupported-platform-starts-no-child ()
+  "Without native compilation the report explains it and no child Emacs starts."
+  (cl-letf (((symbol-function 'tuned-eln-opt--native-available-p) (lambda () nil))
+            ((symbol-function 'tuned-async-start)
+             (lambda (&rest _) (error "a child must not start here"))))
+    (let ((buf (tuned-eln-opt-report)))
+      (unwind-protect
+          (with-current-buffer buf
+            (should (string-match-p "does not support native compilation"
+                                    (buffer-string)))
+            (should (string-match-p "no child Emacs is started" (buffer-string))))
+        (kill-buffer buf)))))
+
 (provide 'tuned-eln-opt-tests)
 ;;; tuned-eln-opt-tests.el ends here

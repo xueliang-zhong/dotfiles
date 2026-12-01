@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Eln-opt is off where native compilation is unsupported (Windows).**
+  `tuned-eln-opt-report` checks `native-comp-available-p` first. Where it is nil,
+  the report says that the platform does not support native compilation, and
+  no child Emacs starts. The idle timer and the compile commands already did
+  nothing there.
+
 - **Windows: a Unix script is run by Git's bash, and spawn failures name the
   program.** `tuned-async-start` used to hand every command to Windows as is.
   A bare name that resolved to an extensionless `#!` script (an npm shim, for
