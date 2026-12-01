@@ -106,6 +106,19 @@ To see the search order that Emacs uses, evaluate this in `M-:` or in the
       (executable-find "sh") (executable-find "bash") (executable-find "git"))
 ```
 
+**`/usr/bin/env: command not found` in eshell or `M-x shell`.** The script's
+first line is `#!/usr/bin/env bash`. A Windows Emacs starts a script itself,
+without Git Bash, and Windows has no `/usr/bin/env`. Run the CLI through
+bash, which is on PATH with Git for Windows:
+
+```bash
+bash tuned-emacs/bin/tuned sync        # in eshell, or any Emacs shell
+bash tuned-emacs/bin/tuned test async  # likewise
+```
+
+Do not run it as `tuned-emacs/bin/tuned` from eshell. `M-x tuned-upgrade`
+already uses bash, so it does not need this.
+
 ## Tests
 
 Three layers check the Windows code:

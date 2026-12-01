@@ -86,7 +86,10 @@ updates what this Emacs will load after a restart, not another profile."
     (append
      (list (concat "EMACS=" (tuned-upgrade--emacs))
            (concat "DOTFILES=" (tuned-upgrade--dotfiles))
-           (concat "PROFILE_DIR=" (directory-file-name user-emacs-directory)))
+           ;; Expanded: bash does not expand a "~" that arrives in an
+           ;; environment variable, so "~/.emacs.d" would never be found.
+           (concat "PROFILE_DIR="
+                   (expand-file-name (directory-file-name user-emacs-directory))))
      (when path (list (concat "PATH=" path)))
      clean)))
 

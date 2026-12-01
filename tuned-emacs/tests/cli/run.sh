@@ -102,5 +102,72 @@ run_case 0 "rollback restores the snapshot" "$TUNED" rollback --force
 restored=$(cat "$PROFILE_DIR/elpa-31.1/pkg/file")
 assert_contains "$restored" "one" "rollback restores the exact file"
 
+# Git Bash paths such as /c/Users/... must reach Emacs as drive paths: Windows
+# Emacs reads "/c/..." relative to the current drive, giving c:/c/Users/...
+new_case
+cat >"$CASE/bin/cygpath" <<'FAKE'
+#!/bin/sh
+# A stand-in for `cygpath -m': /c/x becomes c:/x.
+printf '%s\n' "$2" | sed -E 's#^/([a-z])/#\1:/#'
+FAKE
+chmod +x "$CASE/bin/cygpath"
+export DOTFILES="/c/Users/John Smith/workspace/dotfiles"
+run_case 0 "autoloads pass Windows drive paths to Emacs" "$TUNED" autoloads
+logged=$(cat "$FAKE_EMACS_LOG")
+assert_contains "$logged" "c:/Users/John Smith/workspace/dotfiles/tuned-emacs/lisp" \
+    "autoloads use the drive path"
+case $logged in
+    */c/Users/*) printf '  FAIL  autoloads leave a /c/ path in the Emacs call\n%s\n' "$logged"
+        fail=$((fail + 1)) ;;
+    *) printf '  ok    autoloads leave no /c/ path in the Emacs call\n'
+        pass=$((pass + 1)) ;;
+esac
+
+# Every path that a command embeds in an --eval form must reach Emacs as a
+# drive path, whatever characters the folder name has.  Rows are
+# GIT-BASH-PATH|DRIVE-PATH|NAME.
+path_rows='/c/Users/John Smith/workspace/dotfiles|c:/Users/John Smith/workspace/dotfiles|spaces
+/c/Program Files (x86)/dotfiles|c:/Program Files (x86)/dotfiles|parentheses
+/c/Users/O'"'"'Brien/dotfiles|c:/Users/O'"'"'Brien/dotfiles|apostrophe
+/d/work & play/dotfiles|d:/work & play/dotfiles|ampersand
+/c/Users/张伟/workspace/dotfiles|c:/Users/张伟/workspace/dotfiles|non-ascii
+/d/My Projects/2026 notes/dotfiles|d:/My Projects/2026 notes/dotfiles|several spaces'
+while IFS='|' read -r git_path drive_path row_name; do
+    new_case
+    cat >"$CASE/bin/cygpath" <<'FAKE'
+#!/bin/sh
+# A stand-in for `cygpath -m': /c/x becomes c:/x.
+printf '%s\n' "$2" | sed -E 's#^/([a-z])/#\1:/#'
+FAKE
+    chmod +x "$CASE/bin/cygpath"
+    export DOTFILES=$git_path
+    for command in autoloads compile-lisp; do
+        : >"$FAKE_EMACS_LOG"
+        run_case 0 "$row_name: $command passes a drive path" "$TUNED" "$command"
+        logged=$(cat "$FAKE_EMACS_LOG")
+        assert_contains "$logged" "$drive_path" \
+            "$row_name: $command names the drive path"
+        case $logged in
+            *"$git_path"*)
+                printf '  FAIL  %s: %s still passes the Git Bash path\n%s\n' \
+                    "$row_name" "$command" "$logged"
+                fail=$((fail + 1)) ;;
+            *) printf '  ok    %s: %s passes no Git Bash path\n' "$row_name" "$command"
+                pass=$((pass + 1)) ;;
+        esac
+    done
+done <<ROWS
+$path_rows
+ROWS
+
+# A PROFILE_DIR written as "~/..." (as Emacs may report user-emacs-directory)
+# must still find the profile.
+new_case
+mkdir -p "$HOME/tilde-profile"
+printf ';;; init.el\n' >"$HOME/tilde-profile/init.el"
+export PROFILE_DIR='~/tilde-profile'
+run_case 0 "a ~ in PROFILE_DIR finds the profile" "$TUNED" test smoke
+export PROFILE_DIR="$PROFILE_DIR"
+
 printf 'tuned CLI tests: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

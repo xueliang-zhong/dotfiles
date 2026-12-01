@@ -158,6 +158,12 @@ if [ -z "$profile_dir_given" ] && is_windows &&
     PROFILE_DIR=$(winpath "$HOME/.emacs.d")
 fi
 
+# A "~" in PROFILE_DIR, from the environment or a caller, is not expanded by
+# bash, so the profile would look missing.  Expand it here, once.
+case $PROFILE_DIR in
+    "~" | "~/"*) PROFILE_DIR=$HOME${PROFILE_DIR#"~"} ;;
+esac
+
 require_emacs() {
     command -v "$EMACS" >/dev/null 2>&1 ||
         die "emacs not found: put Emacs 30+ on PATH, or set EMACS=/path/to/emacs"
@@ -274,8 +280,11 @@ cmd_crafted_install() {
 # hand, so a command's definition and its autoload cannot drift apart.
 cmd_autoloads() {
     require_emacs
-    local lisp="$DOTFILES/tuned-emacs/lisp"
-    local output="$lisp/tuned-autoloads.el"
+    # Emacs reads these paths inside --eval, so they must be in the form
+    # native Windows Emacs understands: "/c/Users/..." would become "C:/c/...".
+    local lisp output
+    lisp=$(winpath "$DOTFILES/tuned-emacs/lisp")
+    output="$lisp/tuned-autoloads.el"
     # loaddefs-generate always writes its own standard preamble, which says
     # the file is part of GNU Emacs.  Generate the file normally, then keep
     # only the body after its Code marker and write our one header around it.

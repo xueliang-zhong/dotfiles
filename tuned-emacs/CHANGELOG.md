@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`tuned-upgrade` finds the profile.** The updater got `PROFILE_DIR` from
+  `user-emacs-directory` as the literal `~/.emacs.d`, and bash does not expand a
+  `~` in an environment variable, so `bin/tuned upgrade` reported "no profile".
+  The path is now expanded in Lisp, and `bin/tuned` expands a `~` in
+  `PROFILE_DIR` itself.
+- **Windows: `bin/tuned sync` passes drive paths to Emacs.** `autoloads` built
+  its paths from the Git Bash `$DOTFILES` (`/c/Users/...`), which Windows Emacs
+  read as `c:/c/Users/...`. It now converts them with `winpath`. Also documented
+  that the CLI runs from eshell as `bash tuned-emacs/bin/tuned`, because the
+  `#!/usr/bin/env bash` line cannot be used by a Windows Emacs.
 - **Eln-opt forgets a failure once the file compiles.** A source that failed and
   then compiled again stayed in the failed list, so the job showed a failure that
   no longer existed. A successful compile now drops its record.

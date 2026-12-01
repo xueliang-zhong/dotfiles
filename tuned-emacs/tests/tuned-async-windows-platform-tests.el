@@ -160,5 +160,65 @@ Rebinding `system-type' itself would also switch Emacs's file-name code."
       (should (equal (tuned-org-babel--command "shell" "ls")
                      '("sh" "-c" "ls"))))))
 
+;;; Path handling on Windows: folder names with the characters Windows users
+;;; actually have.  Each case runs the Windows branch on real files.
+
+(defconst tuned-async-windows-platform-test--awkward-names
+  '("Program Files (x86)" "O'Brien" "work & play" "张伟 notes" "My  Projects")
+  "Folder names that a Windows profile, a Git install or a project may have.")
+
+(ert-deftest tuned-async-windows-platform-script-in-awkward-folders ()
+  "A #! shim in any awkward folder runs through bash, with its exact path."
+  (dolist (name tuned-async-windows-platform-test--awkward-names)
+    (let* ((root (make-temp-file "tuned-async-awkward-" t))
+           (folder (expand-file-name name root))
+           (script (tuned-async-windows-platform-test--script folder "npm" "#!/bin/sh\n")))
+      (unwind-protect
+          (tuned-async-windows-platform-test--as t
+            (cl-letf (((symbol-function 'executable-find)
+                       (lambda (_name) script))
+                      ((symbol-function 'tuned-async-windows-bash)
+                       (lambda () "C:/Program Files (x86)/Git/bin/bash.exe")))
+              (should (equal (tuned-async--windows-command '("npm" "ci"))
+                             (list "C:/Program Files (x86)/Git/bin/bash.exe"
+                                   script "ci")))))
+        (delete-directory root t)))))
+
+(ert-deftest tuned-async-windows-platform-git-bash-beside-awkward-git ()
+  "Git's bash is found from a git.exe whose folders have parentheses and spaces."
+  (let* ((root (make-temp-file "tuned-async-gitroot-" t))
+         (git-root (expand-file-name "Program Files (x86)/Git" root))
+         (git (expand-file-name "cmd/git.exe" git-root))
+         (bash (expand-file-name "usr/bin/bash.exe" git-root)))
+    (unwind-protect
+        (progn
+          (tuned-async-windows-platform-test--script (file-name-directory bash)
+                                                     "bash.exe" "MZ")
+          (tuned-async-windows-platform-test--as t
+            (cl-letf (((symbol-function 'executable-find)
+                       (lambda (name) (and (equal name "git") git)))
+                      ((symbol-function 'file-executable-p)
+                       (lambda (file) (equal file bash))))
+              (should (equal (tuned-async-windows-bash) bash)))))
+      (delete-directory root t))))
+
+(ert-deftest tuned-async-windows-platform-spawn-keeps-awkward-arguments ()
+  "Each argument reaches the child as one string, quotes and spaces included."
+  (let* ((root (make-temp-file "tuned-async-args-" t))
+         (dir (expand-file-name "O'Brien's & 张伟 (copy)" root))
+         (command (tuned-async-evaluate--command "nonce" dir)))
+    (unwind-protect
+        (progn
+          (should (member (directory-file-name dir) command))
+          (should (member (expand-file-name "init.el" dir) command)))
+      (delete-directory root t))))
+
+(ert-deftest tuned-eln-opt-force-text-reads-back-non-ascii-paths ()
+  "The copyable compile hint reads back the same file name for non-ASCII paths."
+  (dolist (src '("C:/Users/张伟/.emacs.d/lisp/a.el"
+                 "C:/Users/O'Brien/My Projects (2026)/b.el"))
+    (let ((text (tuned-eln-opt--force-text "eln" src)))
+      (should (equal (cadr (read text)) (abbreviate-file-name src))))))
+
 (provide 'tuned-async-windows-platform-tests)
 ;;; tuned-async-windows-platform-tests.el ends here
