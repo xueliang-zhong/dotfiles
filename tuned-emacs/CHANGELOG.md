@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Eln-opt forgets a failure once the file compiles.** A source that failed and
+  then compiled again stayed in the failed list, so the job showed a failure that
+  no longer existed. A successful compile now drops its record.
 - **Home screen digit keys are named commands.** Keys 1 to 9 on the home screen
   ran anonymous lambdas, so a perf trace showed "(anonymous command)" for opening
   a recent file. They are now `tuned-home-open-recent-1` to `-9`.

@@ -285,6 +285,11 @@ SOURCE is nil when the entry has no source; WHY then says why."
   "The source files of the history entries in scope, each once."
   (delete-dups (delq nil (mapcar #'cadr (tuned-eln-opt--rows)))))
 
+(defun tuned-eln-opt--without-failure (failed src)
+  "Return the FAILED list without SRC's record.
+A source that compiles again must not stay listed as failed."
+  (seq-remove (lambda (row) (equal (car row) src)) failed))
+
 (defun tuned-eln-opt--failed ()
   "The failed list: an alist (SOURCE . MTIME-IT-FAILED-AT).
 A corrupt or circular state file gives nil instead of breaking the report."
@@ -604,7 +609,9 @@ recorded too: it follows the marker between files (see
                       (tuned-eln-opt--ensure-elc src)
                       (native-compile src (comp-el-to-eln-filename src))
                       (if (file-exists-p (comp-el-to-eln-filename src))
-                          (progn (tuned-eln-opt--remove-stale src) (cl-incf done))
+                          (progn (tuned-eln-opt--remove-stale src)
+                                 (setq failed (tuned-eln-opt--without-failure failed src))
+                                 (cl-incf done))
                         (push (list src (tuned-eln-opt--mtime src) "no .eln was written"
                                     (format-time-string "%Y-%m-%d %H:%M"))
                               failed)

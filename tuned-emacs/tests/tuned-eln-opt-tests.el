@@ -810,4 +810,12 @@ Reading /dev/null fails on Linux Emacs 30.1, so the paths must be real names."
         (kill-buffer buf)))))
 
 (provide 'tuned-eln-opt-tests)
+;;; A source that compiles again leaves the failed list.
+(ert-deftest tuned-eln-opt-success-forgets-the-failure ()
+  "Dropping one source keeps the other records and forgets only its own."
+  (let ((failed '(("/a.el" 1.0 "boom" "t") ("/b.el" 2.0 "boom" "t"))))
+    (should (equal (tuned-eln-opt--without-failure failed "/a.el")
+                   '(("/b.el" 2.0 "boom" "t"))))
+    (should (equal (tuned-eln-opt--without-failure failed "/c.el") failed))))
+
 ;;; tuned-eln-opt-tests.el ends here
