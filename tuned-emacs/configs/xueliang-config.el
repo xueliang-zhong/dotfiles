@@ -838,8 +838,8 @@ left alone because a collection there would stall completion."
 ;; or the Rime backend can be added later.  Keep the macOS input source on
 ;; English (see `xueliang-ime-english'): an active system IME would consume
 ;; the keys before pyim ever sees them.
-(require 'pyim-basedict)                 ; registers the dictionary, lazily
-(pyim-basedict-enable)
+(require 'pyim-basedict nil t)           ; registers the dictionary, lazily
+(when (featurep 'pyim-basedict) (pyim-basedict-enable))
 ;; A second, bigger word list (THUOCL, fetched from Git by init.el): the small
 ;; dictionary ranks 进天/术入发/北经大学 where this one gives 今天/输入法/北京大学.
 ;; Without it pyim still works; the require below is then just nil.

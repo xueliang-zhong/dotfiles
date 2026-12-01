@@ -89,6 +89,7 @@ ARGS are passed through to `tuned-async-evaluate'."
 
 (ert-deftest tuned-async-evaluate-reports-a-child-that-prints-no-result ()
   "A child that ends without the marker still gets a callback, with the reason."
+  (skip-unless (file-executable-p "/usr/bin/false"))
   (let* ((box (list nil))
          (tuned-async-evaluate-program "/usr/bin/false")
          (proc (tuned-async-evaluate

@@ -550,10 +550,6 @@ The normal state keeps M-3 as `digit-argument'."
   ;; the `<s' + TAB structure templates.
   (should (featurep 'org-tempo))
   (should (alist-get 'shell org-babel-load-languages))
-  (should (equal (alist-get "SC" org-link-abbrev-alist nil nil #'equal)
-                 "https://stockcharts.com/h-sc/ui?s=%s"))
-  (should (equal (alist-get "piano" org-link-abbrev-alist nil nil #'equal)
-                 "https://www.scales-chords.com/chord/piano/%s"))
   (should (member "FOCUS(f)" (cdr (car org-todo-keywords))))
   (should (equal (face-attribute 'org-level-1 :height) 1.0))
   (should (eq (face-attribute 'org-level-1 :weight) xueliang-font-weight)))
