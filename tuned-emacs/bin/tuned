@@ -804,15 +804,23 @@ cmd_compile_lisp() {
   (require 'bytecomp)
   (let* ((dir (expand-file-name \"tuned-emacs\" \"$(winpath "$DOTFILES")\"))
          (files (append (mapcar (lambda (f) (expand-file-name f dir))
-                                '(\"early-init.el\" \"init.el\"
-                                  \"configs/xueliang-config.el\"
-                                  \"configs/xueliang-packages.el\"))
+                                '(\"early-init.el\" \"init.el\"))
                         (directory-files (expand-file-name \"lisp\" dir) t \"\\\\.el\\\\'\")))
+         ;; The author's files need the author's packages, which a fresh
+         ;; profile may not have.  A failure there is reported, not fatal.
+         (optional (mapcar (lambda (f) (expand-file-name f dir))
+                           '(\"configs/xueliang-config.el\" \"configs/xueliang-packages.el\")))
          (done 0) (failed nil))
     (dolist (f files)
       (when (file-newer-than-file-p f (concat f \"c\"))
         (let ((byte-compile-verbose nil))
           (if (byte-compile-file f) (setq done (1+ done)) (push f failed)))))
+    (dolist (f optional)
+      (when (file-newer-than-file-p f (concat f \"c\"))
+        (let ((byte-compile-verbose nil))
+          (if (byte-compile-file f)
+              (setq done (1+ done))
+            (message \"not byte-compiled (a package it needs may be missing): %s\" f)))))
     (when (equal (getenv \"TUNED_PROGRESS\") \"1\")
       (princ (format \"byte-compiled %d file(s)\\n\" done)))
     (when failed
