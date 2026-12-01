@@ -53,8 +53,9 @@ jobs:
 
       # A fresh runner has no profile, and `tuned test` needs one. This is the
       # documented Windows setup: Crafted, the packages, autoloads and byte code.
+      # Traced (bash -x): the failing command shows in the log.
       - name: Set up the profile
-        run: bash tuned-emacs/bin/tuned setup-windows
+        run: bash -x tuned-emacs/bin/tuned setup-windows
 
       - name: Run the quick tier
         run: bash tuned-emacs/bin/tuned test
