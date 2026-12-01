@@ -70,6 +70,14 @@ jobs:
           }
           & $gpg --version | Select-Object -First 1
 
+      # Diagnostics for the GNU ELPA signature check: which gpg Emacs finds,
+      # and whether the shipped keyring imports, with errors printed.
+      - name: Diagnose the signature check
+        run: |
+          which -a gpg || true
+          gpg --version | head -n 1 || true
+          emacs --batch -Q --eval "(progn (require 'package) (message \"epg=%S gpg=%S home=%S\" epg-gpg-program (executable-find epg-gpg-program) package-gnupghome-dir) (condition-case e (progn (package-import-keyring (expand-file-name \"package-keyring.gpg\" data-directory)) (message \"keyring import ok\")) (error (message \"keyring import ERR %S\" e))))" 2>&1 | tail -n 5
+
       # Traced (bash -x): the failing command shows in the log.
       - name: Set up the profile
         run: bash -x tuned-emacs/bin/tuned setup-windows
