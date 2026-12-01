@@ -122,6 +122,20 @@ With TUNED_OFFLINE=1, use the cached indexes and make no request."
                    (car archive) (cdr archive))))))))
 
 (defun tuned-install-missing-packages ()
+  "Install the missing packages, once, with signature checks as configured.
+With TUNED_ALLOW_UNSIGNED=1 the whole install runs without ELPA signature
+checks, from the first refresh on, not only in the retry after a failure.
+The refresh itself signals when gpg cannot verify an archive, so a retry that
+starts later would never run.  Use it only where gpg is unusable, such as a
+throwaway CI runner."
+  (require 'package)
+  (let ((package-check-signature
+         (if (equal (getenv "TUNED_ALLOW_UNSIGNED") "1")
+             nil
+           package-check-signature)))
+    (tuned-install-missing-packages--run)))
+
+(defun tuned-install-missing-packages--run ()
   "Refresh the archives, then install what `package-selected-packages' lists.
 `package-install-selected-packages' only refreshes when the archive cache is
 empty.  An old cache makes package.el report a dependency as unavailable

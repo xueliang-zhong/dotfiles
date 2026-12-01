@@ -129,6 +129,9 @@ Three layers check the Windows code:
   bash search), so the branch logic is checked on macOS and Linux.
 - `bin/tuned test` runs the quick tier. Its paths can contain spaces; the
   suites were checked from a copy under a folder with a space in its name.
+- `.github/workflows/tuned-emacs-windows.yml` sets `TUNED_ALLOW_UNSIGNED=1`
+  for its setup step, so GNU ELPA packages are installed without signature
+  checks there. Do not use that setting on a machine you keep.
 - `.github/workflows/tuned-emacs-windows.yml` runs the quick tier on
   `windows-latest` with the GNU Emacs build above and Git Bash. It is the only
   check that starts a real Windows Emacs. Its first runs may still show

@@ -160,7 +160,7 @@
                             (error-message-string error)))))
 
 (ert-deftest tuned-bootstrap-last-resort-turns-off-signature-checks ()
-  "Only the explicit opt-in runs the third attempt with signatures off."
+  "The explicit opt-in runs every attempt with signatures off."
   (let ((refreshed 0) (installs 0) (seen nil) (ready nil)
          (package-selected-packages '(one two))
          (package-check-signature t)
@@ -183,7 +183,7 @@
     (should (= refreshed 3))
     (should (= installs 3))
     ;; The first two attempts keep the user's setting; the last is nil.
-    (should (equal (nreverse seen) '(t t nil)))))
+    (should (equal (nreverse seen) '(nil nil nil)))))
 
 (ert-deftest tuned-bootstrap-still-missing-is-an-error-that-names-why ()
   "After every retry, missing packages raise one error naming the unavailable ones."
@@ -279,6 +279,20 @@
                  (lambda () (push 'lock order))))
         (tuned-bootstrap)))
     (should (equal (nreverse order) '(packages vc lock)))))
+
+(ert-deftest tuned-bootstrap-allow-unsigned-applies-from-the-start ()
+  "TUNED_ALLOW_UNSIGNED=1 turns signature checks off for the whole install."
+  (let ((seen nil))
+    (cl-letf (((symbol-function 'tuned-install-missing-packages--run)
+               (lambda () (push package-check-signature seen))))
+      (let ((package-check-signature t)
+            (process-environment (cons "TUNED_ALLOW_UNSIGNED=1" process-environment)))
+        (tuned-install-missing-packages))
+      (let ((package-check-signature t)
+            (process-environment (cons "TUNED_ALLOW_UNSIGNED=0" process-environment)))
+        (tuned-install-missing-packages)))
+    ;; Calls in order: the 1 run dropped the checks, the 0 run kept them.
+    (should (equal (nreverse seen) '(nil t)))))
 
 (provide 'tuned-bootstrap-tests)
 ;;; tuned-bootstrap-tests.el ends here

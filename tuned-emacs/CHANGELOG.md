@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`TUNED_ALLOW_UNSIGNED=1` applies to the whole install.** It used to take
+  effect only in the retry after a failed install, but a failed refresh raises
+  its error first, so the retry never ran. It now turns signature checks off
+  for the whole package install. The Windows CI job sets it, because its gpg
+  cannot verify GNU ELPA archives.
 - **`tuned-upgrade` finds the profile.** The updater got `PROFILE_DIR` from
   `user-emacs-directory` as the literal `~/.emacs.d`, and bash does not expand a
   `~` in an environment variable, so `bin/tuned upgrade` reported "no profile".
