@@ -9,7 +9,6 @@
 (setq tuned-windows-refresh-on-selection nil)
 (setq tuned-jobs-history-size 42)
 (setq tuned-dired-preview-buffer-name "*tuned-sample-preview*")
-(setq tuned-eln-opt-idle 2.0)
 
 (defvar tuned-sample-home-hook nil
   "Set when the sample's `tuned-home-mode-hook' function runs.")

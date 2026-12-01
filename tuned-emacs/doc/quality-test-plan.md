@@ -104,7 +104,6 @@ Tests per module, counting only the module's own suite (the smoke suite's
 | `tuned-jobs` | 792 | 24 | |
 | `tuned-dired` | 890 | 31 | |
 | `tuned-git-status` | 1,171 | 45 | |
-| `tuned-eln-opt` | 1,107 | 44 | |
 | `tuned-async` | 970 | 83 | Plus the kit, the bench and the L2/L3 volumes |
 
 Known problems this design fixes (all verified at `6c8cf6a`):
@@ -117,7 +116,6 @@ Known problems this design fixes (all verified at `6c8cf6a`):
 | Package downloads bypass the async layer: raw `make-process`, a wait loop with no deadline, no reaper for a lost sentinel (a known Emacs 30.1 problem, see `tuned-async.md`) | `tuned-fetch--run`, `lisp/tuned-package-fetch.el:22` |
 | Unsigned package installs as a silent last resort | `tuned-install-missing-packages`, `lisp/tuned-bootstrap.el:160` |
 | Org Babel live output copies the whole output buffer on every redraw (quadratic for long, large runs) | `tuned-org-babel--output-lines`, `lisp/tuned-org-babel-async.el:109` |
-| History and recentf files are read without a size limit | `tuned-eln-opt--read-setq`, `lisp/tuned-eln-opt.el:64` |
 | Trace files are written with the default umask | `tuned-perf--write-file`, `lisp/tuned-perf-trace.el:603` |
 
 Already in place, so do not rebuild it: fault-isolated startup
@@ -137,7 +135,7 @@ until the ratchet exists.
 
 | Class | Risk | Modules | Levels required | Coverage target |
 | --- | --- | --- | --- | --- |
-| R1 Data integrity | The user's repository, packages or native code changed wrongly, or a failure reported as success | `tuned-git-core`, `tuned-git-commands`, the write commands of `tuned-git-status`, `tuned-bootstrap`, `tuned-package-fetch`, `tuned-package-install`, `tuned-upgrade`, `tuned-eln-opt`, `bin/tuned` | invariants, contract, fault, model-based for Git | 80% |
+| R1 Data integrity | The user's repository, packages or native code changed wrongly, or a failure reported as success | `tuned-git-core`, `tuned-git-commands`, the write commands of `tuned-git-status`, `tuned-bootstrap`, `tuned-package-fetch`, `tuned-package-install`, `tuned-upgrade`, `bin/tuned` | invariants, contract, fault, model-based for Git | 80% |
 | R2 Availability | Emacs does not start, starts slowly, starts without keys, or a user's configuration stops working after an upgrade | `tuned-early`, `tuned-core`, `tuned-crafted`, `init.el`, `tuned-key-bindings`, `tuned-home`, `tuned-doctor` | invariants, contract, a fault matrix over every module, startup budgets, the user configuration contract (WP9) | 70% |
 | R3 Responsiveness | The UI blocks, a task leaks, a view shows stale data | `tuned-dired`, `tuned-org-babel-async`, `tuned-lookup`, `tuned-consult-spell`, `tuned-tagbar`, `tuned-jobs`, `tuned-spinner`, `tuned-windows`, `tuned-completion`, `tuned-git-show`, the read paths of `tuned-git-status` | contract, the conformance kit, a stall budget | 60% |
 | R4 Developer tools | A trace or report is wrong | `tuned-perf-trace`, `tuned-perf-probes`, `tuned-native-compile` | contract, leak fixture | reported only |
@@ -497,15 +495,6 @@ explains each gap.
   file with mode 0600 (wrap the write in `(with-file-modes #o600 ...)`), so the renamed trace is never readable by others. Test:
   the mode of a written trace is `#o600`. Note in `doc/tuned-perf-trace.md`
   that traces hold command, buffer and file names.
-- **Size limit for state files.** Add `defcustom tuned-eln-opt-state-max-bytes`
-  (default 8 MB). `tuned-eln-opt--read-setq` returns nil and logs one message
-  for a file larger than that. Test with a sparse or generated file just over
-  the limit.
-- **Pid lock race.** Test `tuned-eln-opt--lock` from two child Emacs started
-  together: at most one holds the lock, or, if both do, the only effect is a
-  duplicate compilation (as `doc/tuned-eln-opt.md` documents). If the test
-  shows any other outcome, that is a defect: add it with
-  `:expected-result :failed` and stop to report it.
 
 Mark residual risks 4 and 5 as closed in `doc/quality-audit.md`, and 1 once
 WP4b has landed, and 6 once the Org tail fix in WP6 has landed.

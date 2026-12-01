@@ -112,7 +112,7 @@
           (with-temp-file (expand-file-name "custom.el" user-emacs-directory)
             (insert "(setq xl-dotfiles \"/tmp/dotfiles/\")\n"))
           (with-temp-file (expand-file-name "history" user-emacs-directory)
-            (insert "(xl-git-status) (xl-eln-opt-report) xueliang\n"))
+            (insert "(xl-git-status) (xl-async-jobs) xueliang\n"))
           (let ((result (tuned-doctor--check-xl-names)))
             (should (eq (plist-get result :status) 'warn))
             (should (string-match-p "3 in custom.el, history"

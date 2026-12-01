@@ -22,11 +22,11 @@ nothing checks:
   that every bound command is defined. Nothing checks that pressing the key
   in a real buffer does what the user expects.
 - **Code that batch mode never runs.** In batch, `noninteractive` is t, idle
-  timers hardly ever fire, and the command loop does not run. Eight places in
+  timers hardly ever fire, and the command loop does not run. Several places in
   `lisp/` branch on `noninteractive`, `daemonp`, `display-graphic-p` or
-  `window-system` (`tuned-completion`, `tuned-eln-opt`, `tuned-spinner`,
-  `tuned-tagbar`), and five modules rely on idle timers (`tuned-completion`,
-  `tuned-eln-opt`, `tuned-dired`, `tuned-tagbar`, and the idle requires in
+  `window-system` (`tuned-completion`, `tuned-spinner`,
+  `tuned-tagbar`), and several modules rely on idle timers (`tuned-completion`,
+  `tuned-dired`, `tuned-tagbar`, and the idle requires in
   the author's configuration).
 - **A real startup.** `tuned bench startup` measures batch startup, where
   `init.el` is loaded with `-l` after Emacs's own init has finished, so its
@@ -75,7 +75,6 @@ appear unnoticed:
 | --- | --- | --- |
 | `tuned-jobs.el` | `:filter-return` advice on `tuned-async-start`, and a repeating timer every 5 s (`tuned-jobs--stall-timer`), installed when the first task registers | Registers tasks started outside the registry; marks tasks that have written no output for their stall limit |
 | `tuned-early.el` | `tuned--note-load` on `after-load-functions` during startup, removed by `tuned--slow-start-report` on `emacs-startup-hook` | The slow-start record (`startup-slow.log`) |
-| `tuned-eln-opt.el` | `tuned-eln-opt--advised-remember` on `kill-emacs-hook` (not in batch) | Records advised primitives at exit, so their trampolines can be built before the next start |
 
 `tuned-perf-trace` and `tuned-perf-probes` install hooks and advice only
 while the user records a trace (`tuned-perf-trace-start` to
@@ -95,7 +94,7 @@ where KIND is `monitoring-exception`, `on-demand` or `feature`.
 | --- | --- | --- |
 | `tuned-static-no-sync-io-in-lisp` | `call-process`, `call-process-region`, `process-file`, `process-lines`, `shell-command`, `shell-command-to-string`, `url-retrieve-synchronously`; `accept-process-output` with a non-zero wait | Empty for the first group: a check on 2026-11-30 found none of these calls in `lisp/`. For `accept-process-output`: the install-path wait loops in `tuned-bootstrap.el` and `tuned-package-fetch.el` (synchronous by design, at install time), and the zero-wait drains in `tuned-async.el` |
 | `tuned-static-no-new-global-hooks` | `add-hook` without a non-nil LOCAL argument on a watched hook: `pre-command-hook`, `post-command-hook`, `after-load-functions`, `after-change-functions`, `pre-redisplay-functions`, `post-gc-hook`, `window-selection-change-functions`, `window-configuration-change-hook`, `window-buffer-change-functions`, `buffer-list-update-hook`, `focus-in-hook`, `kill-emacs-hook`, `after-save-hook`, `before-save-hook`, `after-change-major-mode-hook` | Every current use, each with its KIND and reason, built by reading the current code |
-| `tuned-static-no-new-advice` | `advice-add` on any symbol | Every current use (`tuned-consult-spinner`, `tuned-eln-opt`, `tuned-jobs`, `tuned-org-babel-async`, `tuned-perf-probes`, `tuned-perf-trace`), each with its KIND and reason |
+| `tuned-static-no-new-advice` | `advice-add` on any symbol | Every current use (`tuned-consult-spinner`, `tuned-jobs`, `tuned-org-babel-async`, `tuned-perf-probes`, `tuned-perf-trace`), each with its KIND and reason |
 | `tuned-static-no-repeating-timers` | `run-with-timer` or `run-at-time` with a non-nil REPEAT argument (`run-with-idle-timer` is allowed) | Every current use, for example the `tuned-jobs` stall timer and the spinner's animation while a task runs, each with its KIND and reason |
 | `tuned-static-monitoring-exceptions-are-three` | (a check on the allowlists themselves) | Fails unless exactly the three exceptions above carry KIND `monitoring-exception`. Adding a fourth means changing this test, which a reviewer sees |
 | `tuned-static-lisp-never-loads-test-kits` | A `require` or `load` in `lisp/` of any file from `tests/` | none |
@@ -175,7 +174,6 @@ part of the rule, not optional.
 | `tuned-spinner` | 817 | 327 | 0.40 |
 | `tuned-early` | 342 | 175 | 0.51 |
 | `tuned-completion` | 1,615 | 871 | 0.54 |
-| `tuned-eln-opt` | 2,856 | 1,900 | 0.67 |
 | `tuned-git-commands` | 1,056 | 748 | 0.71 |
 | `tuned-perf-trace` | 4,572 | 3,273 | 0.72 |
 | `tuned-jobs` | 1,697 | 1,237 | 0.73 |
@@ -217,7 +215,7 @@ round the rule:
 
 | Check | Fails when | Starting state (measured 2026-11-30) |
 | --- | --- | --- |
-| `tuned-static-line-length` | a code line in `lisp/` or `tests/` is wider than 100 columns | 19 such lines in `lisp/` (12 of them in `tuned-eln-opt.el`; the longest, 280 columns, in `tuned-bootstrap.el`) and 15 in `tests/`. They go in an allowlist of `(FILE LINE-TEXT REASON)` that may only shrink: long strings that are messages or URLs, nothing else |
+| `tuned-static-line-length` | a code line in `lisp/` or `tests/` is wider than 100 columns | 19 such lines in `lisp/` (the longest, 280 columns, in `tuned-bootstrap.el`) and 15 in `tests/`. They go in an allowlist of `(FILE LINE-TEXT REASON)` that may only shrink: long strings that are messages or URLs, nothing else |
 | `tuned-static-form-density` | a file in `lisp/` or `tests/` averages more than 5 atoms per code line | the densest file today is `lisp/tuned-key-bindings.el` at 4.19 (its binding tables); the densest test file is `tests/tuned-doctor-tests.el` at 3.62. Together with the line length, which already bounds what one line can hold, this keeps code formatted as it is written today |
 | `tuned-static-tests-assert-something` | an `ert-deftest` has no `should`, `should-not`, `should-error`, `ert-fail` or kit assertion, or its only assertions test constants (`(should t)`, `(should-not nil)`, `(should "x")`) | to be measured at implementation time; any existing case is fixed, not allowlisted |
 | `tuned-static-no-duplicate-tests` | two `ert-deftest` forms have the same body (compared as read forms, with the test name and doc string removed) | to be measured; duplicates are merged |
@@ -269,10 +267,7 @@ machine) show what happens without isolation. Every test at these levels:
   `127.0.0.1:9` (nothing listens there, so an accidental request fails at
   once), and remotes are local bare repositories or `file://` URLs;
 - **never reads the real user folder**: the profile under test uses one of
-  the three configurations below, chosen explicitly;
-- turns **background native compilation off** unless the test is about it
-  (`tuned-eln-opt-mode` set to 0 before init), so an idle child compile cannot
-  appear in an unrelated test.
+  the three configurations below, chosen explicitly.
 
 ### The configurations under test
 
@@ -379,7 +374,7 @@ module that displays a buffer: `tuned-git-status`, `tuned-git-show`,
 `tests/integration-jobs-tests.el`. Modules: `tuned-jobs` with each module
 that starts background work: Git writes and network commands,
 `tuned-org-babel-async`, `tuned-dired` listings and previews,
-`tuned-lookup`, `tuned-native-compile`, `tuned-eln-opt`'s child,
+`tuned-lookup`, `tuned-native-compile`,
 `tuned-consult-spell`.
 
 - **C3.1** Each producer registers its task with the kind, resource and
@@ -552,13 +547,6 @@ not by a plain quit. 4. `tuned-system-restart`. 5. In the new daemon,
 line 40, the home screen's recent files list the file, and the history entry
 is there. 6. A plain quit and start (no restart command) gives the home
 screen instead.
-
-**J10 Background native compilation** (`blank`, with
-`tuned-eln-opt-mode` on and `tuned-eln-opt-idle` set to 1 s).
-1. Start and stay idle. 2. Within 30 s the jobs list shows the child compile
-task, and it finishes. 3. The `.eln` files it reports exist. 4. During the
-run, the stall meter stays under 50 ms: the compile happens in the child,
-not in the session.
 
 **J11 A broken configuration still gives a working Emacs** (a `blank`
 folder whose `config.el` signals halfway through).

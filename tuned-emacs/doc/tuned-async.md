@@ -293,7 +293,7 @@ Behaviour that callers rely on (covered by existing tests): ON-DONE runs in OWNE
 
 ## Loader split
 
-`tuned-spinner-*` does not depend on processes, so it lives in `lisp/tuned-spinner.el` (`provide 'tuned-spinner`). The process layer no longer requires it: `tuned-async.el` draws nothing, and every caller that shows a loader (`tuned-git-status`, `tuned-dired`, `tuned-org-babel-async`, `tuned-eln-opt`, ...) requires `tuned-spinner` itself. The dependency now points one way, process -> UI is gone.
+`tuned-spinner-*` does not depend on processes, so it lives in `lisp/tuned-spinner.el` (`provide 'tuned-spinner`). The process layer no longer requires it: `tuned-async.el` draws nothing, and every caller that shows a loader (`tuned-git-status`, `tuned-dired`, `tuned-org-babel-async`, ...) requires `tuned-spinner` itself. The dependency now points one way, process -> UI is gone.
 
 ## Observation (perfetto)
 

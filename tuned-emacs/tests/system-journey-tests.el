@@ -419,65 +419,6 @@
       (delete-directory folder t))))
 
 
-(ert-deftest tuned-system-j10-native-compile-runs-in-a-child ()
-  "A background native compilation is a job and writes its .eln file."
-  :tags '(:system)
-  (let* ((file (expand-file-name "tuned-j10-sample.el"
-                                 (getenv "TUNED_SYSTEM_PROFILE")))
-         (eln nil))
-    (unwind-protect
-        (tuned-system-with-emacs (handle)
-          (with-temp-file file
-            (insert "(defun tuned-j10-sample () 42)\n"
-                    "(provide 'tuned-j10-sample)\n"))
-          (should (tuned-system-eval
-                   handle
-                   '(progn (require 'tuned-eln-opt)
-                           (fboundp 'tuned-eln-opt--spawn))))
-          (setq eln (tuned-system-eval
-                     handle
-                     `(comp-el-to-eln-filename ,file)))
-          (should (stringp eln))
-          (should-not (file-exists-p eln))
-          (let ((start (float-time)))
-            (tuned-system-eval
-             handle
-             `(progn (tuned-eln-opt--spawn (list ,file) t) nil))
-            ;; The spawn itself must not wait for the compiler.
-            (should (< (- (float-time) start) 0.5)))
-          (let ((deadline (+ (float-time) 30)))
-            (while (and (not (ignore-errors
-                               (tuned-system-eval handle `(file-exists-p ,eln))))
-                        (< (float-time) deadline))
-              (accept-process-output nil 0.2)))
-          (unless (ignore-errors
-                    (tuned-system-eval handle `(file-exists-p ,eln)))
-            (ert-fail
-             (format "no .eln; tasks=%S failed=%S"
-                     (tuned-system-eval
-                      handle
-                      '(mapcar (lambda (task)
-                                 (list (tuned-jobs--task-label task)
-                                       (tuned-jobs--task-status task)))
-                               tuned-jobs--tasks))
-                     (tuned-system-eval handle '(tuned-eln-opt--failed)))))
-          ;; The .eln can appear before the job is marked done: the child
-          ;; writes it and exits, then the sentinel finishes the job.  Wait
-          ;; for the job, not for the file, so the check is not a race.
-          (should (tuned-system-wait-until
-                   handle
-                   '(seq-some
-                     (lambda (task)
-                       (and (equal "Background native compilation"
-                                   (tuned-jobs--task-label task))
-                            (eq 'done (tuned-jobs--task-status task))))
-                     tuned-jobs--tasks)
-                   30))
-          (should (null (tuned-system-problems handle))))
-      (when eln (ignore-errors (delete-file eln)))
-      (ignore-errors (delete-file file)))))
-
-
 (ert-deftest tuned-system-j13-sample-configuration-is-honoured ()
   "The WP9 sample's options, hook and key override survive the journeys."
   :tags '(:system)
@@ -502,7 +443,6 @@
             (should (equal "*tuned-sample-preview*"
                            (tuned-system-eval
                             handle 'tuned-dired-preview-buffer-name)))
-            (should (= 2.0 (tuned-system-eval handle 'tuned-eln-opt-idle)))
             ;; J2: a Git status opens.
             (tuned-system-eval
              handle
@@ -554,7 +494,6 @@
             (should-not (tuned-system-eval
                          handle 'tuned-windows-refresh-on-selection))
             (should (= 42 (tuned-system-eval handle 'tuned-jobs-history-size)))
-            (should (= 2.0 (tuned-system-eval handle 'tuned-eln-opt-idle)))
             ;; The sample's key override and hook.
             (should (eq 'tuned-jobs
                         (tuned-system-eval

@@ -99,9 +99,6 @@
   (tuned-load-module 'tuned-org-babel-async))
 (tuned-load-module 'tuned-consult-spinner)
 (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
-(tuned-load-module 'tuned-eln-opt)    ; background native compilation, in a child
-(when (featurep 'tuned-eln-opt)
-  (tuned-protect "tuned-eln-opt-arm" #'tuned-eln-opt-arm))
 
 ;; ============================================================
 ;; The user's configuration

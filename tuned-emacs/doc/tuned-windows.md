@@ -183,7 +183,7 @@ window parameter.
   status, Dired, tagbar or eshell window.  The action works even when the
   global mode is off.
 - `tuned-jobs` opens its list and logs through the policy, and the native
-  compile, package install and tuned-eln-opt reports do the same.  None of
+  compile and package install reports do the same.  None of
   them is respected by default, so they may share a window; opened from the
   home screen, they get a new window unless they are already visible.
 - The home screen itself is a `home` role.  It is not respected and it keeps

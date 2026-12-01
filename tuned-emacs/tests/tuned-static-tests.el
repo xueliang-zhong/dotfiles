@@ -43,14 +43,14 @@ The install path is synchronous by design; the config lookup in
 user's region.")
 
 (defconst tuned-static-global-hook-allowlist
-  '("tuned-completion.el" "tuned-early.el" "tuned-eln-opt.el"
+  '("tuned-completion.el" "tuned-early.el"
     "tuned-key-bindings.el" "tuned-perf-trace.el" "tuned-windows.el"
     "tuned-tagbar.el" "tuned-perf-probes.el")
   "Files allowed to add a global hook.
-Each is a feature mechanic or one of the three monitoring exceptions.")
+Each is a feature mechanic or one of the two monitoring exceptions.")
 
 (defconst tuned-static-advice-allowlist
-  '("tuned-consult-spinner.el" "tuned-eln-opt.el" "tuned-jobs.el"
+  '("tuned-consult-spinner.el" "tuned-jobs.el"
     "tuned-org-babel-async.el" "tuned-perf-probes.el" "tuned-perf-trace.el")
   "Files allowed to add advice.")
 
@@ -59,10 +59,10 @@ Each is a feature mechanic or one of the three monitoring exceptions.")
   "Files allowed to use a repeating timer.")
 
 (defconst tuned-static-monitoring-exceptions
-  '("tuned-jobs.el" "tuned-early.el" "tuned-eln-opt.el")
+  '("tuned-jobs.el" "tuned-early.el")
   "The only files allowed to monitor the main Emacs.
-`tuned-jobs' registers and stalls tasks, `tuned-early' records slow loads
-during startup, and `tuned-eln-opt' remembers advised primitives at exit.")
+`tuned-jobs' registers and stalls tasks, and `tuned-early' records slow loads
+during startup.")
 
 (defun tuned-static-sync-form-p (form)
   "Return non-nil for FORM that blocks the main thread."
@@ -239,10 +239,10 @@ NEEDLE, when given, is searched for to report a line number."
       (tuned-static--check file #'tuned-static-repeating-timer-form-p
                            "repeating timer"))))
 
-(ert-deftest tuned-static-monitoring-exceptions-are-three ()
-  "Exactly the three agreed monitoring mechanisms exist."
-  (should (= 3 (length tuned-static-monitoring-exceptions)))
-  (should (= 3 (length (seq-uniq tuned-static-monitoring-exceptions)))))
+(ert-deftest tuned-static-monitoring-exceptions-are-two ()
+  "Exactly the two agreed monitoring mechanisms exist."
+  (should (= 2 (length tuned-static-monitoring-exceptions)))
+  (should (= 2 (length (seq-uniq tuned-static-monitoring-exceptions)))))
 
 (ert-deftest tuned-static-lisp-never-loads-test-kits ()
   "The distribution never loads a test kit."
@@ -271,7 +271,6 @@ NEEDLE, when given, is searched for to report a line number."
     ("tuned-spinner" . 327)
     ("tuned-early" . 175)
     ("tuned-completion" . 871)
-    ("tuned-eln-opt" . 1900)
     ("tuned-git-commands" . 748)
     ("tuned-perf-trace" . 3273)
     ("tuned-jobs" . 1237)
@@ -363,14 +362,14 @@ The list may only shrink.")
 ;;; Guards against gaming
 
 (defconst tuned-static-line-length-allowlist
-  '("tuned-bootstrap.el" "tuned-eln-opt.el" "tuned-git-show.el"
+  '("tuned-bootstrap.el" "tuned-git-show.el"
     "tuned-git-status.el" "tuned-key-bindings.el" "tuned-lookup.el"
     "tuned-org-babel-async.el" "tuned-package-install.el"
     "tuned-perf-probes.el" "tuned-perf-trace.el" "tuned-windows.el"
     "tuned-async-compat-tests.el" "tuned-async-evaluate-tests.el"
     "tuned-async-interleaving-tests.el" "tuned-async-model-tests.el"
     "tuned-async-tests.el" "tuned-compile-tests.el"
-    "tuned-consult-spinner-tests.el" "tuned-eln-opt-tests.el"
+    "tuned-consult-spinner-tests.el"
     "tuned-git-core-tests.el" "tuned-git-status-tests.el"
     "tuned-home-tests.el" "tuned-org-babel-async-tests.el"
     "tuned-package-install-tests.el")

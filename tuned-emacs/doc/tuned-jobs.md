@@ -11,7 +11,7 @@ design is in [tuned-jobs-design.md](tuned-jobs-design.md).
 | --- | --- | --- | --- | --- |
 | `view` | Git status/show, lookup, Dired listing, the native-compile and package-install monitors | Its own `tuned-windows` role | The result is the report; a failure stays in the task list | A newer request may replace the old |
 | `operation` | Stage, commit, push, pull, fetch | None | Loader while running; silent on success; a failure is messaged once | One queue per resource; stall after 30 s without output |
-| `maintenance` | tuned-eln-opt | None | Silent on success; a failure is messaged once | One child Emacs at a time when the pool is used |
+| `maintenance` | Archive refresh, autoload generation | None | Silent on success; a failure is messaged once | One child Emacs at a time when the pool is used |
 | `speculative` | A process no feature registered | None | None | Listed while it runs, dropped when it ends |
 
 `tuned-jobs-policy` holds the table; `tuned-jobs-policy-for` reads one
@@ -108,8 +108,6 @@ status, Dired, tagbar or eshell window. See
 - **Dired listings** are `view` tasks; previews are not registered.
 - **Native compile** and **package install** are `view` tasks with their
   monitor as the log and the `monitor` window role.
-- **tuned-eln-opt** is a `maintenance` task; it opens no window and is
-  silent on success.
 - **Org Babel** blocks with `:async yes` are `operation` tasks: the block's
   output buffer is the log, `RET` shows it, and `k` stops the block exactly
   as `C-c C-k` does.
@@ -118,7 +116,7 @@ status, Dired, tagbar or eshell window. See
 
 - `r` (retry) is not bound: the design leaves the retry policy open.
 - The child Emacs pool (`tuned-jobs-run-child`, `tuned-jobs-children`) is
-  available, but native compile, package install and tuned-eln-opt do not
+  available, but native compile and package install do not
   use it yet; they only carry the `child-emacs` resource.
 - A queued Git operation is skipped on cancel; dropping an arbitrary
   waiting job from another queue is not implemented.

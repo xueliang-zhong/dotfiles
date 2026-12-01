@@ -24,11 +24,11 @@ What each feature still decides on its own:
 
 | Concern | Today |
 | --- | --- |
-| Cancel | Git writes: the repository queue (`C-c C-k`, added late, after a push hung on a dead network). Dired and lookup: a newer request replaces the older. Native compile: its own queue. tuned-eln-opt: a pid file. Most other tasks: no way to stop them |
+| Cancel | Git writes: the repository queue (`C-c C-k`, added late, after a push hung on a dead network). Dired and lookup: a newer request replaces the older. Native compile: its own queue. Most other tasks: no way to stop them |
 | Timeout | Lookup, the Dired preview and Org Babel have one. Push, pull and fetch, the tasks most likely to hang, have none |
-| Report | Git writes: one `message`, gone after the next one. Native compile and package install: a monitor buffer that pops up. tuned-eln-opt: a report buffer on request. `tuned-async-evaluate`: up to ten `*async-buffer N*` buffers, with no command that lists them |
+| Report | Git writes: one `message`, gone after the next one. Native compile and package install: a monitor buffer that pops up. `tuned-async-evaluate`: up to ten `*async-buffer N*` buffers, with no command that lists them |
 | Window | Lookup opens one when the page arrives. Package install opens its monitor at once. Git writes open none |
-| Child Emacs | tuned-eln-opt, `tuned-native-compile` and `tuned-package-install` each start child Emacs processes their own way. Nothing stops three of them compiling at the same time |
+| Child Emacs | `tuned-native-compile` and `tuned-package-install` each start child Emacs processes their own way. Nothing stops two of them compiling at the same time |
 
 The execution layer is not missing anything. Two things are: a single view of
 what is running, and one table that says how each kind of task is treated.
@@ -42,7 +42,7 @@ its result something to read, a change, or nothing?
 | --- | --- | --- | --- | --- | --- |
 | `view`: the user asked and waits to read the result | Git status, Git show, lookup, Dired listing, GBlame, and the live output of a native compile or package install the user started | Yes, through its `tuned-windows` role | The result is the report; a failure is shown in the same buffer | A newer request in the same buffer replaces the older | Replaced automatically; short timeout |
 | `operation`: the user wants the effect, not the output | Stage, commit, push, pull, fetch | No | Loader while it runs; silent on success; a failure is reported and stays findable | One queue per resource (repository, package folder) | Cancel by hand; stall detection for network work |
-| `maintenance`: nobody asked | tuned-eln-opt, archive refresh, autoload generation | Never; never takes focus | Silent on success; a failure leaves a lasting record | One at a time across Emacs, only when idle | Cancel by hand; yields when the user is active |
+| `maintenance`: nobody asked | archive refresh, autoload generation | Never; never takes focus | Silent on success; a failure leaves a lasting record | One at a time across Emacs, only when idle | Cancel by hand; yields when the user is active |
 | `speculative`: work done in case it is wanted | Dired preview, completion, spell check in a list | Only its own place (the preview window, the menu) | None | A newer request replaces the older | Short timeout; dropping the result is fine |
 
 Two rules follow from the table:
@@ -51,8 +51,7 @@ Two rules follow from the table:
    window; `operation` and `maintenance` tasks keep their output in a hidden log
    buffer that the user opens on request; `speculative` tasks have no log.
    A native compile or package install the user starts is a `view`: its
-   output is what the user wants to watch, so its monitor opens at once. The
-   same compile started by tuned-eln-opt is `maintenance` and opens nothing.
+   output is what the user wants to watch, so its monitor opens at once.
 2. **A failure must outlive the echo area.** `*Messages*` is a record, not the
    only place a failure goes, because the next message pushes it out of sight.
 
@@ -151,7 +150,7 @@ minutes. Two cheaper measures instead:
 
 ### Child Emacs pool
 
-tuned-eln-opt, `tuned-native-compile` and `tuned-package-install` register
+`tuned-native-compile` and `tuned-package-install` register
 with `:resource child-emacs`. The pool runs one at a time (`tuned-jobs-children`,
 default 1), so a package install waits for a background compile instead of
 competing for the CPU, and `maintenance` work steps aside when an `operation`
@@ -168,8 +167,6 @@ when the user starts them, as today: they are `view` tasks. What changes:
   they never take the Git status, Dired, tagbar or eshell window.
 - They are also the task's log, so `RET` in `tuned-jobs` reopens one after it
   was closed.
-- A compile that tuned-eln-opt starts in the background stays `maintenance`
-  and opens no monitor.
 
 ## What stays out
 
@@ -204,7 +201,7 @@ except what it names.
 - A successful push prints no message; a failed one prints git's error and
   appears in `tuned-jobs`.
 - A native compile or package install the user starts opens its monitor in
-  the `monitor` role; one started by tuned-eln-opt opens nothing.
+  the `monitor` role.
 - The dashboard counts running tasks and keeps a failure until it is seen,
   while a buffer's own loader still runs.
 - Cancel from `tuned-jobs` stops a task and its children (reuse the hanging

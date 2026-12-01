@@ -28,8 +28,8 @@
 Crafted is replaced by recording no-ops, the bootstrap fails like an
 offline ELPA, and tuned-windows is a broken module unless HEALTHY-WINDOWS.
 The module matrix passes HEALTHY-WINDOWS: there only the module under test
-may be broken, or every module that needs tuned-windows (tuned-eln-opt,
-the matrix's sentinel, among them) would fail with it."
+may be broken, or every module that needs tuned-windows (the matrix's
+sentinel, among them) would fail with it."
   (tuned-init-tests--write
    (expand-file-name "tuned-crafted.el" dir)
    (concat "(defvar tuned-init-test-trace nil)\n"
@@ -182,14 +182,12 @@ Return (STATUS . RESULT) as `tuned-init-tests--run-init' does."
            (let* ((result (tuned-init-tests--run-module-case ',module))
                   (value (cdr result))
                   ;; The sentinel is a late module that does not need the
-                  ;; broken one.  tuned-eln-opt requires tuned-windows (its
-                  ;; report follows the display policy), so a broken
-                  ;; tuned-windows is checked against tuned-consult-spinner,
-                  ;; which needs only tuned-async and tuned-spinner.
+                  ;; broken one.  tuned-consult-spinner needs only tuned-async
+                  ;; and tuned-spinner, so it is the default sentinel; when it
+                  ;; is the module under test, tuned-lookup stands in.
                   (sentinel (pcase ',module
-                              ('tuned-eln-opt nil)
-                              ('tuned-windows 'tuned-consult-spinner)
-                              (_ 'tuned-eln-opt))))
+                              ('tuned-consult-spinner 'tuned-lookup)
+                              (_ 'tuned-consult-spinner))))
              ;; A broken module may make a later dependent module fail too,
              ;; so the matrix checks completion and the last independent
              ;; module, not every feature after it.

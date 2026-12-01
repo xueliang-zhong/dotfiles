@@ -13,7 +13,6 @@
 (require 'cl-lib)
 (require 'tuned-async)
 (require 'tuned-async-evaluate)
-(require 'tuned-eln-opt)
 (require 'tuned-org-babel-async)
 (require 'tuned-upgrade)
 
@@ -139,12 +138,6 @@ Rebinding `system-type' itself would also switch Emacs's file-name code."
     (should (member (expand-file-name "init.el" profile) command))
     (should (member (expand-file-name "early-init.el" profile) command))))
 
-(ert-deftest tuned-eln-opt-force-text-reads-back-a-windows-path ()
-  "The copyable compile hint quotes its path, so a backslash survives a read."
-  (let* ((src "C:\\Users\\John Smith\\\"notes\"\\init.el")
-         (text (tuned-eln-opt--force-text "eln" src)))
-    (should (equal (cadr (read text)) (abbreviate-file-name src)))))
-
 (ert-deftest tuned-org-babel-command-uses-git-bash-on-windows ()
   "On Windows a `sh' or `bash' block runs under Git's bash, others unchanged."
   (cl-letf (((symbol-function 'tuned-async-windows-bash)
@@ -212,13 +205,6 @@ Rebinding `system-type' itself would also switch Emacs's file-name code."
           (should (member (directory-file-name dir) command))
           (should (member (expand-file-name "init.el" dir) command)))
       (delete-directory root t))))
-
-(ert-deftest tuned-eln-opt-force-text-reads-back-non-ascii-paths ()
-  "The copyable compile hint reads back the same file name for non-ASCII paths."
-  (dolist (src '("C:/Users/张伟/.emacs.d/lisp/a.el"
-                 "C:/Users/O'Brien/My Projects (2026)/b.el"))
-    (let ((text (tuned-eln-opt--force-text "eln" src)))
-      (should (equal (cadr (read text)) (abbreviate-file-name src))))))
 
 (provide 'tuned-async-windows-platform-tests)
 ;;; tuned-async-windows-platform-tests.el ends here

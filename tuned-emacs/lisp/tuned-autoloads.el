@@ -153,40 +153,6 @@ penultimate step during initialization.
 (register-definition-prefixes "tuned-early" '("ffap-c" "package-" "tuned-"))
 
 
-;;; Generated autoloads from tuned-eln-opt.el
-
-(autoload 'tuned-eln-opt-arm "tuned-eln-opt"
-"Start the once-per-session background compile after an idle delay.
-`init.el' calls this for the profile; calling it again is harmless.
-When `tuned-eln-opt-mode' is 1: once per session, after
-`tuned-eln-opt-idle' seconds of idle time, start a child that compiles
-what the history needs.  Does nothing in batch, or when the mode is 0.")
-(autoload 'tuned-eln-opt-report "tuned-eln-opt"
-"Show what tuned-eln-opt does with each source, in one table row per source.
-The report is computed in a child Emacs; the buffer shows a loader until it is
-ready.  Nothing is compiled.  Where native compilation is not supported, the
-buffer says so and no child is started." t)
-(autoload 'tuned-eln-opt-compile-file "tuned-eln-opt"
-"Native-compile FILE now, in the background, even if it is native already or
-failed before.
-
-(fn FILE)" t)
-(autoload 'tuned-eln-opt-compile "tuned-eln-opt"
-"Native-compile now, in the background, the source of FUNCTION, even if it is
-not loaded yet (an autoload is loaded first) and even if it failed before.
-
-(fn FUNCTION)" t)
-(autoload 'tuned-eln-opt-clean "tuned-eln-opt"
-"Delete the .eln files tuned-eln-opt built (every eln in the user's eln folder
-except the subr trampolines), and the failed list.  Refuses while a child is
-running.  Interactive: asks first; the answer must be yes." t)
-(autoload 'tuned-eln-opt-start "tuned-eln-opt"
-"Compile the files of your history in a background child Emacs.
-The child loads this profile, so the trampolines of advice are built too.
-Does nothing when this Emacs cannot native-compile." t)
-(register-definition-prefixes "tuned-eln-opt" '("tuned-eln-opt-"))
-
-
 ;;; Generated autoloads from tuned-git-commands.el
 
 (register-definition-prefixes "tuned-git-commands" '("Gcommit" "Gstatus" "Gwrite" "tuned-g"))

@@ -113,22 +113,6 @@
           (button-activate button))
         (should called)))))
 
-(ert-deftest tuned-home-links-to-the-eln-opt-report ()
-  "The `Eln-opt Report' link opens the report buffer."
-  (tuned-home-test--with-recent nil
-    (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[E\\] Eln-opt         Eln-opt Native Compilation Report\\([ \t]*\\)$"
-                              (buffer-string)))
-      (goto-char (point-min))
-      (search-forward "Eln-opt Native Compilation Report")
-      (let ((button (button-at (match-beginning 0)))
-            called)
-        (should button)
-        (cl-letf (((symbol-function 'tuned-eln-opt-report)
-                   (lambda () (setq called t))))
-          (button-activate button))
-        (should called)))))
-
 (ert-deftest tuned-home-links-to-the-tuned-emacs-folder ()
   "The `Open Tuned-Emacs Folder' link opens the distribution in Dired."
   (tuned-home-test--with-recent nil
@@ -161,6 +145,19 @@
           (button-activate button))
         (should called)))))
 
+(ert-deftest tuned-home-quick-links-are-async-doctor-and-profiling ()
+  "The quick links are the three distribution tools, in their order."
+  (should (equal (mapcar #'car tuned-home--actions) '("A" "D" "P"))))
+
+(ert-deftest tuned-home-shows-each-quick-link-with-its-key ()
+  "Every quick link is listed with its bracketed key and its name."
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (dolist (action tuned-home--actions)
+        (should (string-match-p
+                 (format "\\[%s\\] %s" (car action) (regexp-quote (cadr action)))
+                 (buffer-string)))))))
+
 (ert-deftest tuned-home-binds-letter-keys-to-the-links ()
   "The bracketed letters run the links, as the digits open recent files."
   (tuned-home-test--with-recent nil
@@ -168,15 +165,13 @@
       (let (calls)
         (cl-letf (((symbol-function 'tuned-jobs)
                    (lambda (&rest _) (interactive) (push 'jobs calls)))
-                  ((symbol-function 'tuned-eln-opt-report)
-                   (lambda (&rest _) (interactive) (push 'eln-opt calls)))
                   ((symbol-function 'tuned-perf-trace-open-directory)
                    (lambda (&rest _) (interactive) (push 'traces calls)))
                   ((symbol-function 'tuned-doctor)
                    (lambda (&rest _) (interactive) (push 'doctor calls))))
-          (dolist (key '("A" "D" "E" "P"))
+          (dolist (key '("A" "D" "P"))
             (call-interactively (local-key-binding (kbd key)))))
-        (should (equal (nreverse calls) '(jobs doctor eln-opt traces)))))))
+        (should (equal (nreverse calls) '(jobs doctor traces)))))))
 
 (ert-deftest tuned-home-digit-keys-run-named-commands ()
   "Each digit opens a named command, so a trace shows which recent file."

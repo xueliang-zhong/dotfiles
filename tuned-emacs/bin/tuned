@@ -597,7 +597,7 @@ cmd_mutate() {
     [ -n "$name" ] || die "usage: $0 mutate NAME|--all"
     local r1="tuned-git-core tuned-git-commands tuned-git-status
 tuned-bootstrap tuned-package-fetch tuned-package-install
-tuned-upgrade tuned-eln-opt"
+tuned-upgrade"
     local modules
     if [ "$name" = --all ]; then
         modules=$r1
@@ -790,10 +790,9 @@ cmd_coverage() {
 
 # Byte-compile our own Lisp so it does not run interpreted.
 # The two top-level files count too: the profile stubs load them without a
-# suffix, so a current .elc keeps a change active at the next start while the
-# idle child builds the .eln.  A `.el' newer than its `.elc' is recompiled, so a
-# second run compiles nothing.  Any failure makes the command fail.  No libgccjit
-# needed.
+# suffix, so a current .elc keeps a change active at the next start.  A `.el'
+# newer than its `.elc' is recompiled, so a second run compiles nothing.  Any
+# failure makes the command fail.  No libgccjit needed.
 cmd_compile_lisp() {
     require_emacs
     require_profile

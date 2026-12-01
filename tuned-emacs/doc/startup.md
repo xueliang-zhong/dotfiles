@@ -70,7 +70,7 @@ Settings for Org, dired, magit and others go inside `with-eval-after-load`, so t
 4. **Serial fallback** (`tuned-install-packages`). Anything still missing runs through `package-install`, one package at a time.
 5. If packages are still missing, the keyring is rebuilt and the archives are refreshed once more. If that fails too, startup reports the missing packages and, if none of the archives offers them, says so. Signature checks are turned off only when `TUNED_ALLOW_UNSIGNED=1` is set for that one startup; otherwise the error explains how to fix gpg and names the variable.
 
-Packages are installed the normal way: `package.el` byte-compiles each package during installation, on both install paths (the serial fallback and the parallel fetch). Native compilation is left to `tuned-eln-opt`, which runs in the background after startup (see "Background compilation" in [README.md](../README.md)).
+Packages are installed the normal way: `package.el` byte-compiles each package during installation, on both install paths (the serial fallback and the parallel fetch). Native compilation is off: nothing compiles packages in the background.
 
 Built-in libraries such as `lua-mode` are not installed from the archive, because `package-installed-p` already reports them as installed. Emacs ships them with byte-compiled files, so there is nothing to copy.
 
@@ -100,7 +100,7 @@ These are startup settings, in `early-init.el` unless noted:
 
 - **GC**: the threshold is raised during startup and set back to 128 MB on `emacs-startup-hook`.
 - **Frame chrome**: the menu, tool and scroll bars are off before the first frame is drawn.
-- **Native compilation**: JIT compilation and package native compilation are off. Emacs's own core Lisp is native. Packages run as byte code and, after `tuned-eln-opt` has compiled them, as native code. Advice on C primitives needs subr trampolines; the idle child builds them, and `bin/tuned sync` builds them in batch.
+- **Native compilation**: JIT compilation and package native compilation are off. Emacs's own core Lisp is native. Packages run as byte code. Advice on C primitives needs subr trampolines; `bin/tuned sync` builds them in batch.
 - **Source vs compiled files** (in `init.el`): Crafted sets `load-prefer-newer` to t while its modules load, so an edited `.el` wins over an older `.elc`. `init.el` sets it back to nil after Crafted, and normal starts use the compiled files. `TUNED_DEV=1` in the environment keeps Crafted's setting while developing, at the cost of loading edited sources and re-running their advice.
 - **Package directories** are per Emacs version (`elpa-31.1`), so byte or native output never mixes between versions.
 - **evil** and its companions come from MELPA. The NonGNU release 1.15.0 fails on Emacs 30 and later.

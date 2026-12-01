@@ -9,7 +9,7 @@
 ,"tuned-dired":{"covered":1257,"total":1415,"percent":89,"measured":true}
 ,"tuned-doctor":{"covered":694,"total":787,"percent":88,"measured":true}
 ,"tuned-early":{"covered":216,"total":300,"percent":72,"measured":true}
-,"tuned-eln-opt":{"covered":2299,"total":2861,"percent":80,"measured":true}
+
 ,"tuned-git-commands":{"covered":917,"total":944,"percent":97,"measured":true}
 ,"tuned-git-core":{"covered":360,"total":381,"percent":94,"measured":true}
 ,"tuned-git-show":{"covered":513,"total":620,"percent":83,"measured":true}

@@ -18,12 +18,6 @@ Measured on a MacBook Air M1:
 - Blocking operations are found with Perfetto trace analysis and fixed with
   asynchronous rewrites and configurations; see
   [reports/org-perf-tuning.md](reports/org-perf-tuning.md).
-- **Background native compilation (`tuned-eln-opt`).** A child Emacs
-  native-compiles the `.el` files used by the user's commands, modes and
-  recent files, and builds the advice trampolines there, without blocking
-  the editor. It runs once per session after an idle delay. See
-  [Background compilation](#background-compilation) and
-  [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
 - **Perfetto trace profiling.** `tuned-perf-trace` records commands, timers,
   process callbacks, GC, font-lock and redisplay frames (with jank and
   window/phase detail) as a Perfetto timeline, at no cost when recording is
@@ -107,42 +101,6 @@ reports are in [reports/](reports/).
 `M-x tuned-version` shows it. The configuration lives in the `tuned-emacs/`
 folder of the dotfiles repository.
 
-## Background compilation
-
-`tuned-eln-opt` native-compiles, in a child Emacs, the source files used by
-the user's history. The sources are the commands in savehist, the minor
-modes that were enabled, the major modes of the user's recent files, and
-the recent Emacs Lisp files. Each file is native-compiled only if it lies
-under a trusted folder (Emacs's library, the package folder, the profile,
-or this distribution), and only if it does not opt out with
-`no-native-compile` or `no-byte-compile`. Files over 1 MB are skipped. A
-failed file is not retried until its source changes.
-
-- The child starts once per session, after five seconds of idle time;
-  it compiles only what is left, and exits at once when nothing is.
-  `tuned-eln-opt-mode` and `tuned-eln-opt-idle` change this.
-- The child also builds the cached trampolines of advised C primitives. It
-  remembers primitives advised in earlier sessions in
-  `tuned-eln-opt/advised.eld`, so a feature that advises one after startup
-  does not make the next start compile its trampoline on the main thread.
-- `tuned-eln-opt-scope` chooses what is compiled by itself: commands,
-  minor modes and recent files from the user's history, and the code from
-  packages or from the distribution. All are on by default.
-- `M-x tuned-eln-opt-report` shows each source, its size, its status and
-  the command that forces a compile. A source whose `.eln` is current but
-  not loaded by this session is `eln ready`, and its row asks for a restart
-  instead of another compile. Nothing is compiled by the report.
-- `M-x tuned-eln-opt-start` runs the compile now.
-  `M-x tuned-eln-opt-compile-file` and `M-x tuned-eln-opt-compile` force
-  one file or one function.
-- `M-x tuned-eln-opt-clean` deletes the compiled files and keeps the
-  subr trampolines.
-- While `tuned-perf-trace-start` records, the child's run is
-  recorded too, into `tuned-eln-opt-trace-*.json` next to the main
-  trace.
-
-Everything is described in [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md).
-
 ## Requirements
 
 - Emacs 30 or later (developed and tested on Emacs 31.1). A build with
@@ -214,7 +172,6 @@ tuned-emacs/
 │   ├── tuned-package-fetch.el      Parallel download and signature check of packages
 │   ├── tuned-native-compile.el     Native-compile queue and its monitor
 │   ├── tuned-package-install.el    Asynchronous package installation
-│   ├── tuned-eln-opt.el            Background native compilation of what the user uses
 │   ├── tuned-doctor.el             Health checks behind M-x tuned-doctor
 │   ├── tuned-upgrade.el            M-x tuned-upgrade: the CLI upgrade, asynchronously
 │   └── tuned-autoloads.el          Generated autoloads (do not edit)
@@ -369,7 +326,7 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-spinner-tests.el`, `tests/tuned-consult-spinner-tests.el` | Loader frames and mode-line slot, Consult indicator |
 | `tests/tuned-git-status-tests.el`, `tests/tuned-git-commands-tests.el` | Git status, auto refresh, the write queue, GBlame |
 | `tests/tuned-org-babel-async-tests.el` | `:async yes` Org blocks |
-| `tests/tuned-home-tests.el` | Home screen branding, greeting, recent files and digit keys, redraw, the quick links (jobs, doctor, eln-opt, traces) and the tuned-emacs folder link |
+| `tests/tuned-home-tests.el` | Home screen branding, greeting, recent files and digit keys, redraw, the quick links (jobs, doctor, traces) and the tuned-emacs folder link |
 | `tests/tuned-dired-tests.el` | Asynchronous Dired listings and previews |
 | `tests/tuned-windows-tests.el` | Window roles, source-window reuse, special-window isolation, and home links splitting or reusing their own window |
 | `tests/tuned-jobs-tests.el` | Task policy, silent success, failures, cancel, history, logs and child pool |
@@ -385,7 +342,6 @@ The suites run in `emacs --batch`, without a graphical frame:
 | `tests/tuned-core-tests.el` | User-folder lookup, the author config, init load order, the fault-isolation wrappers and `packages.lock` parsing (including CRLF) |
 | `tests/tuned-init-tests.el` | The real `init.el` still reaches the user config after a module and the package bootstrap fail; a broken `config.el` is recorded |
 | `tests/tuned-completion-tests.el` | Completion scanning, preview, menu keys and auto-preview |
-| `tests/tuned-eln-opt-tests.el` | Source trust, opt-out cookies, verdicts, retry policy, report rendering and corrupt state |
 | `tests/tuned-compile-tests.el` | Every module byte-compiles without warnings |
 | `tests/tuned-doctor-tests.el` | Doctor formatting and highlighting, every check, guarded failures, stale byte code and autoloads, isolated load failures and `packages.lock` |
 | `tests/tuned-upgrade-tests.el` | The in-Emacs updater: child command, pinned environment, bash discovery, monitor buffer and endings |
@@ -445,7 +401,6 @@ After a change, run `just emacs-check` (or `bin/tuned sync` then
 | [doc/tuned-async.md](doc/tuned-async.md) | The asynchronous process layer |
 | [doc/tuned-async-testing.md](doc/tuned-async-testing.md) | Test plan for the async layer: invariants, interleaving, model-based, stress, fault and performance tests; the five defects it found and fixed |
 | [doc/quality-test-plan.md](doc/quality-test-plan.md) | The work packages that extend that discipline to the rest of the distribution |
-| [doc/tuned-eln-opt.md](doc/tuned-eln-opt.md) | Background native compilation: sources, verdicts, the child, reports |
 | [doc/tuned-perf-trace.md](doc/tuned-perf-trace.md) | Chrome JSON timelines of Lisp work |
 | [doc/tuned-perf-trace-prompt.md](doc/tuned-perf-trace-prompt.md) | Prompt for generating trace-based investigations |
 | [doc/refactoring-plan.md](doc/refactoring-plan.md) | Architecture refactoring: target layers and the eight steps, all landed |

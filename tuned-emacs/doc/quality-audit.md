@@ -55,10 +55,7 @@ limits plainly.
 | `tuned-git-status` | Discarding an untracked symlink to a directory signalled instead of deleting the link | Delete a symlink with `delete-file`; recurse only into real folders | `tuned-git-status-delete-untracked-removes-a-link-not-its-target` |
 | `tuned-org-babel-async` | A child that could not start left a phantom run and a spinning loader | Finish the run with a note before resignalling | `tuned-org-babel-async-start-failure-leaves-no-phantom-run`, `...-registration-failure-stops-the-process` |
 | `tuned-lookup` | A topic beginning with `-` could be read by `man` as an option | Pass `--` before the topic | `tuned-lookup-man-keeps-a-leading-hyphen-a-topic` |
-| `tuned-eln-opt` | Circular or dotted values in savehist/recentf could break the report | Accept only proper lists | `tuned-eln-opt-read-setq-rejects-circular-and-dotted-values` |
-| `tuned-eln-opt` | A corrupt `failed.eld` was passed straight to `assoc` | Normalise the failed list | `tuned-eln-opt-corrupt-failed-state-is-ignored` |
 | `tuned-package-install` | Emacs 30 has no `package--archive-contents` function, so the interactive command failed and byte-compilation warned | Use a helper that falls back to the `package-archive-contents` variable | `tuned-package-install-archive-contents-works-on-both-emacs-versions` |
-| `tuned-eln-opt` | On a build without native compilation, the idle task still started a child, which exited 255 with `comp-el-to-eln-filename` undefined | Arm, idle, spawn, run and verdict now check availability and the helper before doing anything | `tuned-eln-opt-no-native-compilation-means-no-child`, `...-run-without-native-compilation-returns-zero`, `...-build-without-the-eln-helper-skips` |
 | `bin/tuned test` | The first failing suite stopped all later suites | Run every suite, remember the failure, exit non-zero at the end | Test runner change |
 | `bin/tuned test` | The smoke suite loaded a stale `.elc` beside the source | Set `load-prefer-newer` for the smoke suite too | Test runner change |
 
@@ -131,7 +128,6 @@ instrument every macro; treat them as a relative guide.
 | `tuned-async` | 82.8% | 83.7% |
 | `tuned-jobs` | 73.6% | 78.8% |
 | `tuned-doctor` | 50.1% | 60.2% |
-| `tuned-eln-opt` | 55.0% | 62.4% |
 | `tuned-package-fetch` | 55.6% | 84.1% |
 | `tuned-lookup` | 70.4% | 76.4% |
 | `tuned-consult-spell` | 55.3% | 68.7% |
@@ -152,12 +148,8 @@ These are known and accepted, or deliberately left for a later change:
 2. **Packages execute code.** Any package installed by Emacs runs with the
    user's privileges.  GPG verification and HTTPS reduce the risk; they do
    not remove the trust decision.
-3. **Advisory pid lock.** `tuned-eln-opt` uses a pid file to keep one child
-   alive.  A race between two Emacsen starting at the same moment is
-   possible; the consequence is duplicate compilation, not corruption.
-4. **State files are size-bounded.**  The history, recentf and state files
-   are read as data; circular and dotted values are rejected, and a file
-   over `tuned-eln-opt-state-max-bytes` (8 MB) is ignored with one message.
+3. (Removed with `tuned-eln-opt`, which had an advisory pid lock.)
+4. (Removed with `tuned-eln-opt`, which read the history and recentf files.)
 5. **Trace files are private.**  A trace can contain command, buffer and
    file names; it is written with mode 0600.
 6. **Org Babel redraws the last lines only.**  The live tail scans back from

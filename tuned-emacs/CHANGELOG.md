@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`tuned-eln-opt` is removed, and Emacs's native compilation stays off.** The
+  background native compile of the user's history, its report, the `[E] Eln-opt`
+  quick link on the home screen, its commands, its tests and its document are
+  gone. `tuned-eln-opt-*` options in `config.el` no longer do anything, and a
+  `tuned-eln-opt/` folder left in the profile can be deleted by hand. Packages
+  run as byte code: `native-comp-jit-compilation` and `package-native-compile`
+  are nil, as before. `tuned-native-compile` (the queue behind
+  `tuned-async-native-compile`) stays, but nothing starts it by default.
 - **The author's config is two files and is byte-compiled.** `xueliang-utils.el`
   is merged into `xueliang-config.el`, so the author's config is
   `xueliang-config.el` and `xueliang-packages.el`, as for other users. Both are

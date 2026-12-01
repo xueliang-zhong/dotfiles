@@ -15,7 +15,6 @@
 
 (autoload 'tuned-jobs "tuned-jobs")
 (autoload 'tuned-perf-trace-open-directory "tuned-perf-trace")
-(autoload 'tuned-eln-opt-report "tuned-eln-opt")
 (autoload 'tuned-doctor "tuned-doctor")
 
 ;; ============================================================
@@ -87,8 +86,6 @@ the home screen never has to redraw when a task starts or ends."
      "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
     ("D" "Doctor" "Tuned Doctor Report" tuned-doctor
      "Show what is wrong: version, load failures, packages and startup")
-    ("E" "Eln-opt" "Eln-opt Native Compilation Report" tuned-eln-opt-report
-     "Show what tuned-eln-opt compiles: one row per source")
     ("P" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
      "Open the trace folder; drag a trace file into ui.perfetto.dev"))
   "Quick links at the bottom of the home screen.

@@ -14,7 +14,7 @@ record of what changed.
 ```
 L4 user      personal.el · example/ (xueliang.el and its own helpers)
 L3 distro    init.el (a manifest) · tuned-bootstrap · tuned-key-bindings · generated autoloads
-L2 features  git-* · dired · org-babel-async · consult-spinner · eln-opt · perfetto
+L2 features  git-* · dired · org-babel-async · consult-spinner · perfetto
 L1 services  tuned-child-emacs (child Emacs) · native-compile queue · package-fetch
 L0 base      tuned-async (processes) · tuned-spinner (UI)
 ```
@@ -47,11 +47,11 @@ upwards or form a cycle; the steps below remove them.
 
 ### ~~3. One launcher for child Emacs processes, and no cycle~~
 
-- Three places build a child Emacs command line
+- Two places build a child Emacs command line
   (`invocation-name` + `--batch --init-directory`):
-  `tuned-async-evaluate.el` (`tuned-async-evaluate--program`), `tuned-eln-opt.el` and
+  `tuned-async-evaluate.el` (`tuned-async-evaluate--program`) and
   `tuned-package-install.el`.
-- Keep one function, `tuned-async-child-command`, and have the other two call it.
+- Keep one function, `tuned-async-child-command`, and have the other call it.
 - `tuned-async-evaluate` and `tuned-native-compile` each `declare-function` the other.
   Moving `tuned-async-native-compile` into `tuned-native-compile.el` makes the
   dependency one-way: native-compile → evaluate.
@@ -132,8 +132,6 @@ A review of the eight commits added five more:
   function, and tested every generated advice.
 - `emacs: give the generated autoloads one header` removed the generator's
   GNU Emacs preamble from `tuned-autoloads.el`.
-- `emacs: load tuned-async-evaluate on first use` stopped `tuned-eln-opt` from
-  pulling the evaluator into startup.
 - `perfetto: move package probes out of the core` split the tuned-async,
   vertico, corfu and pyim probes into `tuned-perf-probes.el`.
 

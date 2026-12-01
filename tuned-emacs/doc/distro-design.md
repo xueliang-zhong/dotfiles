@@ -66,7 +66,6 @@ tuned-emacs/
 │   ├── tuned-git-core.el  tuned-git-show.el  tuned-git-status.el  tuned-git-commands.el
 │   ├── tuned-dired.el  tuned-tagbar.el  tuned-windows.el  tuned-jobs.el  tuned-org-babel-async.el
 │   ├── tuned-consult-spinner.el  tuned-consult-spell.el  tuned-lookup.el
-│   ├── tuned-eln-opt.el
 │   └── tuned-perf-trace.el  tuned-perf-probes.el
 ├── configs/                  Starting point for users, and the author's files
 │   ├── config.el                 Empty, with comments; copied by install
@@ -75,7 +74,7 @@ tuned-emacs/
 │   └── xueliang-packages.el      the author's packages.el
 ├── doc/
 │   ├── manual/                   install.md, keys.md, windows.md, upgrading.md, faq.md
-│   └── design/                   tuned-async.md, tuned-git-write-queue.md, tuned-eln-opt.md, startup.md, ...
+│   └── design/                   tuned-async.md, tuned-git-write-queue.md, startup.md, ...
 └── tests/                    Flat, as today: smoke-tests.el and one tuned-*-tests.el per file
 ```
 
@@ -215,7 +214,6 @@ config. A distribution should carry its own name, so everything moves to
 | Features and `Package-Requires` | `(xl-async "0.1.0")` | `(tuned-async "0.1.0")` |
 | Customize groups, options, faces (55) | `xl-dired`, `xl-git-status-heading` | `tuned-dired`, `tuned-git-status-heading` |
 | Buffers | `*xl-native-compile*` | `*tuned-native-compile*` |
-| State files | `xl-restart-place.eld`, `xl-eln-opt/` in the profile | `tuned-restart-place.eld`, `tuned-eln-opt/` |
 | Environment | `XL_PROGRESS`, `XL_VERBOSE`, `XL_EXAMPLE`, ... | `TUNED_PROGRESS`, `TUNED_VERBOSE`, ... |
 | Profile stub variables | `xl-dotfiles`, `xl-crafted-home` | `tuned-dotfiles`, `tuned-crafted-home` |
 | Docs | `doc/xl-async.md` | `doc/tuned-async.md` |
@@ -241,8 +239,7 @@ How:
   reviewable. The profile stubs are then rewritten by `write_profile_stubs`.
 - No obsolete aliases: the distribution has one user, whose config is renamed
   in the same commit. Aliases for 1250 symbols would be noise.
-- No migration code. State that outlives a restart (`xl-eln-opt/` and
-  `xl-restart-place.eld` in the profile, `xl-` names in `custom.el` and the
+- No migration code. State that outlives a restart (`xl-restart-place.eld` in the profile, `xl-` names in `custom.el` and the
   savehist history) is renamed by hand on the author's machine, and
   `CHANGELOG.md` tells any other user what to rename. `tuned doctor`
   (phase 2) reports `xl-` names left in the profile.
@@ -303,7 +300,7 @@ works after every commit.
 ## Risks
 
 - Paths are written in many places: profile stubs (`write_profile_stubs`),
-  the compile step, the test runner, the eln-opt trusted roots, and a few
+  the compile step, the test runner, and a few
   docs. Phase 4 moved the config folder and the profile folder together; `tuned
   doctor` catches a stub that points at an old path and the temporary
   `crafted` symlink.
